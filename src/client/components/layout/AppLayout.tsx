@@ -28,6 +28,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { useTheme } from '../../context/ThemeContext.tsx';
 import { apiFetch } from '../../services/apiClient.ts';
+import { PWAInstallButton } from '../pwa/PWAInstallButton.tsx';
 import type {
   AcademicYearItem,
   ClassItem,
@@ -366,6 +367,8 @@ export function AppLayout({
               )}
               <span className="hidden md:inline">{isDark ? 'Clair' : 'Sombre'}</span>
             </button>
+
+            <PWAInstallButton compact />
 
             {headerAction}
           </div>

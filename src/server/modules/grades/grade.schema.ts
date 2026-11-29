@@ -62,9 +62,16 @@ export const myGradesQuerySchema = z.object({
   termId: z.coerce.number().int().positive().optional(),
 });
 
+export const classesAnalyticsQuerySchema = z.object({
+  academicYearId: z.coerce.number().int().positive().optional(),
+  termId: z.coerce.number().int().positive().optional(),
+});
+
 export type ListAssessmentsQuery = z.infer<typeof listAssessmentsQuerySchema>;
 export type CreateAssessmentInput = z.infer<typeof createAssessmentSchema>;
 export type UpdateAssessmentInput = z.infer<typeof updateAssessmentSchema>;
 export type SaveBulkScoresInput = z.infer<typeof saveBulkScoresSchema>;
 export type ClassSummaryQuery = z.infer<typeof classSummaryQuerySchema>;
 export type MyGradesQuery = z.infer<typeof myGradesQuerySchema>;
+export type ClassesAnalyticsQuery = z.infer<typeof classesAnalyticsQuerySchema>;
+

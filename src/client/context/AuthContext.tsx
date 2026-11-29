@@ -28,6 +28,37 @@ interface AuthContextValue {
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
+const PROFILE_CACHE_PREFIX = 'academia-profile-cache:';
+const QUERY_CACHE_KEY = 'academia-rq-cache-v1';
+
+function readCachedProfile(uid: string): UserProfile | null {
+  try {
+    const raw = localStorage.getItem(`${PROFILE_CACHE_PREFIX}${uid}`);
+    if (!raw) return null;
+    return JSON.parse(raw) as UserProfile;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedProfile(uid: string, userProfile: UserProfile): void {
+  try {
+    localStorage.setItem(`${PROFILE_CACHE_PREFIX}${uid}`, JSON.stringify(userProfile));
+  } catch {
+    // Ignore quota errors
+  }
+}
+
+function clearCachedSession(uid?: string | null): void {
+  try {
+    if (uid) {
+      localStorage.removeItem(`${PROFILE_CACHE_PREFIX}${uid}`);
+    }
+    localStorage.removeItem(QUERY_CACHE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
@@ -35,17 +66,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
 
-  const loadBackendProfile = useCallback(async () => {
+  const loadBackendProfile = useCallback(async (uid?: string | null) => {
     try {
       setAuthError(null);
       const data = await apiFetch<{ user: UserProfile }>('/auth/me');
       setProfile(data.user);
+      const cacheUid = uid ?? auth.currentUser?.uid;
+      if (cacheUid) {
+        writeCachedProfile(cacheUid, data.user);
+      }
     } catch (err) {
-      setProfile(null);
       if (err instanceof ApiClientError) {
+        setProfile(null);
         setAuthError(err.message);
       } else {
-        setAuthError('Impossible de vérifier votre profil scolaire.');
+        const cacheUid = uid ?? auth.currentUser?.uid;
+        const cached = cacheUid ? readCachedProfile(cacheUid) : null;
+        if (cached && !navigator.onLine) {
+          setProfile(cached);
+          setAuthError(null);
+        } else {
+          setProfile(null);
+          setAuthError('Impossible de vérifier votre profil scolaire.');
+        }
       }
     }
   }, []);
@@ -54,7 +97,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       setFirebaseUser(user);
       if (user) {
-        await loadBackendProfile();
+        await loadBackendProfile(user.uid);
       } else {
         setProfile(null);
         setAuthError(null);
@@ -68,8 +111,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAuthError(null);
     setLoading(true);
     try {
-      await signInWithPopup(auth, googleAuthProvider);
-      await loadBackendProfile();
+      const cred = await signInWithPopup(auth, googleAuthProvider);
+      await loadBackendProfile(cred.user.uid);
       await apiFetch('/auth/session-audit', {
         method: 'POST',
         body: JSON.stringify({ event: 'AUTH_LOGIN' }),
@@ -88,12 +131,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [loadBackendProfile]);
 
   const signOut = useCallback(async () => {
-    if (profile) {
+    const currentUid = auth.currentUser?.uid;
+    if (profile && navigator.onLine) {
       await apiFetch('/auth/session-audit', {
         method: 'POST',
         body: JSON.stringify({ event: 'AUTH_LOGOUT' }),
       }).catch(() => undefined);
     }
+    clearCachedSession(currentUid);
     await firebaseSignOut(auth);
     setProfile(null);
     setAuthError(null);

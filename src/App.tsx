@@ -5,6 +5,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { OfflineIndicator } from './client/components/pwa/OfflineIndicator.tsx';
 import { AuthProvider, useAuth } from './client/context/AuthContext.tsx';
 import { ThemeProvider } from './client/context/ThemeContext.tsx';
 import { ToastProvider } from './client/context/ToastContext.tsx';
@@ -24,14 +25,76 @@ import { SubjectsPage } from './client/features/subjects/SubjectsPage.tsx';
 import { TeachersPage } from './client/features/teachers/TeachersPage.tsx';
 import { UsersPage } from './client/features/users/UsersPage.tsx';
 
+const QUERY_CACHE_KEY = 'academia-rq-cache-v1';
+const QUERY_CACHE_MAX_AGE_MS = 1000 * 60 * 60 * 24 * 7;
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      retry: 1,
+      retry: (failureCount) => (navigator.onLine ? failureCount < 1 : false),
       refetchOnWindowFocus: false,
+      networkMode: 'offlineFirst',
+      staleTime: 30_000,
+      gcTime: 1000 * 60 * 60 * 24,
+    },
+    mutations: {
+      networkMode: 'online',
     },
   },
 });
+
+// Hydrate previously fetched read queries for offline consultation
+if (typeof window !== 'undefined') {
+  try {
+    const raw = localStorage.getItem(QUERY_CACHE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as {
+        savedAt: number;
+        entries: Array<{ queryKey: readonly unknown[]; data: unknown; dataUpdatedAt: number }>;
+      };
+      if (Date.now() - parsed.savedAt < QUERY_CACHE_MAX_AGE_MS && Array.isArray(parsed.entries)) {
+        for (const entry of parsed.entries) {
+          queryClient.setQueryData(entry.queryKey, entry.data, {
+            updatedAt: entry.dataUpdatedAt,
+          });
+        }
+      }
+    }
+  } catch {
+    // Ignore corrupted local cache
+  }
+
+  let persistTimer: ReturnType<typeof setTimeout> | null = null;
+  queryClient.getQueryCache().subscribe((event) => {
+    if (event.type !== 'updated' || event.query.state.status !== 'success') return;
+    if (persistTimer) clearTimeout(persistTimer);
+    persistTimer = setTimeout(() => {
+      try {
+        const queries = queryClient
+          .getQueryCache()
+          .findAll()
+          .filter((q) => {
+            if (q.state.status !== 'success') return false;
+            const firstKey = String(q.queryKey[0] ?? '');
+            return !firstKey.startsWith('palette-');
+          })
+          .slice(-60)
+          .map((q) => ({
+            queryKey: q.queryKey,
+            data: q.state.data,
+            dataUpdatedAt: q.state.dataUpdatedAt,
+          }));
+
+        localStorage.setItem(
+          QUERY_CACHE_KEY,
+          JSON.stringify({ savedAt: Date.now(), entries: queries })
+        );
+      } catch {
+        // Ignore storage quota overflow
+      }
+    }, 600);
+  });
+}
 
 function ProtectedRoute({
   children,
@@ -189,6 +252,7 @@ export default function App() {
           <AuthProvider>
             <BrowserRouter>
               <AppRoutes />
+              <OfflineIndicator />
             </BrowserRouter>
           </AuthProvider>
         </ToastProvider>

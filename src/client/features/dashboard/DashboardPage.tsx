@@ -47,6 +47,7 @@ import {
   type ClassEnrollmentChartPoint,
 } from './dashboardMetrics.ts';
 import { DailyAttendanceModule } from './DailyAttendanceModule.tsx';
+import { DashboardAnalyticsCharts } from './DashboardAnalyticsCharts.tsx';
 import { UpcomingEventsModule } from './UpcomingEventsModule.tsx';
 
 export function DashboardPage() {
@@ -61,6 +62,8 @@ export function DashboardPage() {
   const canReadStudents = hasPermission('students:read');
   const canReadTeachers = hasPermission('teachers:read');
   const canReadGuardians = hasPermission('guardians:read');
+  const canReadAttendance = hasPermission('attendance:read');
+  const canReadGrades = hasPermission('grades:read');
 
   const [selectedYearId, setSelectedYearId] = useState<number | null>(null);
   const [teacherChartMode, setTeacherChartMode] = useState<'specialty' | 'contract'>('specialty');
@@ -319,6 +322,14 @@ export function DashboardPage() {
 
         {/* Module temps réel : Taux d'absentéisme & Liste des absents du jour */}
         <DailyAttendanceModule classes={classesQuery.data?.items ?? []} />
+
+        {/* Analytique Recharts : Statistiques de présence & Moyennes générales par classe */}
+        <DashboardAnalyticsCharts
+          selectedAcademicYearId={effectiveYearId}
+          canReadAttendance={canReadAttendance}
+          canReadClasses={canReadClasses}
+          canReadGrades={canReadGrades}
+        />
 
         {/* Module Notifications : Événements scolaires à venir (examens, réunions, vacances) */}
         <UpcomingEventsModule academicYears={yearsQuery.data?.items ?? []} />

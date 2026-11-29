@@ -5,6 +5,7 @@ import {
 } from '../../shared/errors.ts';
 import {
   findAcademicYearById,
+  findAllAcademicYears,
   findTermById,
 } from '../academic-years/academic-year.repository.ts';
 import { recordAuditEvent } from '../audit/audit.service.ts';
@@ -13,6 +14,7 @@ import * as subjectRepo from '../subjects/subject.repository.ts';
 import * as repo from './grade.repository.ts';
 import type {
   ClassSummaryQuery,
+  ClassesAnalyticsQuery,
   CreateAssessmentInput,
   ListAssessmentsQuery,
   MyGradesQuery,
@@ -23,6 +25,8 @@ import type {
   AssessmentItem,
   AssessmentSheetResponse,
   AssessmentType,
+  ClassAverageAnalyticsItem,
+  ClassesGradesAnalyticsResponse,
   ClassStudentTermSummary,
   ClassTermSummaryResponse,
   MyGradesSummaryResponse,
@@ -687,3 +691,219 @@ export async function getMyPublishedGrades(
     subjects: subjectSummaries,
   };
 }
+
+export function computeClassesGradeAnalyticsSummary(params: {
+  classes: Array<{ classId: number; className: string; levelName: string }>;
+  enrollments: Array<{ classId: number; studentId: number }>;
+  classSubjects: Array<{ id: number; classId: number; coefficient: number }>;
+  assessments: Array<{ id: number; classSubjectId: number; maxScore: number; weight: number }>;
+  grades: Array<{
+    assessmentId: number;
+    studentId: number;
+    score: number | null;
+    isAbsent: boolean;
+  }>;
+}): {
+  classes: ClassAverageAnalyticsItem[];
+  summary: ClassesGradesAnalyticsResponse['summary'];
+} {
+  const studentsByClass = new Map<number, number[]>();
+  for (const en of params.enrollments) {
+    const arr = studentsByClass.get(en.classId) ?? [];
+    arr.push(en.studentId);
+    studentsByClass.set(en.classId, arr);
+  }
+
+  const subjectsByClass = new Map<number, Array<{ id: number; coefficient: number }>>();
+  for (const cs of params.classSubjects) {
+    const arr = subjectsByClass.get(cs.classId) ?? [];
+    arr.push({ id: cs.id, coefficient: cs.coefficient });
+    subjectsByClass.set(cs.classId, arr);
+  }
+
+  const assessmentsByClassSubject = new Map<
+    number,
+    Array<{ id: number; maxScore: number; weight: number }>
+  >();
+  for (const a of params.assessments) {
+    const arr = assessmentsByClassSubject.get(a.classSubjectId) ?? [];
+    arr.push({ id: a.id, maxScore: a.maxScore, weight: a.weight });
+    assessmentsByClassSubject.set(a.classSubjectId, arr);
+  }
+
+  const gradeMap = new Map<
+    string,
+    { score: number | null; isAbsent: boolean }
+  >();
+  for (const g of params.grades) {
+    gradeMap.set(`${g.assessmentId}:${g.studentId}`, {
+      score: g.score,
+      isAbsent: g.isAbsent,
+    });
+  }
+
+  let totalEvaluatedStudents = 0;
+  let totalPassingStudents = 0;
+
+  const classItems: ClassAverageAnalyticsItem[] = params.classes.map((cls) => {
+    const studentIds = studentsByClass.get(cls.classId) ?? [];
+    const clsSubjects = subjectsByClass.get(cls.classId) ?? [];
+
+    const studentAverages: number[] = [];
+
+    for (const studentId of studentIds) {
+      const subjectAvgs = clsSubjects.map((cs) => {
+        const subAssessments = assessmentsByClassSubject.get(cs.id) ?? [];
+        const entries = subAssessments
+          .map((a) => {
+            const g = gradeMap.get(`${a.id}:${studentId}`);
+            if (!g) return null;
+            return {
+              score: g.score,
+              maxScore: a.maxScore,
+              weight: a.weight,
+              isAbsent: g.isAbsent,
+            };
+          })
+          .filter((e): e is NonNullable<typeof e> => e !== null);
+
+        return {
+          coefficient: cs.coefficient,
+          averageOn20: computeWeightedSubjectAverage(entries, 20),
+        };
+      });
+
+      const generalAvg = computeWeightedGeneralAverage(subjectAvgs);
+      if (generalAvg !== null) {
+        studentAverages.push(generalAvg);
+      }
+    }
+
+    const evaluatedStudentsCount = studentAverages.length;
+    const passCount = studentAverages.filter((avg) => avg >= 10).length;
+    totalEvaluatedStudents += evaluatedStudentsCount;
+    totalPassingStudents += passCount;
+
+    const generalAverageOn20 =
+      evaluatedStudentsCount > 0
+        ? Math.round(
+            (studentAverages.reduce((acc, v) => acc + v, 0) / evaluatedStudentsCount) * 100
+          ) / 100
+        : null;
+
+    return {
+      classId: cls.classId,
+      className: cls.className,
+      levelName: cls.levelName,
+      enrolledStudentsCount: studentIds.length,
+      evaluatedStudentsCount,
+      generalAverageOn20,
+      passCount,
+      passRatePct:
+        evaluatedStudentsCount > 0
+          ? Math.round((passCount / evaluatedStudentsCount) * 1000) / 10
+          : null,
+      highestStudentAverage:
+        evaluatedStudentsCount > 0 ? Math.max(...studentAverages) : null,
+      lowestStudentAverage:
+        evaluatedStudentsCount > 0 ? Math.min(...studentAverages) : null,
+    };
+  });
+
+  const evaluatedClassAvgs = classItems
+    .map((c) => c.generalAverageOn20)
+    .filter((v): v is number => v !== null);
+
+  return {
+    classes: classItems,
+    summary: {
+      totalClassesCount: classItems.length,
+      evaluatedClassesCount: evaluatedClassAvgs.length,
+      overallAverageOn20:
+        evaluatedClassAvgs.length > 0
+          ? Math.round(
+              (evaluatedClassAvgs.reduce((acc, v) => acc + v, 0) /
+                evaluatedClassAvgs.length) *
+                100
+            ) / 100
+          : null,
+      overallPassRatePct:
+        totalEvaluatedStudents > 0
+          ? Math.round((totalPassingStudents / totalEvaluatedStudents) * 1000) / 10
+          : null,
+    },
+  };
+}
+
+export async function getClassesGradeAnalytics(
+  query: ClassesAnalyticsQuery
+): Promise<ClassesGradesAnalyticsResponse> {
+  const allYears = await findAllAcademicYears();
+  if (allYears.length === 0) {
+    return {
+      academicYear: null,
+      terms: [],
+      selectedTerm: null,
+      summary: {
+        totalClassesCount: 0,
+        evaluatedClassesCount: 0,
+        overallAverageOn20: null,
+        overallPassRatePct: null,
+      },
+      classes: [],
+    };
+  }
+
+  let selectedYear =
+    (query.academicYearId
+      ? allYears.find((y) => y.id === query.academicYearId)
+      : undefined) ??
+    allYears.find((y) => y.status === 'ACTIVE') ??
+    allYears[0];
+
+  if (query.termId && !query.academicYearId) {
+    const termYear = allYears.find((y) => y.terms.some((t) => t.id === query.termId));
+    if (termYear) {
+      selectedYear = termYear;
+    }
+  }
+
+  const termsList = selectedYear.terms.map((t) => ({
+    id: t.id,
+    name: t.name,
+    isCurrent: t.isCurrent,
+  }));
+
+  const selectedTerm =
+    (query.termId ? termsList.find((t) => t.id === query.termId) : undefined) ??
+    termsList.find((t) => t.isCurrent) ??
+    termsList[0] ??
+    null;
+
+  if (!selectedTerm) {
+    return {
+      academicYear: { id: selectedYear.id, name: selectedYear.name },
+      terms: [],
+      selectedTerm: null,
+      summary: {
+        totalClassesCount: 0,
+        evaluatedClassesCount: 0,
+        overallAverageOn20: null,
+        overallPassRatePct: null,
+      },
+      classes: [],
+    };
+  }
+
+  const raw = await repo.findClassesAnalyticsSourceData(selectedYear.id, selectedTerm.id);
+  const computed = computeClassesGradeAnalyticsSummary(raw);
+
+  return {
+    academicYear: { id: selectedYear.id, name: selectedYear.name },
+    terms: termsList,
+    selectedTerm: { id: selectedTerm.id, name: selectedTerm.name },
+    summary: computed.summary,
+    classes: computed.classes,
+  };
+}
+

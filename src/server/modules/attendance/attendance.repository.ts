@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, inArray, lte } from 'drizzle-orm';
 import { db } from '../../../db/index.ts';
 import {
   academicYears,
@@ -347,3 +347,108 @@ export async function updateAttendanceRecord(
     throw new Error('Échec de la mise à jour de l’absence.', { cause: error });
   }
 }
+
+export async function getClassAttendanceAnalyticsData(params: {
+  startDate: string;
+  endDate: string;
+  academicYearId?: number;
+}) {
+  try {
+    let targetYear: typeof academicYears.$inferSelect | null = null;
+    if (params.academicYearId) {
+      const rows = await db
+        .select()
+        .from(academicYears)
+        .where(eq(academicYears.id, params.academicYearId))
+        .limit(1);
+      targetYear = rows[0] ?? null;
+    } else {
+      const rows = await db
+        .select()
+        .from(academicYears)
+        .where(eq(academicYears.status, 'ACTIVE'))
+        .limit(1);
+      targetYear = rows[0] ?? null;
+    }
+
+    const classConditions = [eq(classes.isArchived, false)];
+    if (targetYear) {
+      classConditions.push(eq(classes.academicYearId, targetYear.id));
+    }
+
+    const openClasses = await db
+      .select({
+        classId: classes.id,
+        className: classes.name,
+        levelName: levels.name,
+      })
+      .from(classes)
+      .innerJoin(levels, eq(classes.levelId, levels.id))
+      .where(and(...classConditions))
+      .orderBy(asc(levels.orderIndex), asc(classes.name));
+
+    const classIds = openClasses.map((c) => c.classId);
+    const enrollmentRows =
+      classIds.length > 0
+        ? await db
+            .select({
+              classId: enrollments.classId,
+              total: count(),
+            })
+            .from(enrollments)
+            .innerJoin(students, eq(enrollments.studentId, students.id))
+            .where(
+              and(
+                inArray(enrollments.classId, classIds),
+                eq(enrollments.status, 'ACTIVE'),
+                eq(students.isArchived, false)
+              )
+            )
+            .groupBy(enrollments.classId)
+        : [];
+
+    const enrolledMap = new Map<number, number>(
+      enrollmentRows.map((r) => [r.classId, Number(r.total)])
+    );
+
+    const attendanceConditions = [
+      gte(studentAttendances.attendanceDate, params.startDate),
+      lte(studentAttendances.attendanceDate, params.endDate),
+      eq(students.isArchived, false),
+    ];
+    if (targetYear) {
+      attendanceConditions.push(eq(studentAttendances.academicYearId, targetYear.id));
+    }
+
+    const attendanceRows = await db
+      .select({
+        classId: studentAttendances.classId,
+        attendanceDate: studentAttendances.attendanceDate,
+        status: studentAttendances.status,
+      })
+      .from(studentAttendances)
+      .innerJoin(students, eq(studentAttendances.studentId, students.id))
+      .where(and(...attendanceConditions));
+
+    return {
+      academicYear: targetYear
+        ? { id: targetYear.id, name: targetYear.name }
+        : null,
+      classes: openClasses.map((c) => ({
+        ...c,
+        enrolledStudents: enrolledMap.get(c.classId) ?? 0,
+      })),
+      attendanceRows: attendanceRows.map((r) => ({
+        classId: r.classId,
+        attendanceDate: r.attendanceDate,
+        status: r.status as AttendanceStatus,
+      })),
+    };
+  } catch (error) {
+    console.error('Database query failed in getClassAttendanceAnalyticsData:', error);
+    throw new Error('Impossible de calculer les statistiques de présence par classe.', {
+      cause: error,
+    });
+  }
+}
+

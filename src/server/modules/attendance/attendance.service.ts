@@ -10,11 +10,15 @@ import * as repo from './attendance.repository.ts';
 import {
   getTodayIsoDate,
   type BulkMarkAttendanceInput,
+  type ClassAnalyticsQuery,
   type ClassRollQuery,
   type DailySummaryQuery,
   type UpdateAttendanceInput,
 } from './attendance.schema.ts';
 import type {
+  AttendanceClassAnalyticsItem,
+  AttendanceClassAnalyticsResponse,
+  AttendanceTrendPoint,
   ClassRollStudentItem,
   DailyAttendanceSummary,
 } from './attendance.types.ts';
@@ -28,6 +32,161 @@ interface ActorContext {
 export function computeAbsenteeismRate(absentCount: number, totalEnrolled: number): number {
   if (totalEnrolled <= 0 || absentCount <= 0) return 0;
   return Math.round((absentCount / totalEnrolled) * 1000) / 10;
+}
+
+export function computeAttendanceRate(
+  presentCount: number,
+  lateCount: number,
+  totalRecorded: number
+): number | null {
+  if (totalRecorded <= 0) return null;
+  return Math.round(((presentCount + lateCount) / totalRecorded) * 1000) / 10;
+}
+
+function buildIsoDateWindow(endDateIso: string, days: number): string[] {
+  const dates: string[] = [];
+  const end = new Date(`${endDateIso}T00:00:00Z`);
+  for (let i = days - 1; i >= 0; i -= 1) {
+    const d = new Date(end.getTime() - i * 86_400_000);
+    dates.push(d.toISOString().slice(0, 10));
+  }
+  return dates;
+}
+
+export async function getClassAnalytics(
+  query: ClassAnalyticsQuery
+): Promise<AttendanceClassAnalyticsResponse> {
+  const days = query.days ?? 7;
+  const endDate = getTodayIsoDate();
+  const dateWindow = buildIsoDateWindow(endDate, days);
+  const startDate = dateWindow[0];
+
+  const raw = await repo.getClassAttendanceAnalyticsData({
+    startDate,
+    endDate,
+    academicYearId: query.academicYearId,
+  });
+
+  const byClass = new Map<
+    number,
+    { presentCount: number; lateCount: number; absentCount: number; excusedCount: number }
+  >();
+  const byDate = new Map<
+    string,
+    { presentCount: number; lateCount: number; absentCount: number; excusedCount: number }
+  >();
+
+  for (const d of dateWindow) {
+    byDate.set(d, { presentCount: 0, lateCount: 0, absentCount: 0, excusedCount: 0 });
+  }
+
+  let totalPresent = 0;
+  let totalLate = 0;
+  let totalAbsent = 0;
+  let totalExcused = 0;
+
+  for (const row of raw.attendanceRows) {
+    let clsBucket = byClass.get(row.classId);
+    if (!clsBucket) {
+      clsBucket = { presentCount: 0, lateCount: 0, absentCount: 0, excusedCount: 0 };
+      byClass.set(row.classId, clsBucket);
+    }
+    const dateBucket = byDate.get(row.attendanceDate);
+
+    if (row.status === 'PRESENT') {
+      clsBucket.presentCount += 1;
+      if (dateBucket) dateBucket.presentCount += 1;
+      totalPresent += 1;
+    } else if (row.status === 'LATE') {
+      clsBucket.lateCount += 1;
+      if (dateBucket) dateBucket.lateCount += 1;
+      totalLate += 1;
+    } else if (row.status === 'ABSENT') {
+      clsBucket.absentCount += 1;
+      if (dateBucket) dateBucket.absentCount += 1;
+      totalAbsent += 1;
+    } else if (row.status === 'EXCUSED') {
+      clsBucket.excusedCount += 1;
+      if (dateBucket) dateBucket.excusedCount += 1;
+      totalExcused += 1;
+    }
+  }
+
+  const classesStats: AttendanceClassAnalyticsItem[] = raw.classes.map((c) => {
+    const counts = byClass.get(c.classId) ?? {
+      presentCount: 0,
+      lateCount: 0,
+      absentCount: 0,
+      excusedCount: 0,
+    };
+    const totalRecorded =
+      counts.presentCount + counts.lateCount + counts.absentCount + counts.excusedCount;
+
+    return {
+      classId: c.classId,
+      className: c.className,
+      levelName: c.levelName,
+      enrolledStudents: c.enrolledStudents,
+      presentCount: counts.presentCount,
+      lateCount: counts.lateCount,
+      absentCount: counts.absentCount,
+      excusedCount: counts.excusedCount,
+      totalRecorded,
+      attendanceRatePct: computeAttendanceRate(
+        counts.presentCount,
+        counts.lateCount,
+        totalRecorded
+      ),
+    };
+  });
+
+  const trend: AttendanceTrendPoint[] = dateWindow.map((date) => {
+    const counts = byDate.get(date) ?? {
+      presentCount: 0,
+      lateCount: 0,
+      absentCount: 0,
+      excusedCount: 0,
+    };
+    const totalRecorded =
+      counts.presentCount + counts.lateCount + counts.absentCount + counts.excusedCount;
+    return {
+      date,
+      presentCount: counts.presentCount,
+      lateCount: counts.lateCount,
+      absentCount: counts.absentCount,
+      excusedCount: counts.excusedCount,
+      totalRecorded,
+      attendanceRatePct: computeAttendanceRate(
+        counts.presentCount,
+        counts.lateCount,
+        totalRecorded
+      ),
+    };
+  });
+
+  const totalRecorded = totalPresent + totalLate + totalAbsent + totalExcused;
+
+  return {
+    days,
+    startDate,
+    endDate,
+    academicYearId: raw.academicYear?.id ?? null,
+    academicYearName: raw.academicYear?.name ?? null,
+    totals: {
+      totalRecorded,
+      presentCount: totalPresent,
+      lateCount: totalLate,
+      absentCount: totalAbsent,
+      excusedCount: totalExcused,
+      overallAttendanceRatePct: computeAttendanceRate(
+        totalPresent,
+        totalLate,
+        totalRecorded
+      ),
+    },
+    classes: classesStats,
+    trend,
+  };
 }
 
 export async function getDailySummary(

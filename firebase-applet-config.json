@@ -3,6 +3,7 @@
   "appId": "1:881406978828:web:8cfba5a84dc5a4162db729",
   "apiKey": "AIzaSyC05r80HgFBIZRUAcNao0Jd46rdiwmLeNo",
   "authDomain": "collective-trail-lxctm.firebaseapp.com",
+  "firestoreDatabaseId": "ai-studio-184ec37b-59a0-4d76-8bce-b6966fba4236",
   "storageBucket": "collective-trail-lxctm.firebasestorage.app",
   "messagingSenderId": "881406978828",
   "measurementId": "",

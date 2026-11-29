@@ -131,6 +131,9 @@ export const openApiSpec = {
     '/attendance/daily-summary': {
       get: { summary: 'Taux d’absentéisme du jour et liste détaillée des absents', tags: ['Vie scolaire & Absences'] },
     },
+    '/attendance/class-analytics': {
+      get: { summary: 'Statistiques de présence par classe et tendance quotidienne sur 1, 7 ou 30 jours', tags: ['Vie scolaire & Absences'] },
+    },
     '/attendance/class-roll': {
       get: { summary: 'Feuille d’appel d’une classe pour une date donnée', tags: ['Vie scolaire & Absences'] },
     },
@@ -187,6 +190,9 @@ export const openApiSpec = {
     },
     '/grades/my-summary': {
       get: { summary: 'Relevé personnel des notes publiées pour un élève ou un parent', tags: ['Évaluations & Notes'] },
+    },
+    '/grades/classes-analytics': {
+      get: { summary: 'Moyennes générales et taux de réussite par classe sur une période', tags: ['Évaluations & Notes'] },
     },
     '/report-cards/class': {
       get: { summary: 'Lister les bulletins d’une classe pour une période donnée', tags: ['Bulletins PDF'] },

@@ -630,7 +630,79 @@ export interface MyReportCardsResponse {
   items: ReportCardItem[];
 }
 
+export interface AttendanceClassAnalyticsItem {
+  classId: number;
+  className: string;
+  levelName: string;
+  enrolledStudents: number;
+  presentCount: number;
+  lateCount: number;
+  absentCount: number;
+  excusedCount: number;
+  totalRecorded: number;
+  attendanceRatePct: number | null;
+}
 
+export interface AttendanceTrendPoint {
+  date: string;
+  presentCount: number;
+  lateCount: number;
+  absentCount: number;
+  excusedCount: number;
+  totalRecorded: number;
+  attendanceRatePct: number | null;
+}
 
+export interface AttendanceClassAnalyticsResponse {
+  days: number;
+  startDate: string;
+  endDate: string;
+  academicYearId: number | null;
+  academicYearName: string | null;
+  totals: {
+    totalRecorded: number;
+    presentCount: number;
+    lateCount: number;
+    absentCount: number;
+    excusedCount: number;
+    overallAttendanceRatePct: number | null;
+  };
+  classes: AttendanceClassAnalyticsItem[];
+  trend: AttendanceTrendPoint[];
+}
 
+export interface ClassAverageAnalyticsItem {
+  classId: number;
+  className: string;
+  levelName: string;
+  enrolledStudentsCount: number;
+  evaluatedStudentsCount: number;
+  generalAverageOn20: number | null;
+  passCount: number;
+  passRatePct: number | null;
+  highestStudentAverage: number | null;
+  lowestStudentAverage: number | null;
+}
 
+export interface ClassesGradesAnalyticsResponse {
+  academicYear: {
+    id: number;
+    name: string;
+  } | null;
+  terms: Array<{
+    id: number;
+    name: string;
+    isCurrent: boolean;
+  }>;
+  selectedTerm: {
+    id: number;
+    name: string;
+  } | null;
+  summary: {
+    totalClassesCount: number;
+    evaluatedClassesCount: number;
+    overallAverageOn20: number | null;
+    overallPassRatePct: number | null;
+  };
+  classes: ClassAverageAnalyticsItem[];
+}

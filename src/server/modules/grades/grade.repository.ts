@@ -536,3 +536,119 @@ export async function findAccessibleStudentsForUser(
     };
   });
 }
+
+export async function findClassesAnalyticsSourceData(
+  academicYearId: number,
+  termId: number
+) {
+  try {
+    const openClasses = await db
+      .select({
+        classId: classes.id,
+        className: classes.name,
+        levelName: levels.name,
+      })
+      .from(classes)
+      .innerJoin(levels, eq(classes.levelId, levels.id))
+      .where(and(eq(classes.academicYearId, academicYearId), eq(classes.isArchived, false)))
+      .orderBy(asc(levels.orderIndex), asc(classes.name));
+
+    if (openClasses.length === 0) {
+      return {
+        classes: [],
+        enrollments: [],
+        classSubjects: [],
+        assessments: [],
+        grades: [],
+      };
+    }
+
+    const classIds = openClasses.map((c) => c.classId);
+
+    const [enrollmentRows, classSubjectRows] = await Promise.all([
+      db
+        .select({
+          classId: enrollments.classId,
+          studentId: enrollments.studentId,
+        })
+        .from(enrollments)
+        .innerJoin(students, eq(enrollments.studentId, students.id))
+        .where(
+          and(
+            inArray(enrollments.classId, classIds),
+            eq(enrollments.status, 'ACTIVE'),
+            eq(students.isArchived, false)
+          )
+        ),
+      db
+        .select({
+          id: classSubjects.id,
+          classId: classSubjects.classId,
+          coefficient: classSubjects.coefficient,
+        })
+        .from(classSubjects)
+        .where(inArray(classSubjects.classId, classIds)),
+    ]);
+
+    const classSubjectIds = classSubjectRows.map((cs) => cs.id);
+    const assessmentRows =
+      classSubjectIds.length > 0
+        ? await db
+            .select({
+              id: assessments.id,
+              classSubjectId: assessments.classSubjectId,
+              maxScore: assessments.maxScore,
+              weight: assessments.weight,
+            })
+            .from(assessments)
+            .where(
+              and(
+                inArray(assessments.classSubjectId, classSubjectIds),
+                eq(assessments.termId, termId)
+              )
+            )
+        : [];
+
+    const assessmentIds = assessmentRows.map((a) => a.id);
+    const gradeRows =
+      assessmentIds.length > 0
+        ? await db
+            .select({
+              assessmentId: grades.assessmentId,
+              studentId: grades.studentId,
+              score: grades.score,
+              isAbsent: grades.isAbsent,
+            })
+            .from(grades)
+            .where(inArray(grades.assessmentId, assessmentIds))
+        : [];
+
+    return {
+      classes: openClasses,
+      enrollments: enrollmentRows,
+      classSubjects: classSubjectRows.map((cs) => ({
+        id: cs.id,
+        classId: cs.classId,
+        coefficient: Number(cs.coefficient),
+      })),
+      assessments: assessmentRows.map((a) => ({
+        id: a.id,
+        classSubjectId: a.classSubjectId,
+        maxScore: Number(a.maxScore),
+        weight: Number(a.weight),
+      })),
+      grades: gradeRows.map((g) => ({
+        assessmentId: g.assessmentId,
+        studentId: g.studentId,
+        score: g.score !== null ? Number(g.score) : null,
+        isAbsent: g.isAbsent,
+      })),
+    };
+  } catch (error) {
+    console.error('Database query failed in findClassesAnalyticsSourceData:', error);
+    throw new Error('Impossible de calculer les moyennes générales par classe.', {
+      cause: error,
+    });
+  }
+}
+

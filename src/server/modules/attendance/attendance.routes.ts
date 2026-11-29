@@ -4,6 +4,7 @@ import { ValidationError } from '../../shared/errors.ts';
 import { onAttendanceChanged } from './attendance.events.ts';
 import {
   bulkMarkAttendanceSchema,
+  classAnalyticsQuerySchema,
   classRollQuerySchema,
   dailySummaryQuerySchema,
   updateAttendanceSchema,
@@ -55,6 +56,25 @@ attendanceRouter.get(
       }
       const summary = await service.getDailySummary(parsed.data);
       res.json(summary);
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+attendanceRouter.get(
+  '/class-analytics',
+  requireAuth,
+  requirePermission('attendance:read'),
+  requirePermission('classes:read'),
+  async (req, res, next) => {
+    try {
+      const parsed = classAnalyticsQuerySchema.safeParse(req.query);
+      if (!parsed.success) {
+        throw new ValidationError('Paramètres d’analyse invalides.', parsed.error.flatten());
+      }
+      const analytics = await service.getClassAnalytics(parsed.data);
+      res.json(analytics);
     } catch (error) {
       next(error);
     }

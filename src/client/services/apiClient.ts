@@ -25,8 +25,12 @@ export async function apiFetch<T>(
   }
 
   if (currentUser) {
-    const token = await currentUser.getIdToken();
-    headers.set('Authorization', `Bearer ${token}`);
+    try {
+      const token = await currentUser.getIdToken();
+      headers.set('Authorization', `Bearer ${token}`);
+    } catch {
+      // Offline: allow fetch to fall back to service worker cache
+    }
   }
 
   const response = await fetch(`/api/v1${path}`, {

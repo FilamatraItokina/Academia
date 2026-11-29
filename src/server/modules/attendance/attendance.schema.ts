@@ -40,7 +40,18 @@ export const updateAttendanceSchema = z.object({
   isJustified: z.boolean().optional(),
 });
 
+export const classAnalyticsQuerySchema = z.object({
+  days: z.coerce
+    .number()
+    .int()
+    .refine((v) => v === 1 || v === 7 || v === 30, 'Période autorisée : 1, 7 ou 30 jours.')
+    .default(7),
+  academicYearId: z.coerce.number().int().positive().optional(),
+});
+
 export type DailySummaryQuery = z.infer<typeof dailySummaryQuerySchema>;
 export type ClassRollQuery = z.infer<typeof classRollQuerySchema>;
 export type BulkMarkAttendanceInput = z.infer<typeof bulkMarkAttendanceSchema>;
 export type UpdateAttendanceInput = z.infer<typeof updateAttendanceSchema>;
+export type ClassAnalyticsQuery = z.infer<typeof classAnalyticsQuerySchema>;
+

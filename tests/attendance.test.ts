@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   bulkMarkAttendanceSchema,
+  classAnalyticsQuerySchema,
   dailySummaryQuerySchema,
   updateAttendanceSchema,
 } from '../src/server/modules/attendance/attendance.schema.ts';
-import { computeAbsenteeismRate } from '../src/server/modules/attendance/attendance.service.ts';
+import {
+  computeAbsenteeismRate,
+  computeAttendanceRate,
+} from '../src/server/modules/attendance/attendance.service.ts';
 
 describe('Module Temps Réel — Absentéisme & Absents du jour', () => {
   it('calcule avec précision le taux d’absentéisme en pourcentage à une décimale', () => {
@@ -12,6 +16,17 @@ describe('Module Temps Réel — Absentéisme & Absents du jour', () => {
     expect(computeAbsenteeismRate(3, 0)).toBe(0);
     expect(computeAbsenteeismRate(3, 72)).toBe(4.2);
     expect(computeAbsenteeismRate(12, 120)).toBe(10);
+  });
+
+  it('calcule le taux de présence global et valide les filtres d’analyse par classe', () => {
+    expect(computeAttendanceRate(0, 0, 0)).toBeNull();
+    expect(computeAttendanceRate(18, 2, 25)).toBe(80);
+    expect(computeAttendanceRate(23, 1, 25)).toBe(96);
+
+    expect(classAnalyticsQuerySchema.safeParse({}).success).toBe(true);
+    expect(classAnalyticsQuerySchema.safeParse({ days: 7 }).success).toBe(true);
+    expect(classAnalyticsQuerySchema.safeParse({ days: 30, academicYearId: 1 }).success).toBe(true);
+    expect(classAnalyticsQuerySchema.safeParse({ days: 14 }).success).toBe(false);
   });
 
   it('valide les requêtes de suivi journalier et de saisie d’appel en masse', () => {
@@ -43,3 +58,4 @@ describe('Module Temps Réel — Absentéisme & Absents du jour', () => {
     expect(justifyValid.success).toBe(true);
   });
 });
+

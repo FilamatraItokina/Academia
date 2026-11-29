@@ -130,6 +130,7 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
               if (payload.type === 'attendance:updated') {
                 queryClient.invalidateQueries({ queryKey: ['attendance-daily'] });
                 queryClient.invalidateQueries({ queryKey: ['attendance-roll'] });
+                queryClient.invalidateQueries({ queryKey: ['dashboard-attendance-analytics'] });
               }
             } catch {
               // Ignore malformed heartbeat frames
@@ -205,6 +206,7 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
     onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ['attendance-daily'] });
       queryClient.invalidateQueries({ queryKey: ['attendance-roll'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard-attendance-analytics'] });
       setRollDrawerOpen(false);
       toast.success(`Appel enregistré pour ${res.savedCount} élève(s).`);
     },
@@ -232,6 +234,7 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['attendance-daily'] });
       queryClient.invalidateQueries({ queryKey: ['attendance-roll'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard-attendance-analytics'] });
       setJustifyTarget(null);
       setJustifyReason('');
       toast.success('Statut d’absence mis à jour en temps réel.');

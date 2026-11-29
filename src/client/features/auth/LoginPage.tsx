@@ -2,6 +2,7 @@ import { Building2, LogIn, Moon, ShieldCheck, Sun } from 'lucide-react';
 import { useState } from 'react';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { useTheme } from '../../context/ThemeContext.tsx';
+import { PWAInstallButton } from '../../components/pwa/PWAInstallButton.tsx';
 import { ErrorBanner } from '../../components/ui/States.tsx';
 
 export function LoginPage() {
@@ -47,20 +48,23 @@ export function LoginPage() {
       </div>
 
       <div className="relative flex flex-col justify-center px-6 py-12 sm:px-12 lg:px-16 bg-slate-50 dark:bg-slate-950">
-        <button
-          type="button"
-          onClick={toggleTheme}
-          aria-label={isDark ? 'Passer en mode clair' : 'Passer en mode sombre'}
-          title={isDark ? 'Passer en mode clair' : 'Passer en mode sombre'}
-          className="absolute top-6 right-6 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 rounded-md transition-colors cursor-pointer"
-        >
-          {isDark ? (
-            <Sun className="w-3.5 h-3.5 text-amber-400" />
-          ) : (
-            <Moon className="w-3.5 h-3.5 text-slate-600" />
-          )}
-          <span>{isDark ? 'Mode clair' : 'Mode sombre'}</span>
-        </button>
+        <div className="absolute top-6 right-6 flex items-center gap-2">
+          <PWAInstallButton compact />
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={isDark ? 'Passer en mode clair' : 'Passer en mode sombre'}
+            title={isDark ? 'Passer en mode clair' : 'Passer en mode sombre'}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 rounded-md transition-colors cursor-pointer"
+          >
+            {isDark ? (
+              <Sun className="w-3.5 h-3.5 text-amber-400" />
+            ) : (
+              <Moon className="w-3.5 h-3.5 text-slate-600" />
+            )}
+            <span>{isDark ? 'Mode clair' : 'Mode sombre'}</span>
+          </button>
+        </div>
 
         <div className="w-full max-w-md mx-auto">
           <div className="lg:hidden mb-8">

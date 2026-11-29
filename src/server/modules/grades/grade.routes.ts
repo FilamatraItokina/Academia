@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { requireAuth, requirePermission } from '../../middleware/auth.ts';
 import { ValidationError } from '../../shared/errors.ts';
 import {
+  classesAnalyticsQuerySchema,
   classSummaryQuerySchema,
   createAssessmentSchema,
   listAssessmentsQuerySchema,
@@ -200,3 +201,23 @@ gradesRouter.get(
     }
   }
 );
+
+gradesRouter.get(
+  '/classes-analytics',
+  requireAuth,
+  requirePermission('grades:read'),
+  requirePermission('classes:read'),
+  async (req, res, next) => {
+    try {
+      const parsed = classesAnalyticsQuerySchema.safeParse(req.query);
+      if (!parsed.success) {
+        throw new ValidationError('Paramètres d’analyse invalides.', parsed.error.flatten());
+      }
+      const analytics = await service.getClassesGradeAnalytics(parsed.data);
+      res.json(analytics);
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+

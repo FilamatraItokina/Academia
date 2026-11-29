@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  classesAnalyticsQuerySchema,
   createAssessmentSchema,
   saveBulkScoresSchema,
 } from '../src/server/modules/grades/grade.schema.ts';
 import {
   assignClassRanks,
+  computeClassesGradeAnalyticsSummary,
   computeWeightedGeneralAverage,
   computeWeightedSubjectAverage,
   normalizeScoreToScale,
@@ -71,4 +73,59 @@ describe('Phase 2 Module 8 — Évaluations, Notes & Moyennes', () => {
     expect(ranked.find((r) => r.studentId === 3)?.rank).toBe(2);
     expect(ranked.find((r) => r.studentId === 4)?.rank).toBeNull();
   });
+
+  it('computes class general averages and pass rates across multiple classes', () => {
+    expect(classesAnalyticsQuerySchema.safeParse({ academicYearId: 1, termId: 2 }).success).toBe(
+      true
+    );
+
+    const analytics = computeClassesGradeAnalyticsSummary({
+      classes: [
+        { classId: 1, className: '6ème A', levelName: 'Sixième' },
+        { classId: 2, className: '5ème B', levelName: 'Cinquième' },
+      ],
+      enrollments: [
+        { classId: 1, studentId: 10 },
+        { classId: 1, studentId: 11 },
+        { classId: 2, studentId: 20 },
+      ],
+      classSubjects: [
+        { id: 100, classId: 1, coefficient: 4 },
+        { id: 101, classId: 1, coefficient: 2 },
+        { id: 200, classId: 2, coefficient: 3 },
+      ],
+      assessments: [
+        { id: 1000, classSubjectId: 100, maxScore: 20, weight: 1 },
+        { id: 1001, classSubjectId: 101, maxScore: 20, weight: 1 },
+        { id: 2000, classSubjectId: 200, maxScore: 20, weight: 1 },
+      ],
+      grades: [
+        // Student 10: (15*4 + 12*2)/6 = 84/6 = 14
+        { assessmentId: 1000, studentId: 10, score: 15, isAbsent: false },
+        { assessmentId: 1001, studentId: 10, score: 12, isAbsent: false },
+        // Student 11: (8*4 + 10*2)/6 = 52/6 = 8.67
+        { assessmentId: 1000, studentId: 11, score: 8, isAbsent: false },
+        { assessmentId: 1001, studentId: 11, score: 10, isAbsent: false },
+        // Student 20 in class 2: no grades yet
+        { assessmentId: 2000, studentId: 20, score: null, isAbsent: true },
+      ],
+    });
+
+    const sixA = analytics.classes.find((c) => c.classId === 1)!;
+    const fiveB = analytics.classes.find((c) => c.classId === 2)!;
+
+    expect(sixA.evaluatedStudentsCount).toBe(2);
+    expect(sixA.generalAverageOn20).toBe(11.34);
+    expect(sixA.passCount).toBe(1);
+    expect(sixA.passRatePct).toBe(50);
+    expect(sixA.highestStudentAverage).toBe(14);
+    expect(sixA.lowestStudentAverage).toBe(8.67);
+
+    expect(fiveB.evaluatedStudentsCount).toBe(0);
+    expect(fiveB.generalAverageOn20).toBeNull();
+    expect(analytics.summary.evaluatedClassesCount).toBe(1);
+    expect(analytics.summary.overallAverageOn20).toBe(11.34);
+    expect(analytics.summary.overallPassRatePct).toBe(50);
+  });
 });
+

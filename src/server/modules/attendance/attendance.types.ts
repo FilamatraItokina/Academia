@@ -44,3 +44,45 @@ export interface ClassRollStudentItem {
   isJustified: boolean;
   reason: string;
 }
+
+export interface AttendanceClassAnalyticsItem {
+  classId: number;
+  className: string;
+  levelName: string;
+  enrolledStudents: number;
+  presentCount: number;
+  lateCount: number;
+  absentCount: number;
+  excusedCount: number;
+  totalRecorded: number;
+  attendanceRatePct: number | null;
+}
+
+export interface AttendanceTrendPoint {
+  date: string;
+  presentCount: number;
+  lateCount: number;
+  absentCount: number;
+  excusedCount: number;
+  totalRecorded: number;
+  attendanceRatePct: number | null;
+}
+
+export interface AttendanceClassAnalyticsResponse {
+  days: number;
+  startDate: string;
+  endDate: string;
+  academicYearId: number | null;
+  academicYearName: string | null;
+  totals: {
+    totalRecorded: number;
+    presentCount: number;
+    lateCount: number;
+    absentCount: number;
+    excusedCount: number;
+    overallAttendanceRatePct: number | null;
+  };
+  classes: AttendanceClassAnalyticsItem[];
+  trend: AttendanceTrendPoint[];
+}
+
