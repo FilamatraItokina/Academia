@@ -53,7 +53,7 @@ export function AuditLogsPage() {
           )}
         </div>
 
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg p-4 flex flex-col sm:flex-row gap-3">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg p-3.5 sm:p-4 flex flex-col sm:flex-row gap-3">
           <div className="relative flex-1">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
@@ -64,7 +64,7 @@ export function AuditLogsPage() {
                 setPage(1);
               }}
               placeholder="Filtrer par acteur, action ou entité..."
-              className="w-full pl-9 pr-3 py-2 text-sm bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white dark:focus:bg-slate-900"
+              className="w-full pl-9 pr-3 py-2 min-h-[42px] sm:min-h-0 text-sm text-slate-900 dark:text-slate-100 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white dark:focus:bg-slate-900"
             />
           </div>
           <select
@@ -74,7 +74,7 @@ export function AuditLogsPage() {
               setActionFilter(e.target.value);
               setPage(1);
             }}
-            className="px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="px-3 py-2 min-h-[42px] sm:min-h-0 text-sm text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
           >
             <option value="">Toutes les actions</option>
             {AUDIT_ACTIONS.map((act) => (
@@ -103,7 +103,44 @@ export function AuditLogsPage() {
           />
         ) : (
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg overflow-hidden">
-            <div className="overflow-x-auto">
+            {/* Mobile cards */}
+            <div className="md:hidden divide-y divide-slate-200 dark:divide-slate-800">
+              {auditQuery.data?.items.map((item) => (
+                <div key={item.id} className="p-4 space-y-2.5">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-xs font-mono font-semibold text-slate-900 dark:text-slate-100 break-all">
+                        {item.action}
+                      </p>
+                      <p className="mt-0.5 text-xs font-mono text-slate-500 dark:text-slate-400 tabular-nums">
+                        {new Date(item.createdAt).toLocaleString('fr-FR', {
+                          dateStyle: 'short',
+                          timeStyle: 'medium',
+                        })}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedLog(item)}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[40px] text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800/70 shrink-0 cursor-pointer"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                      Inspecter
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400 font-mono">
+                    <span className="truncate">{item.actorEmail ?? 'Système'}</span>
+                    <span className="shrink-0">
+                      {item.entityType}
+                      {item.entityId ? ` #${item.entityId}` : ''}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop table */}
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/50 text-xs font-medium text-slate-600 dark:text-slate-400">
@@ -116,7 +153,7 @@ export function AuditLogsPage() {
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
                   {auditQuery.data?.items.map((item) => (
-                    <tr key={item.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/50">
+                    <tr key={item.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/50 transition-colors">
                       <td className="py-3 px-4 text-xs font-mono text-slate-600 dark:text-slate-400 tabular-nums whitespace-nowrap">
                         {new Date(item.createdAt).toLocaleString('fr-FR', {
                           dateStyle: 'short',
@@ -137,7 +174,7 @@ export function AuditLogsPage() {
                         <button
                           type="button"
                           onClick={() => setSelectedLog(item)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded hover:bg-slate-50 dark:hover:bg-slate-800/70 cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded hover:bg-slate-50 dark:hover:bg-slate-800/70 cursor-pointer"
                         >
                           <Eye className="w-3.5 h-3.5" />
                           Inspecter
@@ -150,7 +187,7 @@ export function AuditLogsPage() {
             </div>
 
             {auditQuery.data && auditQuery.data.pagination.totalPages > 1 && (
-              <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-700/80 bg-slate-50/50 dark:bg-slate-800/40 flex items-center justify-between text-xs text-slate-600 dark:text-slate-400">
+              <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-700/80 bg-slate-50/50 dark:bg-slate-800/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400">
                 <span className="font-mono tabular-nums">
                   Page {auditQuery.data.pagination.page} / {auditQuery.data.pagination.totalPages}
                 </span>
@@ -159,7 +196,7 @@ export function AuditLogsPage() {
                     type="button"
                     disabled={page <= 1}
                     onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    className="px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded hover:bg-slate-50 dark:hover:bg-slate-800/70 disabled:opacity-50 cursor-pointer"
+                    className="flex-1 sm:flex-none px-3 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded hover:bg-slate-50 dark:hover:bg-slate-800/70 disabled:opacity-50 cursor-pointer"
                   >
                     Précédent
                   </button>
@@ -167,7 +204,7 @@ export function AuditLogsPage() {
                     type="button"
                     disabled={page >= auditQuery.data.pagination.totalPages}
                     onClick={() => setPage((p) => p + 1)}
-                    className="px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded hover:bg-slate-50 dark:hover:bg-slate-800/70 disabled:opacity-50 cursor-pointer"
+                    className="flex-1 sm:flex-none px-3 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded hover:bg-slate-50 dark:hover:bg-slate-800/70 disabled:opacity-50 cursor-pointer"
                   >
                     Suivant
                   </button>
@@ -179,39 +216,46 @@ export function AuditLogsPage() {
       </div>
 
       {selectedLog && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 dark:bg-slate-950/75 p-4">
-          <div className="w-full max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg shadow-lg p-6">
-            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-700/80 pb-3">
-              <h3 className="text-sm font-semibold font-mono text-slate-900 dark:text-slate-100">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/50 dark:bg-slate-950/75 p-0 sm:p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="w-full max-w-lg bg-white dark:bg-slate-900 border-t sm:border border-slate-200 dark:border-slate-700/80 rounded-t-2xl sm:rounded-lg shadow-xl max-h-[90dvh] flex flex-col overflow-hidden animate-slide-up"
+          >
+            <div className="px-5 sm:px-6 py-4 flex items-center justify-between border-b border-slate-200 dark:border-slate-700/80 shrink-0">
+              <h3 className="text-sm font-semibold font-mono text-slate-900 dark:text-slate-100 break-all pr-2">
                 {selectedLog.action}
               </h3>
               <button
                 type="button"
+                aria-label="Fermer"
                 onClick={() => setSelectedLog(null)}
-                className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1 rounded cursor-pointer"
+                className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-2 min-w-[40px] min-h-[40px] flex items-center justify-center rounded-md cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="mt-4 space-y-2 text-xs text-slate-600 dark:text-slate-400">
-              <p>
-                <span className="font-medium text-slate-900 dark:text-slate-100">Acteur :</span>{' '}
-                {selectedLog.actorEmail ?? 'Système'}
-              </p>
-              <p>
-                <span className="font-medium text-slate-900 dark:text-slate-100">Adresse IP :</span>{' '}
-                <span className="font-mono">{selectedLog.ipAddress ?? 'Non renseignée'}</span>
-              </p>
-              <p>
-                <span className="font-medium text-slate-900 dark:text-slate-100">Horodatage :</span>{' '}
-                <span className="font-mono">
-                  {new Date(selectedLog.createdAt).toISOString()}
-                </span>
-              </p>
+            <div className="p-5 sm:p-6 overflow-y-auto space-y-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+              <div className="space-y-2 text-xs text-slate-600 dark:text-slate-400">
+                <p>
+                  <span className="font-medium text-slate-900 dark:text-slate-100">Acteur :</span>{' '}
+                  <span className="break-all">{selectedLog.actorEmail ?? 'Système'}</span>
+                </p>
+                <p>
+                  <span className="font-medium text-slate-900 dark:text-slate-100">Adresse IP :</span>{' '}
+                  <span className="font-mono">{selectedLog.ipAddress ?? 'Non renseignée'}</span>
+                </p>
+                <p>
+                  <span className="font-medium text-slate-900 dark:text-slate-100">Horodatage :</span>{' '}
+                  <span className="font-mono tabular-nums">
+                    {new Date(selectedLog.createdAt).toISOString()}
+                  </span>
+                </p>
+              </div>
+              <pre className="p-3.5 bg-slate-950 border border-slate-800 text-slate-100 text-xs font-mono rounded-md overflow-x-auto whitespace-pre-wrap break-words">
+                {JSON.stringify(selectedLog.details ?? {}, null, 2)}
+              </pre>
             </div>
-            <pre className="mt-4 p-3 bg-slate-950 border border-slate-800 text-slate-100 text-xs font-mono rounded-md overflow-x-auto">
-              {JSON.stringify(selectedLog.details ?? {}, null, 2)}
-            </pre>
           </div>
         </div>
       )}

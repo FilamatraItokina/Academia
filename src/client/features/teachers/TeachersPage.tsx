@@ -181,13 +181,13 @@ export function TeachersPage() {
     >
       <div className="space-y-6">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Corps enseignant</h1>
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100">Corps enseignant</h1>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
             Répertoire des professeurs, spécialités disciplinaires, types de contrats et coordonnées professionnelles.
           </p>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg p-4 flex flex-col md:flex-row gap-3">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg p-3.5 sm:p-4 flex flex-col md:flex-row gap-3">
           <div className="relative flex-1 min-w-0">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
@@ -198,7 +198,7 @@ export function TeachersPage() {
                 setPage(1);
               }}
               placeholder="Rechercher par code (ENS-...), nom, prénom ou e-mail..."
-              className="w-full pl-9 pr-3 py-2 text-sm bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white dark:focus:bg-slate-900"
+              className="w-full min-h-[42px] sm:min-h-0 pl-9 pr-3 py-2 text-sm bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white dark:focus:bg-slate-900"
             />
           </div>
 
@@ -210,7 +210,7 @@ export function TeachersPage() {
               setPage(1);
             }}
             placeholder="Filtrer par spécialité..."
-            className="px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md md:w-56"
+            className="min-h-[42px] sm:min-h-0 px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md md:w-56"
           />
 
           <select
@@ -220,7 +220,7 @@ export function TeachersPage() {
               setStatusFilter(e.target.value as 'all' | 'true' | 'false');
               setPage(1);
             }}
-            className="px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md"
+            className="min-h-[42px] sm:min-h-0 px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md"
           >
             <option value="all">Tous les statuts</option>
             <option value="true">Actifs uniquement</option>
@@ -253,7 +253,69 @@ export function TeachersPage() {
           />
         ) : (
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg overflow-hidden">
-            <div className="overflow-x-auto">
+            {/* Mobile card list */}
+            <ul className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+              {teachersQuery.data?.items.map((t) => (
+                <li
+                  key={t.id}
+                  onClick={() => setDrawerTeacher(t)}
+                  className="p-4 space-y-2.5 hover:bg-slate-50/70 dark:hover:bg-slate-800/50 cursor-pointer"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 flex items-center justify-center text-xs font-semibold shrink-0">
+                        {t.firstName[0]}
+                        {t.lastName[0]}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+                          {t.lastName} {t.firstName}
+                        </p>
+                        <p className="text-xs font-mono text-slate-500 dark:text-slate-400">
+                          {t.employeeCode} · {CONTRACT_LABELS[t.contractType]}
+                        </p>
+                      </div>
+                    </div>
+                    <StatusIndicator active={t.isActive} />
+                  </div>
+
+                  <div className="text-xs text-slate-600 dark:text-slate-400 space-y-0.5">
+                    <p className="font-medium text-slate-800 dark:text-slate-200">
+                      {t.specialty}
+                      {t.qualification ? ` · ${t.qualification}` : ''}
+                    </p>
+                    <p className="truncate">{t.email}</p>
+                  </div>
+
+                  <div
+                    className="flex items-center gap-2 pt-1"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setDrawerTeacher(t)}
+                      className="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md cursor-pointer"
+                    >
+                      <FolderOpen className="w-3.5 h-3.5" />
+                      Fiche
+                    </button>
+                    {canWrite && (
+                      <button
+                        type="button"
+                        onClick={() => openEdit(t)}
+                        className="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md cursor-pointer"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                        Modifier
+                      </button>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+
+            {/* Desktop table */}
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/50 text-xs font-medium text-slate-600 dark:text-slate-400">
@@ -333,7 +395,7 @@ export function TeachersPage() {
             </div>
 
             {teachersQuery.data && teachersQuery.data.pagination.totalPages > 1 && (
-              <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-700/80 bg-slate-50/50 dark:bg-slate-800/40 flex items-center justify-between text-xs text-slate-600 dark:text-slate-400">
+              <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-700/80 bg-slate-50/50 dark:bg-slate-800/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400">
                 <span className="font-mono tabular-nums">
                   {teachersQuery.data.pagination.total} enseignant(s) · Page{' '}
                   {teachersQuery.data.pagination.page} /{' '}
@@ -344,7 +406,7 @@ export function TeachersPage() {
                     type="button"
                     disabled={page <= 1}
                     onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    className="px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded hover:bg-slate-50 dark:hover:bg-slate-800/70 disabled:opacity-50 cursor-pointer"
+                    className="flex-1 sm:flex-none min-h-[40px] sm:min-h-0 px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded hover:bg-slate-50 dark:hover:bg-slate-800/70 disabled:opacity-50 cursor-pointer"
                   >
                     Précédent
                   </button>
@@ -352,7 +414,7 @@ export function TeachersPage() {
                     type="button"
                     disabled={page >= teachersQuery.data.pagination.totalPages}
                     onClick={() => setPage((p) => p + 1)}
-                    className="px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded hover:bg-slate-50 dark:hover:bg-slate-800/70 disabled:opacity-50 cursor-pointer"
+                    className="flex-1 sm:flex-none min-h-[40px] sm:min-h-0 px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded hover:bg-slate-50 dark:hover:bg-slate-800/70 disabled:opacity-50 cursor-pointer"
                   >
                     Suivant
                   </button>
@@ -440,9 +502,9 @@ export function TeachersPage() {
 
       {/* Modal Enseignant */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 dark:bg-slate-950/75 p-4">
-          <div className="w-full max-w-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg shadow-lg overflow-hidden max-h-[90vh] flex flex-col">
-            <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-700/80 flex items-center justify-between shrink-0">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 backdrop-blur-[1px] p-0 sm:p-4 animate-fade-in">
+          <div className="w-full sm:max-w-xl bg-white dark:bg-slate-900 border-t sm:border border-slate-200 dark:border-slate-700/80 rounded-t-2xl sm:rounded-lg shadow-xl overflow-hidden max-h-[92dvh] flex flex-col animate-slide-up">
+            <div className="px-4 sm:px-6 py-4 border-b border-slate-200 dark:border-slate-700/80 flex items-center justify-between shrink-0">
               <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
                 {editingTeacher
                   ? `Modifier ${editingTeacher.firstName} ${editingTeacher.lastName}`
@@ -451,7 +513,8 @@ export function TeachersPage() {
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1 rounded cursor-pointer"
+                aria-label="Fermer"
+                className="min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1 rounded cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -459,7 +522,7 @@ export function TeachersPage() {
 
             <form
               onSubmit={form.handleSubmit((vals) => saveMutation.mutate(vals))}
-              className="p-6 space-y-4 overflow-y-auto flex-1"
+              className="p-4 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pb-6 space-y-4 overflow-y-auto overscroll-contain flex-1"
             >
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
@@ -591,18 +654,18 @@ export function TeachersPage() {
                 <span>Enseignant actuellement en exercice dans l’établissement</span>
               </label>
 
-              <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex justify-end gap-3">
+              <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 sm:gap-3">
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800/70 cursor-pointer"
+                  className="min-h-[44px] sm:min-h-0 px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800/70 cursor-pointer"
                 >
                   Annuler
                 </button>
                 <button
                   type="submit"
                   disabled={saveMutation.isPending}
-                  className="px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md cursor-pointer disabled:opacity-60"
+                  className="min-h-[44px] sm:min-h-0 px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md cursor-pointer disabled:opacity-60"
                 >
                   {saveMutation.isPending ? 'Enregistrement...' : 'Enregistrer'}
                 </button>

@@ -88,11 +88,11 @@ export function ProfilePage() {
 
         <form
           onSubmit={form.handleSubmit((vals) => mutation.mutate(vals))}
-          className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-6 space-y-5"
+          className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 sm:p-6 space-y-5"
         >
           <div className="pb-4 border-b border-slate-100 dark:border-slate-800">
             <p className="text-xs text-slate-500 dark:text-slate-400">Adresse e-mail liée au compte</p>
-            <p className="mt-0.5 text-sm font-mono text-slate-900 dark:text-slate-100">{profile?.email}</p>
+            <p className="mt-0.5 text-sm font-mono text-slate-900 dark:text-slate-100 break-all">{profile?.email}</p>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -103,7 +103,7 @@ export function ProfilePage() {
               <input
                 type="text"
                 {...form.register('firstName')}
-                className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
               {form.formState.errors.firstName && (
                 <p className="mt-1 text-xs text-red-700 dark:text-red-400">
@@ -119,7 +119,7 @@ export function ProfilePage() {
               <input
                 type="text"
                 {...form.register('lastName')}
-                className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
               {form.formState.errors.lastName && (
                 <p className="mt-1 text-xs text-red-700 dark:text-red-400">
@@ -136,7 +136,7 @@ export function ProfilePage() {
             <input
               type="text"
               {...form.register('phone')}
-              className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
 
@@ -144,7 +144,7 @@ export function ProfilePage() {
             <button
               type="submit"
               disabled={mutation.isPending}
-              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md transition-colors cursor-pointer disabled:opacity-60"
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 w-full sm:w-auto text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md transition-colors cursor-pointer disabled:opacity-60"
             >
               <Save className="w-4 h-4 shrink-0" />
               {mutation.isPending ? 'Enregistrement...' : 'Enregistrer'}
@@ -152,7 +152,7 @@ export function ProfilePage() {
           </div>
         </form>
 
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-6">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 sm:p-6">
           <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">Apparence</h2>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
             Choisissez le thème d’affichage appliqué sur l’ensemble de l’application.
@@ -161,7 +161,7 @@ export function ProfilePage() {
             <button
               type="button"
               onClick={() => setTheme('light')}
-              className={`flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium rounded-md border transition-colors cursor-pointer ${
+              className={`flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] text-sm font-medium rounded-md border transition-colors cursor-pointer ${
                 theme === 'light'
                   ? 'bg-indigo-50 dark:bg-indigo-950/60 border-indigo-300 dark:border-indigo-700 text-indigo-700 dark:text-indigo-300'
                   : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700'
@@ -173,7 +173,7 @@ export function ProfilePage() {
             <button
               type="button"
               onClick={() => setTheme('dark')}
-              className={`flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium rounded-md border transition-colors cursor-pointer ${
+              className={`flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] text-sm font-medium rounded-md border transition-colors cursor-pointer ${
                 theme === 'dark'
                   ? 'bg-indigo-50 dark:bg-indigo-950/60 border-indigo-300 dark:border-indigo-700 text-indigo-700 dark:text-indigo-300'
                   : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700'
@@ -185,7 +185,7 @@ export function ProfilePage() {
           </div>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-6">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 sm:p-6">
           <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">Rôles & Permissions actives</h2>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
             Rôles attribués : {profile?.roles.map((r) => r.name).join(' · ') || 'Aucun'}
@@ -194,7 +194,7 @@ export function ProfilePage() {
             {profile?.permissions.map((perm) => (
               <div
                 key={perm}
-                className="px-3 py-1.5 border border-slate-200 dark:border-slate-700 rounded text-xs font-mono text-slate-700 dark:text-slate-300 bg-slate-50/70 dark:bg-slate-800/60"
+                className="px-3 py-1.5 min-h-[36px] flex items-center border border-slate-200 dark:border-slate-700 rounded text-xs font-mono text-slate-700 dark:text-slate-300 bg-slate-50/70 dark:bg-slate-800/60"
               >
                 {perm}
               </div>

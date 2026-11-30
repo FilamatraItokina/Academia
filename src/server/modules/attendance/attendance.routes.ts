@@ -13,12 +13,36 @@ import * as service from './attendance.service.ts';
 
 export const attendanceRouter = Router();
 
+const MAX_SSE_STREAMS_GLOBAL = 200;
+const MAX_SSE_STREAMS_PER_USER = 5;
+let activeSseStreamsTotal = 0;
+const activeSseStreamsByUser = new Map<number, number>();
+
 attendanceRouter.get(
   '/stream',
   requireAuth,
   requirePermission('attendance:read'),
   requirePermission('students:read'),
   (req, res) => {
+    const userId = req.currentUser!.id;
+    const currentUserStreams = activeSseStreamsByUser.get(userId) ?? 0;
+
+    if (
+      activeSseStreamsTotal >= MAX_SSE_STREAMS_GLOBAL ||
+      currentUserStreams >= MAX_SSE_STREAMS_PER_USER
+    ) {
+      res.status(429).json({
+        error: {
+          code: 'TOO_MANY_STREAMS',
+          message: 'Nombre maximal de connexions temps réel atteint.',
+        },
+      });
+      return;
+    }
+
+    activeSseStreamsTotal += 1;
+    activeSseStreamsByUser.set(userId, currentUserStreams + 1);
+
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
     res.setHeader('Connection', 'keep-alive');
@@ -35,11 +59,24 @@ attendanceRouter.get(
       res.write(': ping\n\n');
     }, 25_000);
 
-    req.on('close', () => {
+    let cleanedUp = false;
+    const cleanup = () => {
+      if (cleanedUp) return;
+      cleanedUp = true;
       clearInterval(heartbeat);
       unsubscribe();
+      activeSseStreamsTotal = Math.max(0, activeSseStreamsTotal - 1);
+      const remaining = (activeSseStreamsByUser.get(userId) ?? 1) - 1;
+      if (remaining <= 0) {
+        activeSseStreamsByUser.delete(userId);
+      } else {
+        activeSseStreamsByUser.set(userId, remaining);
+      }
       res.end();
-    });
+    };
+
+    req.on('close', cleanup);
+    res.on('close', cleanup);
   }
 );
 
@@ -73,7 +110,10 @@ attendanceRouter.get(
       if (!parsed.success) {
         throw new ValidationError('Paramètres d’analyse invalides.', parsed.error.flatten());
       }
-      const analytics = await service.getClassAnalytics(parsed.data);
+      const analytics = await service.getClassAnalytics(
+        parsed.data,
+        req.currentUser!.roles.map((r) => r.code)
+      );
       res.json(analytics);
     } catch (error) {
       next(error);

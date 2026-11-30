@@ -284,7 +284,7 @@ export function UpcomingEventsModule({
       className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg overflow-hidden"
     >
       {/* En-tête du module */}
-      <div className="px-6 py-5 border-b border-slate-200 dark:border-slate-700/80 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="px-4 py-4 sm:px-6 sm:py-5 border-b border-slate-200 dark:border-slate-700/80 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
             <Bell className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
@@ -300,7 +300,7 @@ export function UpcomingEventsModule({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <div className="flex items-center gap-1 p-0.5 bg-slate-100 dark:bg-slate-800 rounded-md overflow-x-auto">
+          <div className="flex items-center gap-1 p-0.5 bg-slate-100 dark:bg-slate-800 rounded-md overflow-x-auto no-scrollbar max-w-full">
             {(
               [
                 { id: 'ALL', label: `Tous (${summary?.totalUpcoming ?? 0})` },
@@ -313,7 +313,7 @@ export function UpcomingEventsModule({
                 key={tab.id}
                 type="button"
                 onClick={() => setCategoryFilter(tab.id)}
-                className={`px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap cursor-pointer ${
+                className={`min-h-[34px] sm:min-h-0 px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap cursor-pointer ${
                   categoryFilter === tab.id
                     ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
@@ -331,7 +331,7 @@ export function UpcomingEventsModule({
                 setEditingEvent(null);
                 setModalOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 min-h-[40px] sm:min-h-0 px-3.5 py-1.5 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md whitespace-nowrap cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               Nouvel événement
@@ -389,10 +389,9 @@ export function UpcomingEventsModule({
             return (
               <li
                 key={ev.id}
-                className="px-6 py-4 flex flex-col sm:flex-row sm:items-start justify-between gap-4 hover:bg-slate-50/60 dark:hover:bg-slate-800/50 transition-colors"
+                className="px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-start justify-between gap-3 sm:gap-4 hover:bg-slate-50/60 dark:hover:bg-slate-800/50 transition-colors"
               >
-                <div className="flex items-start gap-4 min-w-0">
-                  {/* Bloc date compact (typographie tabulaire, sans pilule) */}
+                <div className="flex items-start gap-3.5 sm:gap-4 min-w-0">
                   <div className="w-12 shrink-0 text-center pt-0.5 border-r border-slate-200 dark:border-slate-700/80 pr-3">
                     <p className="text-lg font-bold leading-none text-slate-900 dark:text-slate-100 font-mono tabular-nums">
                       {dateParts.day}
@@ -403,7 +402,7 @@ export function UpcomingEventsModule({
                   </div>
 
                   <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       <span
                         className={`inline-flex items-center gap-1 text-xs font-semibold ${meta.accent}`}
                       >
@@ -457,7 +456,7 @@ export function UpcomingEventsModule({
                 </div>
 
                 {canWrite && (
-                  <div className="flex items-center gap-1.5 shrink-0 sm:pt-0.5">
+                  <div className="flex items-center justify-end gap-1.5 shrink-0 sm:pt-0.5">
                     <button
                       type="button"
                       onClick={() => {
@@ -465,17 +464,17 @@ export function UpcomingEventsModule({
                         setModalOpen(true);
                       }}
                       aria-label={`Modifier ${ev.title}`}
-                      className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 rounded cursor-pointer"
+                      className="min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 flex items-center justify-center p-2 sm:p-1.5 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 rounded cursor-pointer"
                     >
-                      <Edit3 className="w-3.5 h-3.5" />
+                      <Edit3 className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                     </button>
                     <button
                       type="button"
                       onClick={() => setDeleteTarget(ev)}
                       aria-label={`Supprimer ${ev.title}`}
-                      className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-red-700 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/50 rounded cursor-pointer"
+                      className="min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 flex items-center justify-center p-2 sm:p-1.5 text-slate-500 dark:text-slate-400 hover:text-red-700 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/50 rounded cursor-pointer"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <Trash2 className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                     </button>
                   </div>
                 )}
@@ -487,14 +486,14 @@ export function UpcomingEventsModule({
 
       {/* Modal création / édition d'événement */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 dark:bg-slate-950/75 p-4">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 backdrop-blur-[1px] p-0 sm:p-4 animate-fade-in">
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="event-modal-title"
-            className="w-full max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg shadow-xl overflow-hidden"
+            className="w-full sm:max-w-lg bg-white dark:bg-slate-900 border-t sm:border border-slate-200 dark:border-slate-700/80 rounded-t-2xl sm:rounded-lg shadow-xl overflow-hidden max-h-[92dvh] flex flex-col animate-slide-up"
           >
-            <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-700/80 flex items-center justify-between gap-4">
+            <div className="px-4 sm:px-6 py-4 border-b border-slate-200 dark:border-slate-700/80 flex items-center justify-between gap-4 shrink-0">
               <div>
                 <h3 id="event-modal-title" className="text-base font-semibold text-slate-900 dark:text-slate-100">
                   {editingEvent ? 'Modifier l’événement scolaire' : 'Planifier un événement scolaire'}
@@ -510,7 +509,7 @@ export function UpcomingEventsModule({
                   setEditingEvent(null);
                 }}
                 aria-label="Fermer"
-                className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded cursor-pointer"
+                className="min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 flex items-center justify-center p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -518,7 +517,7 @@ export function UpcomingEventsModule({
 
             <form
               onSubmit={handleSubmit((values) => saveMutation.mutate(values))}
-              className="p-6 space-y-4 max-h-[80vh] overflow-y-auto"
+              className="p-4 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pb-6 space-y-4 overflow-y-auto overscroll-contain flex-1"
             >
               <div>
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
@@ -657,21 +656,21 @@ export function UpcomingEventsModule({
                 )}
               </div>
 
-              <div className="pt-2 flex items-center justify-end gap-2 border-t border-slate-100 dark:border-slate-800">
+              <div className="pt-3 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 border-t border-slate-100 dark:border-slate-800">
                 <button
                   type="button"
                   onClick={() => {
                     setModalOpen(false);
                     setEditingEvent(null);
                   }}
-                  className="px-4 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-md cursor-pointer"
+                  className="min-h-[44px] sm:min-h-0 px-4 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-md cursor-pointer"
                 >
                   Annuler
                 </button>
                 <button
                   type="submit"
                   disabled={saveMutation.isPending}
-                  className="px-4 py-2 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md cursor-pointer disabled:opacity-60"
+                  className="min-h-[44px] sm:min-h-0 px-4 py-2 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md cursor-pointer disabled:opacity-60"
                 >
                   {saveMutation.isPending
                     ? 'Enregistrement...'

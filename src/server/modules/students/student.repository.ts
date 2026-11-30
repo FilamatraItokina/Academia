@@ -10,6 +10,7 @@ import {
   studentGuardians,
   students,
 } from '../../../db/schema.ts';
+import { escapeLikePattern } from '../../shared/sanitize.ts';
 import type { CreateStudentInput, ListStudentsQuery, UpdateStudentInput } from './student.schema.ts';
 import type {
   EnrollmentItem,
@@ -137,7 +138,7 @@ export async function findStudents(
       conditions.push(eq(students.gender, query.gender));
     }
     if (query.search) {
-      const pattern = `%${query.search}%`;
+      const pattern = `%${escapeLikePattern(query.search)}%`;
       conditions.push(
         or(
           ilike(students.matricule, pattern),

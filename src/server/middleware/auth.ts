@@ -5,6 +5,7 @@ import { recordAuditEvent } from '../modules/audit/audit.service.ts';
 import * as userRepo from '../modules/users/user.repository.ts';
 import type { UserWithRoles } from '../modules/users/user.types.ts';
 import { ForbiddenError, UnauthorizedError } from '../shared/errors.ts';
+import { isSafeHttpsImageUrl } from '../shared/sanitize.ts';
 
 declare global {
   namespace Express {
@@ -38,15 +39,20 @@ export async function requireAuth(
       throw new UnauthorizedError('Session expirée ou jeton invalide.');
     }
 
-    if (!decoded.email) {
-      throw new UnauthorizedError('Le compte authentifié doit disposer d’une adresse e-mail.');
+    if (!decoded.email || decoded.email_verified !== true) {
+      throw new UnauthorizedError(
+        'Le compte authentifié doit disposer d’une adresse e-mail vérifiée.'
+      );
     }
+
+    const safeAvatarUrl =
+      decoded.picture && isSafeHttpsImageUrl(decoded.picture) ? decoded.picture : undefined;
 
     const { user, isNewBootstrapAdmin } = await userRepo.syncFirebaseUser({
       uid: decoded.uid,
       email: decoded.email,
       displayName: decoded.name,
-      avatarUrl: decoded.picture,
+      avatarUrl: safeAvatarUrl,
     });
 
     if (isNewBootstrapAdmin) {

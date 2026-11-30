@@ -1,4 +1,4 @@
-import express from 'express';
+import express, { type NextFunction, type Request, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import { errorHandler } from './middleware/errorHandler.ts';
 import { academicYearsRouter } from './modules/academic-years/academic-year.routes.ts';
@@ -17,35 +17,79 @@ import { subjectsRouter } from './modules/subjects/subject.routes.ts';
 import { teachersRouter } from './modules/teachers/teacher.routes.ts';
 import { rolesRouter, usersRouter } from './modules/users/user.routes.ts';
 
+function securityHeadersMiddleware(req: Request, res: Response, next: NextFunction): void {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+  res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
+
+  if (req.path.startsWith('/api/')) {
+    res.setHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
+  }
+  if (req.secure) {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
+  next();
+}
+
+function noStoreCacheMiddleware(_req: Request, res: Response, next: NextFunction): void {
+  res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+  res.setHeader('Pragma', 'no-cache');
+  next();
+}
+
 export function createApiApp() {
   const app = express();
 
+  app.disable('x-powered-by');
   app.set('trust proxy', 1);
+  app.use(securityHeadersMiddleware);
   app.use(express.json({ limit: '2mb' }));
+
+  const rateLimitMessage = {
+    error: {
+      code: 'RATE_LIMIT_EXCEEDED',
+      message: 'Trop de requêtes effectuées. Veuillez patienter un instant.',
+    },
+  };
 
   const apiLimiter = rateLimit({
     windowMs: 60 * 1000,
     limit: 180,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
-    message: {
-      error: {
-        code: 'RATE_LIMIT_EXCEEDED',
-        message: 'Trop de requêtes effectuées. Veuillez patienter un instant.',
-      },
-    },
+    message: rateLimitMessage,
+  });
+
+  const sensitiveLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 30,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    message: rateLimitMessage,
+  });
+
+  const importLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 10,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    message: rateLimitMessage,
   });
 
   app.use('/api/v1', apiLimiter);
 
-  app.use('/api/v1/docs', docsRouter);
-  app.use('/api/v1/auth', authRouter);
-  app.use('/api/v1/users', usersRouter);
-  app.use('/api/v1/roles', rolesRouter);
-  app.use('/api/v1/settings', settingsRouter);
-  app.use('/api/v1/audit-logs', auditRouter);
+  app.use('/api/v1/docs', noStoreCacheMiddleware, docsRouter);
+  app.use('/api/v1/auth', sensitiveLimiter, noStoreCacheMiddleware, authRouter);
+  app.use('/api/v1/users', sensitiveLimiter, noStoreCacheMiddleware, usersRouter);
+  app.use('/api/v1/roles', sensitiveLimiter, noStoreCacheMiddleware, rolesRouter);
+  app.use('/api/v1/settings', sensitiveLimiter, settingsRouter);
+  app.use('/api/v1/audit-logs', noStoreCacheMiddleware, auditRouter);
   app.use('/api/v1/academic-years', academicYearsRouter);
   app.use('/api/v1/classes', classesRouter);
+  app.use('/api/v1/students/import', importLimiter);
+  app.use('/api/v1/students/export', noStoreCacheMiddleware);
   app.use('/api/v1/students', studentsRouter);
   app.use('/api/v1/teachers', teachersRouter);
   app.use('/api/v1/guardians', guardiansRouter);

@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import {
   onAuthStateChanged,
   signInWithPopup,
@@ -9,11 +10,18 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
 import { auth, googleAuthProvider } from '../../lib/firebase.ts';
 import { apiFetch, ApiClientError } from '../services/apiClient.ts';
+import {
+  clearUserOfflineCaches,
+  hydrateUserQueryCache,
+  readCachedProfile,
+  writeCachedProfile,
+} from '../services/offlineCache.ts';
 import type { UserProfile } from '../types/api.ts';
 
 interface AuthContextValue {
@@ -28,43 +36,14 @@ interface AuthContextValue {
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
-const PROFILE_CACHE_PREFIX = 'academia-profile-cache:';
-const QUERY_CACHE_KEY = 'academia-rq-cache-v1';
-
-function readCachedProfile(uid: string): UserProfile | null {
-  try {
-    const raw = localStorage.getItem(`${PROFILE_CACHE_PREFIX}${uid}`);
-    if (!raw) return null;
-    return JSON.parse(raw) as UserProfile;
-  } catch {
-    return null;
-  }
-}
-
-function writeCachedProfile(uid: string, userProfile: UserProfile): void {
-  try {
-    localStorage.setItem(`${PROFILE_CACHE_PREFIX}${uid}`, JSON.stringify(userProfile));
-  } catch {
-    // Ignore quota errors
-  }
-}
-
-function clearCachedSession(uid?: string | null): void {
-  try {
-    if (uid) {
-      localStorage.removeItem(`${PROFILE_CACHE_PREFIX}${uid}`);
-    }
-    localStorage.removeItem(QUERY_CACHE_KEY);
-  } catch {
-    // Ignore storage errors
-  }
-}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient();
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
+  const activeUidRef = useRef<string | null>(null);
 
   const loadBackendProfile = useCallback(async (uid?: string | null) => {
     try {
@@ -97,21 +76,37 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       setFirebaseUser(user);
       if (user) {
+        if (activeUidRef.current && activeUidRef.current !== user.uid) {
+          await clearUserOfflineCaches(queryClient, activeUidRef.current);
+        }
+        if (activeUidRef.current !== user.uid) {
+          hydrateUserQueryCache(queryClient, user.uid);
+          activeUidRef.current = user.uid;
+        }
         await loadBackendProfile(user.uid);
       } else {
+        await clearUserOfflineCaches(queryClient, activeUidRef.current);
+        activeUidRef.current = null;
         setProfile(null);
         setAuthError(null);
       }
       setLoading(false);
     });
     return () => unsubscribe();
-  }, [loadBackendProfile]);
+  }, [loadBackendProfile, queryClient]);
 
   const signInWithGoogle = useCallback(async () => {
     setAuthError(null);
     setLoading(true);
     try {
       const cred = await signInWithPopup(auth, googleAuthProvider);
+      if (activeUidRef.current && activeUidRef.current !== cred.user.uid) {
+        await clearUserOfflineCaches(queryClient, activeUidRef.current);
+      }
+      if (activeUidRef.current !== cred.user.uid) {
+        hydrateUserQueryCache(queryClient, cred.user.uid);
+        activeUidRef.current = cred.user.uid;
+      }
       await loadBackendProfile(cred.user.uid);
       await apiFetch('/auth/session-audit', {
         method: 'POST',
@@ -128,21 +123,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally {
       setLoading(false);
     }
-  }, [loadBackendProfile]);
+  }, [loadBackendProfile, queryClient]);
 
   const signOut = useCallback(async () => {
-    const currentUid = auth.currentUser?.uid;
+    const currentUid = auth.currentUser?.uid ?? activeUidRef.current;
     if (profile && navigator.onLine) {
       await apiFetch('/auth/session-audit', {
         method: 'POST',
         body: JSON.stringify({ event: 'AUTH_LOGOUT' }),
       }).catch(() => undefined);
     }
-    clearCachedSession(currentUid);
+    await clearUserOfflineCaches(queryClient, currentUid);
+    activeUidRef.current = null;
     await firebaseSignOut(auth);
     setProfile(null);
     setAuthError(null);
-  }, [profile]);
+  }, [profile, queryClient]);
 
   const hasPermission = useCallback(
     (code: string) => {

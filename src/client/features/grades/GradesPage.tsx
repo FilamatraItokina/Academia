@@ -509,11 +509,11 @@ function StaffGradesView() {
             </p>
           </div>
 
-          <div className="flex items-center gap-1 p-0.5 bg-slate-200/70 dark:bg-slate-800 rounded-md self-start md:self-auto">
+          <div className="flex items-center gap-1 p-0.5 bg-slate-200/70 dark:bg-slate-800 rounded-md self-start md:self-auto overflow-x-auto no-scrollbar max-w-full">
             <button
               type="button"
               onClick={() => setActiveTab('assessments')}
-              className={`px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap cursor-pointer ${
+              className={`px-3 py-1.5 min-h-[36px] sm:min-h-0 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 activeTab === 'assessments'
                   ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
@@ -524,7 +524,7 @@ function StaffGradesView() {
             <button
               type="button"
               onClick={() => setActiveTab('summary')}
-              className={`px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap cursor-pointer ${
+              className={`px-3 py-1.5 min-h-[36px] sm:min-h-0 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 activeTab === 'summary'
                   ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
@@ -536,15 +536,15 @@ function StaffGradesView() {
         </div>
 
         {/* Barre de sélection Année / Période / Classe / Matière */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg p-4 flex flex-wrap items-end gap-4">
-          <div>
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg p-4 grid grid-cols-2 sm:flex sm:flex-wrap items-end gap-3 sm:gap-4">
+          <div className="w-full sm:w-auto">
             <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
               Année scolaire
             </label>
             <select
               value={selectedYearId}
               onChange={(e) => setSelectedYearId(Number(e.target.value))}
-              className="px-3 py-1.5 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md text-slate-800 dark:text-slate-200"
+              className="w-full sm:w-auto px-3 py-2 sm:py-1.5 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md text-slate-800 dark:text-slate-200"
             >
               {years.map((y) => (
                 <option key={y.id} value={y.id}>
@@ -554,7 +554,7 @@ function StaffGradesView() {
             </select>
           </div>
 
-          <div>
+          <div className="w-full sm:w-auto">
             <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
               Période
             </label>
@@ -562,7 +562,7 @@ function StaffGradesView() {
               value={selectedTermId}
               onChange={(e) => setSelectedTermId(Number(e.target.value))}
               disabled={termsForYear.length === 0}
-              className="px-3 py-1.5 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md text-slate-800 dark:text-slate-200"
+              className="w-full sm:w-auto px-3 py-2 sm:py-1.5 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md text-slate-800 dark:text-slate-200"
             >
               {termsForYear.length === 0 ? (
                 <option value={0}>Aucune période</option>
@@ -576,7 +576,7 @@ function StaffGradesView() {
             </select>
           </div>
 
-          <div>
+          <div className="w-full sm:w-auto col-span-2 sm:col-span-1">
             <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
               Classe
             </label>
@@ -584,7 +584,7 @@ function StaffGradesView() {
               value={selectedClassId}
               onChange={(e) => setSelectedClassId(Number(e.target.value))}
               disabled={filteredClasses.length === 0}
-              className="px-3 py-1.5 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md text-slate-900 dark:text-slate-100 font-medium min-w-[190px]"
+              className="w-full sm:w-auto px-3 py-2 sm:py-1.5 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md text-slate-900 dark:text-slate-100 font-medium sm:min-w-[190px]"
             >
               {filteredClasses.length === 0 ? (
                 <option value={0}>Aucune classe</option>
@@ -599,14 +599,14 @@ function StaffGradesView() {
           </div>
 
           {activeTab === 'assessments' && (
-            <div>
+            <div className="w-full sm:w-auto col-span-2 sm:col-span-1">
               <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
                 Matière
               </label>
               <select
                 value={selectedClassSubjectId}
                 onChange={(e) => setSelectedClassSubjectId(Number(e.target.value))}
-                className="px-3 py-1.5 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md text-slate-800 dark:text-slate-200 min-w-[200px]"
+                className="w-full sm:w-auto px-3 py-2 sm:py-1.5 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md text-slate-800 dark:text-slate-200 sm:min-w-[200px]"
               >
                 <option value={0}>Toutes les matières</option>
                 {classSubjectsList.map((cs) => (
@@ -656,7 +656,95 @@ function StaffGradesView() {
               />
             ) : (
               <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg overflow-hidden">
-                <div className="overflow-x-auto">
+                {/* Mobile assessment cards */}
+                <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+                  {assessmentsList.map((a) => (
+                    <div key={a.id} className="p-4 space-y-2.5">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="font-semibold text-slate-900 dark:text-slate-100 truncate">
+                            {a.title}
+                          </p>
+                          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                            <span className="font-mono font-semibold text-indigo-700 dark:text-indigo-300">
+                              {a.subjectCode}
+                            </span>{' '}
+                            · {ASSESSMENT_TYPE_LABELS[a.assessmentType]}
+                          </p>
+                        </div>
+                        <div className="text-xs shrink-0">
+                          {a.isPublished ? (
+                            <span className="inline-flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-400">
+                              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                              Publiée
+                            </span>
+                          ) : (
+                            <span className="text-slate-500 dark:text-slate-400 font-medium">
+                              Brouillon
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono tabular-nums text-slate-600 dark:text-slate-400">
+                        <span>{a.assessmentDate}</span>
+                        <span>/{a.maxScore} · coeff. {a.weight}</span>
+                        <span className="text-slate-800 dark:text-slate-200 font-medium">
+                          {a.gradedCount}/{a.enrolledCount} noté(s)
+                        </span>
+                        {a.averageOn20 !== null && (
+                          <span className="text-indigo-700 dark:text-indigo-300 font-semibold">
+                            Moy. {a.averageOn20.toFixed(2)}/20
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => setSheetAssessmentId(a.id)}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[40px] text-xs font-medium text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/70 hover:bg-indigo-100 dark:hover:bg-indigo-950/80 rounded-md cursor-pointer"
+                        >
+                          <ClipboardEdit className="w-3.5 h-3.5" />
+                          {canWrite && !isClosedYear ? 'Saisir notes' : 'Consulter'}
+                        </button>
+
+                        {canWrite && !isClosedYear && (
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                togglePublishMutation.mutate({
+                                  id: a.id,
+                                  isPublished: !a.isPublished,
+                                })
+                              }
+                              aria-label={a.isPublished ? 'Masquer' : 'Publier'}
+                              className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md cursor-pointer"
+                            >
+                              {a.isPublished ? (
+                                <EyeOff className="w-4 h-4" />
+                              ) : (
+                                <Eye className="w-4 h-4" />
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDeleteTarget(a)}
+                              aria-label={`Supprimer ${a.title}`}
+                              className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center text-red-600 dark:text-red-400 border border-red-200 dark:border-red-800/60 hover:bg-red-50 dark:hover:bg-red-950/50 rounded-md cursor-pointer"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Desktop assessments table */}
+                <div className="hidden md:block overflow-x-auto">
                   <table className="w-full text-left border-collapse">
                     <thead>
                       <tr className="border-b border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/50 text-xs font-medium text-slate-600 dark:text-slate-400">
@@ -784,7 +872,7 @@ function StaffGradesView() {
               </div>
             ) : !classSummaryQuery.data ? null : (
               <>
-                <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-700/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="px-4 sm:px-6 py-4 border-b border-slate-200 dark:border-slate-700/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
                     <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
                       Tableau des moyennes · {classSummaryQuery.data.classInfo.name} ({classSummaryQuery.data.termInfo.name})
@@ -798,7 +886,7 @@ function StaffGradesView() {
                     type="button"
                     onClick={handleExportSummaryCsv}
                     disabled={classSummaryQuery.data.students.length === 0}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-md cursor-pointer disabled:opacity-50"
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-md cursor-pointer disabled:opacity-50"
                   >
                     <Download className="w-3.5 h-3.5" />
                     Exporter CSV
@@ -806,33 +894,33 @@ function StaffGradesView() {
                 </div>
 
                 <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 dark:divide-slate-800 border-b border-slate-200 dark:border-slate-700/80 bg-slate-50/40 dark:bg-slate-800/30">
-                  <div className="px-6 py-4">
+                  <div className="p-4 sm:px-6 sm:py-4">
                     <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Moyenne de la classe</p>
-                    <p className="mt-1 text-2xl font-bold text-indigo-700 dark:text-indigo-300 font-mono tabular-nums">
+                    <p className="mt-1 text-lg sm:text-2xl font-bold text-indigo-700 dark:text-indigo-300 font-mono tabular-nums">
                       {classSummaryQuery.data.stats.classGeneralAverage !== null
                         ? `${classSummaryQuery.data.stats.classGeneralAverage.toFixed(2)} / 20`
                         : '—'}
                     </p>
                   </div>
-                  <div className="px-6 py-4">
+                  <div className="p-4 sm:px-6 sm:py-4">
                     <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Meilleure moyenne</p>
-                    <p className="mt-1 text-2xl font-bold text-emerald-700 dark:text-emerald-400 font-mono tabular-nums">
+                    <p className="mt-1 text-lg sm:text-2xl font-bold text-emerald-700 dark:text-emerald-400 font-mono tabular-nums">
                       {classSummaryQuery.data.stats.highestAverage !== null
                         ? `${classSummaryQuery.data.stats.highestAverage.toFixed(2)} / 20`
                         : '—'}
                     </p>
                   </div>
-                  <div className="px-6 py-4">
+                  <div className="p-4 sm:px-6 sm:py-4">
                     <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Plus basse moyenne</p>
-                    <p className="mt-1 text-2xl font-bold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
+                    <p className="mt-1 text-lg sm:text-2xl font-bold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
                       {classSummaryQuery.data.stats.lowestAverage !== null
                         ? `${classSummaryQuery.data.stats.lowestAverage.toFixed(2)} / 20`
                         : '—'}
                     </p>
                   </div>
-                  <div className="px-6 py-4">
+                  <div className="p-4 sm:px-6 sm:py-4">
                     <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Matières pondérées</p>
-                    <p className="mt-1 text-2xl font-bold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
+                    <p className="mt-1 text-lg sm:text-2xl font-bold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
                       {classSummaryQuery.data.subjects.length}
                     </p>
                   </div>
@@ -847,8 +935,10 @@ function StaffGradesView() {
                     <table className="w-full text-left border-collapse">
                       <thead>
                         <tr className="border-b border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/50 text-xs font-medium text-slate-600 dark:text-slate-400">
-                          <th className="py-3 px-4">Rang</th>
-                          <th className="py-3 px-4">Élève</th>
+                          <th className="py-3 px-3 sm:px-4">Rang</th>
+                          <th className="py-3 px-3 sm:px-4 sticky left-0 bg-slate-50 dark:bg-slate-800 z-10 shadow-[1px_0_0_rgba(148,163,184,0.2)]">
+                            Élève
+                          </th>
                           {classSummaryQuery.data.subjects.map((sub) => (
                             <th key={sub.classSubjectId} className="py-3 px-3 text-right whitespace-nowrap">
                               <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">
@@ -859,17 +949,17 @@ function StaffGradesView() {
                               </span>
                             </th>
                           ))}
-                          <th className="py-3 px-6 text-right">Moy. Générale</th>
+                          <th className="py-3 px-4 sm:px-6 text-right whitespace-nowrap">Moy. Générale</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
                         {classSummaryQuery.data.students.map((st) => (
                           <tr key={st.studentId} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/50">
-                            <td className="py-3 px-4 font-mono text-xs font-semibold text-slate-700 dark:text-slate-300 tabular-nums">
+                            <td className="py-3 px-3 sm:px-4 font-mono text-xs font-semibold text-slate-700 dark:text-slate-300 tabular-nums">
                               {st.rank !== null ? `${st.rank}e` : '—'}
                             </td>
-                            <td className="py-3 px-4 whitespace-nowrap">
-                              <p className="font-medium text-slate-900 dark:text-slate-100">
+                            <td className="py-3 px-3 sm:px-4 whitespace-nowrap sticky left-0 bg-white dark:bg-slate-900 z-10 shadow-[1px_0_0_rgba(148,163,184,0.2)]">
+                              <p className="font-medium text-slate-900 dark:text-slate-100 max-w-[140px] sm:max-w-none truncate">
                                 {st.lastName} {st.firstName}
                               </p>
                               <p className="text-xs font-mono text-slate-400">{st.matricule}</p>
@@ -882,7 +972,7 @@ function StaffGradesView() {
                                 {sa.averageOn20 !== null ? sa.averageOn20.toFixed(2) : '—'}
                               </td>
                             ))}
-                            <td className="py-3 px-6 text-right font-mono font-bold tabular-nums">
+                            <td className="py-3 px-4 sm:px-6 text-right font-mono font-bold tabular-nums whitespace-nowrap">
                               {st.generalAverageOn20 !== null ? (
                                 <span
                                   className={
@@ -911,13 +1001,13 @@ function StaffGradesView() {
 
       {/* Modal Création / Édition Évaluation */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 dark:bg-slate-950/75 p-4">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/50 dark:bg-slate-950/75 p-0 sm:p-4">
           <div
             role="dialog"
             aria-modal="true"
-            className="w-full max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg shadow-xl overflow-hidden"
+            className="w-full max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-t-2xl sm:rounded-lg shadow-xl overflow-hidden max-h-[92dvh] flex flex-col animate-slide-up"
           >
-            <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-700/80 flex items-center justify-between">
+            <div className="px-5 sm:px-6 py-4 border-b border-slate-200 dark:border-slate-700/80 flex items-center justify-between shrink-0">
               <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
                 {editingAssessment ? 'Modifier l’évaluation' : 'Nouvelle évaluation'}
               </h2>
@@ -928,7 +1018,7 @@ function StaffGradesView() {
                   setEditingAssessment(null);
                 }}
                 aria-label="Fermer"
-                className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded cursor-pointer"
+                className="min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 flex items-center justify-center p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-md cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -936,7 +1026,7 @@ function StaffGradesView() {
 
             <form
               onSubmit={assessmentForm.handleSubmit((vals) => saveAssessmentMutation.mutate(vals))}
-              className="p-6 space-y-4 max-h-[80vh] overflow-y-auto"
+              className="p-5 sm:p-6 space-y-4 overflow-y-auto pb-[max(1.25rem,env(safe-area-inset-bottom))]"
             >
               {!editingAssessment && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -946,7 +1036,7 @@ function StaffGradesView() {
                     </label>
                     <select
                       {...assessmentForm.register('classSubjectId')}
-                      className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md"
+                      className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md"
                     >
                       {classSubjectsList.map((cs) => (
                         <option key={cs.id} value={cs.id}>
@@ -961,7 +1051,7 @@ function StaffGradesView() {
                     </label>
                     <select
                       {...assessmentForm.register('termId')}
-                      className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md"
+                      className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md"
                     >
                       {termsForYear.map((t) => (
                         <option key={t.id} value={t.id}>
@@ -981,7 +1071,7 @@ function StaffGradesView() {
                   type="text"
                   {...assessmentForm.register('title')}
                   placeholder="ex: Devoir surveillé n°1 — Algèbre linéaire"
-                  className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-700/80 rounded-md"
+                  className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md"
                 />
                 {assessmentForm.formState.errors.title && (
                   <p className="mt-1 text-xs text-red-700 dark:text-red-400">
@@ -997,7 +1087,7 @@ function StaffGradesView() {
                   </label>
                   <select
                     {...assessmentForm.register('assessmentType')}
-                    className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md"
+                    className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md"
                   >
                     {Object.entries(ASSESSMENT_TYPE_LABELS).map(([k, label]) => (
                       <option key={k} value={k}>
@@ -1013,7 +1103,7 @@ function StaffGradesView() {
                   <input
                     type="date"
                     {...assessmentForm.register('assessmentDate')}
-                    className="w-full px-3 py-2 text-sm font-mono border border-slate-200 dark:border-slate-700/80 rounded-md"
+                    className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm font-mono bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md"
                   />
                 </div>
               </div>
@@ -1027,7 +1117,7 @@ function StaffGradesView() {
                     type="text"
                     inputMode="decimal"
                     {...assessmentForm.register('maxScore')}
-                    className="w-full px-3 py-2 text-sm font-mono border border-slate-200 dark:border-slate-700/80 rounded-md"
+                    className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm font-mono bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md"
                   />
                   {assessmentForm.formState.errors.maxScore && (
                     <p className="mt-1 text-xs text-red-700 dark:text-red-400">
@@ -1043,7 +1133,7 @@ function StaffGradesView() {
                     type="text"
                     inputMode="decimal"
                     {...assessmentForm.register('weight')}
-                    className="w-full px-3 py-2 text-sm font-mono border border-slate-200 dark:border-slate-700/80 rounded-md"
+                    className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm font-mono bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md"
                   />
                   {assessmentForm.formState.errors.weight && (
                     <p className="mt-1 text-xs text-red-700 dark:text-red-400">
@@ -1053,27 +1143,27 @@ function StaffGradesView() {
                 </div>
               </div>
 
-              <label className="flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
+              <label className="flex items-center gap-2.5 min-h-[38px] text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
                 <input
                   type="checkbox"
                   {...assessmentForm.register('isPublished')}
-                  className="rounded border-slate-300 dark:border-slate-700 text-indigo-600 dark:text-indigo-400"
+                  className="w-4 h-4 rounded border-slate-300 dark:border-slate-700 text-indigo-600 dark:text-indigo-400"
                 />
                 Publier immédiatement les résultats aux élèves et parents
               </label>
 
-              <div className="pt-2 flex justify-end gap-2 border-t border-slate-100 dark:border-slate-800">
+              <div className="pt-3 flex flex-col-reverse sm:flex-row sm:justify-end gap-2 border-t border-slate-100 dark:border-slate-800">
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="px-4 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded-md cursor-pointer"
+                  className="px-4 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded-md cursor-pointer"
                 >
                   Annuler
                 </button>
                 <button
                   type="submit"
                   disabled={saveAssessmentMutation.isPending}
-                  className="px-4 py-2 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md cursor-pointer disabled:opacity-60"
+                  className="px-4 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md cursor-pointer disabled:opacity-60"
                 >
                   {saveAssessmentMutation.isPending ? 'Enregistrement...' : 'Enregistrer'}
                 </button>
@@ -1173,7 +1263,7 @@ function StaffGradesView() {
                         </div>
 
                         <div className="flex items-center gap-3">
-                          <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400 cursor-pointer">
+                          <label className="inline-flex items-center gap-2 min-h-[38px] text-xs text-slate-600 dark:text-slate-400 cursor-pointer">
                             <input
                               type="checkbox"
                               disabled={!canWrite || isClosedYear}
@@ -1188,7 +1278,7 @@ function StaffGradesView() {
                                   },
                                 }))
                               }
-                              className="rounded border-slate-300 dark:border-slate-700 text-indigo-600 dark:text-indigo-400"
+                              className="w-4 h-4 rounded border-slate-300 dark:border-slate-700 text-indigo-600 dark:text-indigo-400"
                             />
                             Absent
                           </label>
@@ -1206,7 +1296,7 @@ function StaffGradesView() {
                                 }))
                               }
                               placeholder="—"
-                              className="w-20 px-2.5 py-1.5 text-sm text-right font-mono border border-slate-200 dark:border-slate-700/80 rounded bg-white dark:bg-slate-900 disabled:bg-slate-100 dark:disabled:bg-slate-800/70"
+                              className="w-20 px-2.5 py-1.5 min-h-[42px] sm:min-h-0 text-sm text-right font-mono text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded bg-white dark:bg-slate-900 disabled:bg-slate-100 dark:disabled:bg-slate-800/70"
                             />
                             <span className="text-xs font-mono text-slate-500 dark:text-slate-400">
                               /{sheetQuery.data.assessment.maxScore}
@@ -1226,7 +1316,7 @@ function StaffGradesView() {
                           }))
                         }
                         placeholder="Observation du professeur (optionnel)"
-                        className="w-full px-2.5 py-1.5 text-xs bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-1 focus:ring-indigo-500 disabled:opacity-70"
+                        className="w-full px-2.5 py-1.5 min-h-[40px] sm:min-h-0 text-xs text-slate-900 dark:text-slate-100 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-1 focus:ring-indigo-500 disabled:opacity-70"
                       />
                     </div>
                   );
@@ -1292,12 +1382,12 @@ function StudentParentGradesView() {
           </div>
 
           {data && data.students.length > 0 && (
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2.5 sm:gap-3">
               {data.students.length > 1 && (
                 <select
                   value={data.selectedStudentId ?? ''}
                   onChange={(e) => setStudentId(Number(e.target.value))}
-                  className="px-3 py-1.5 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md"
+                  className="px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md"
                 >
                   {data.students.map((st) => (
                     <option key={st.id} value={st.id}>
@@ -1311,7 +1401,7 @@ function StudentParentGradesView() {
                 <select
                   value={data.selectedTermId ?? ''}
                   onChange={(e) => setTermId(Number(e.target.value))}
-                  className="px-3 py-1.5 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md"
+                  className="px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md"
                 >
                   {data.terms.map((t) => (
                     <option key={t.id} value={t.id}>
@@ -1338,7 +1428,7 @@ function StudentParentGradesView() {
           />
         ) : (
           <div className="space-y-6">
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex items-center gap-3">
                 <Award className="w-6 h-6 text-indigo-600 dark:text-indigo-400 shrink-0" />
                 <div>
@@ -1365,7 +1455,7 @@ function StudentParentGradesView() {
             ) : (
               <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg divide-y divide-slate-200 dark:divide-slate-800">
                 {data.subjects.map((sub) => (
-                  <div key={sub.classSubjectId} className="p-5 space-y-3">
+                  <div key={sub.classSubjectId} className="p-4 sm:p-5 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <span className="font-mono text-xs font-semibold text-indigo-700 dark:text-indigo-300 mr-2">

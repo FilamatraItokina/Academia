@@ -9,6 +9,11 @@ import { OfflineIndicator } from './client/components/pwa/OfflineIndicator.tsx';
 import { AuthProvider, useAuth } from './client/context/AuthContext.tsx';
 import { ThemeProvider } from './client/context/ThemeContext.tsx';
 import { ToastProvider } from './client/context/ToastContext.tsx';
+import {
+  clearLegacyQueryCache,
+  persistUserQueryCache,
+} from './client/services/offlineCache.ts';
+import { auth } from './lib/firebase.ts';
 import { AcademicYearsPage } from './client/features/academic-years/AcademicYearsPage.tsx';
 import { AuditLogsPage } from './client/features/audit/AuditLogsPage.tsx';
 import { LoginPage } from './client/features/auth/LoginPage.tsx';
@@ -25,9 +30,6 @@ import { SubjectsPage } from './client/features/subjects/SubjectsPage.tsx';
 import { TeachersPage } from './client/features/teachers/TeachersPage.tsx';
 import { UsersPage } from './client/features/users/UsersPage.tsx';
 
-const QUERY_CACHE_KEY = 'academia-rq-cache-v1';
-const QUERY_CACHE_MAX_AGE_MS = 1000 * 60 * 60 * 24 * 7;
-
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
@@ -43,54 +45,19 @@ const queryClient = new QueryClient({
   },
 });
 
-// Hydrate previously fetched read queries for offline consultation
 if (typeof window !== 'undefined') {
-  try {
-    const raw = localStorage.getItem(QUERY_CACHE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as {
-        savedAt: number;
-        entries: Array<{ queryKey: readonly unknown[]; data: unknown; dataUpdatedAt: number }>;
-      };
-      if (Date.now() - parsed.savedAt < QUERY_CACHE_MAX_AGE_MS && Array.isArray(parsed.entries)) {
-        for (const entry of parsed.entries) {
-          queryClient.setQueryData(entry.queryKey, entry.data, {
-            updatedAt: entry.dataUpdatedAt,
-          });
-        }
-      }
-    }
-  } catch {
-    // Ignore corrupted local cache
-  }
+  clearLegacyQueryCache();
 
   let persistTimer: ReturnType<typeof setTimeout> | null = null;
   queryClient.getQueryCache().subscribe((event) => {
     if (event.type !== 'updated' || event.query.state.status !== 'success') return;
+    const activeUid = auth.currentUser?.uid;
+    if (!activeUid) return;
     if (persistTimer) clearTimeout(persistTimer);
     persistTimer = setTimeout(() => {
-      try {
-        const queries = queryClient
-          .getQueryCache()
-          .findAll()
-          .filter((q) => {
-            if (q.state.status !== 'success') return false;
-            const firstKey = String(q.queryKey[0] ?? '');
-            return !firstKey.startsWith('palette-');
-          })
-          .slice(-60)
-          .map((q) => ({
-            queryKey: q.queryKey,
-            data: q.state.data,
-            dataUpdatedAt: q.state.dataUpdatedAt,
-          }));
-
-        localStorage.setItem(
-          QUERY_CACHE_KEY,
-          JSON.stringify({ savedAt: Date.now(), entries: queries })
-        );
-      } catch {
-        // Ignore storage quota overflow
+      const currentUid = auth.currentUser?.uid;
+      if (currentUid) {
+        persistUserQueryCache(queryClient, currentUid);
       }
     }, 600);
   });

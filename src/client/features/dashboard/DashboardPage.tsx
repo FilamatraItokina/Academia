@@ -15,7 +15,6 @@ import {
   BarChart,
   CartesianGrid,
   Cell,
-  Legend,
   Pie,
   PieChart,
   ResponsiveContainer,
@@ -49,6 +48,11 @@ import {
 import { DailyAttendanceModule } from './DailyAttendanceModule.tsx';
 import { DashboardAnalyticsCharts } from './DashboardAnalyticsCharts.tsx';
 import { UpcomingEventsModule } from './UpcomingEventsModule.tsx';
+import {
+  ChartScrollContainer,
+  ChartTooltipCard,
+  getChartTheme,
+} from './ChartPrimitives.tsx';
 
 export function DashboardPage() {
   const { profile, hasPermission } = useAuth();
@@ -67,6 +71,8 @@ export function DashboardPage() {
 
   const [selectedYearId, setSelectedYearId] = useState<number | null>(null);
   const [teacherChartMode, setTeacherChartMode] = useState<'specialty' | 'contract'>('specialty');
+  const [hoveredTeacherKey, setHoveredTeacherKey] = useState<string | null>(null);
+  const chartTheme = getChartTheme(isDark);
 
   const usersQuery = useQuery({
     queryKey: ['dashboard-users-count'],
@@ -152,6 +158,7 @@ export function DashboardPage() {
       name: r.name,
       utilisateurs: r.userCount,
     })) ?? [];
+  const totalRoleUsers = roleChartData.reduce((sum, r) => sum + r.utilisateurs, 0);
 
   return (
     <AppLayout
@@ -190,7 +197,7 @@ export function DashboardPage() {
             {canReadClasses && (
               <Link
                 to="/classes"
-                className="px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-md whitespace-nowrap"
+                className="inline-flex items-center min-h-[38px] sm:min-h-0 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-md whitespace-nowrap"
               >
                 Classes & Salles
               </Link>
@@ -198,7 +205,7 @@ export function DashboardPage() {
             {canReadTeachers && (
               <Link
                 to="/teachers"
-                className="px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-md whitespace-nowrap"
+                className="inline-flex items-center min-h-[38px] sm:min-h-0 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-md whitespace-nowrap"
               >
                 Enseignants
               </Link>
@@ -206,7 +213,7 @@ export function DashboardPage() {
             {canReadGuardians && (
               <Link
                 to="/guardians"
-                className="px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-md whitespace-nowrap"
+                className="inline-flex items-center min-h-[38px] sm:min-h-0 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-md whitespace-nowrap"
               >
                 Parents & Tuteurs
               </Link>
@@ -223,16 +230,16 @@ export function DashboardPage() {
         )}
 
         {/* 4 KPI cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           <Link
             to={canReadStudents ? '/students' : '/'}
-            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 rounded-lg p-5 transition-colors block"
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 rounded-lg p-4 sm:p-5 transition-colors block"
           >
             <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
-              <span className="text-xs font-medium">Élèves actifs</span>
+              <span className="text-xs font-medium truncate">Élèves actifs</span>
               <GraduationCap className="w-4 h-4 shrink-0 text-indigo-600 dark:text-indigo-400" />
             </div>
-            <p className="mt-3 text-2xl font-bold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
+            <p className="mt-2.5 sm:mt-3 text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
               {canReadStudents
                 ? studentsQuery.isLoading
                   ? '—'
@@ -248,14 +255,14 @@ export function DashboardPage() {
 
           <Link
             to={canReadClasses ? '/classes' : '/'}
-            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 rounded-lg p-5 transition-colors block"
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 rounded-lg p-4 sm:p-5 transition-colors block"
           >
-            <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
-              <span className="text-xs font-medium">Remplissage des classes</span>
+            <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 gap-1">
+              <span className="text-xs font-medium truncate">Remplissage classes</span>
               <Layers className="w-4 h-4 shrink-0 text-indigo-600 dark:text-indigo-400" />
             </div>
-            <div className="mt-3 flex items-baseline justify-between gap-2">
-              <p className="text-2xl font-bold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
+            <div className="mt-2.5 sm:mt-3 flex flex-wrap items-baseline justify-between gap-1.5">
+              <p className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
                 {canReadClasses
                   ? classesQuery.isLoading
                     ? '—'
@@ -263,8 +270,8 @@ export function DashboardPage() {
                   : 'Restreint'}
               </p>
               {canReadClasses && !classesQuery.isLoading && (
-                <span className="text-xs font-mono text-slate-500 dark:text-slate-400 tabular-nums">
-                  {capacitySummary.totalEnrolled} / {capacitySummary.totalCapacity} pl.
+                <span className="text-[11px] sm:text-xs font-mono text-slate-500 dark:text-slate-400 tabular-nums">
+                  {capacitySummary.totalEnrolled}/{capacitySummary.totalCapacity} pl.
                 </span>
               )}
             </div>
@@ -278,20 +285,20 @@ export function DashboardPage() {
 
           <Link
             to={canReadTeachers ? '/teachers' : '/'}
-            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 rounded-lg p-5 transition-colors block"
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 rounded-lg p-4 sm:p-5 transition-colors block"
           >
-            <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
-              <span className="text-xs font-medium">Corps enseignant</span>
+            <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 gap-1">
+              <span className="text-xs font-medium truncate">Corps enseignant</span>
               <BookUser className="w-4 h-4 shrink-0 text-indigo-600 dark:text-indigo-400" />
             </div>
-            <p className="mt-3 text-2xl font-bold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
+            <p className="mt-2.5 sm:mt-3 text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
               {canReadTeachers
                 ? teachersQuery.isLoading
                   ? '—'
                   : activeTeachersCount
                 : 'Restreint'}
             </p>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 truncate">
               {canReadTeachers
                 ? `${teachersQuery.data?.pagination.total ?? 0} professeur(s) répertorié(s)`
                 : 'Professeurs en exercice'}
@@ -300,13 +307,13 @@ export function DashboardPage() {
 
           <Link
             to={canReadYears ? '/academic-years' : '/'}
-            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 rounded-lg p-5 transition-colors block"
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 rounded-lg p-4 sm:p-5 transition-colors block"
           >
-            <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
-              <span className="text-xs font-medium">Année scolaire active</span>
+            <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 gap-1">
+              <span className="text-xs font-medium truncate">Année active</span>
               <CalendarRange className="w-4 h-4 shrink-0 text-indigo-600 dark:text-indigo-400" />
             </div>
-            <p className="mt-3 text-2xl font-bold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
+            <p className="mt-2.5 sm:mt-3 text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 font-mono tabular-nums truncate">
               {canReadYears
                 ? yearsQuery.isLoading
                   ? '—'
@@ -336,7 +343,7 @@ export function DashboardPage() {
 
         {/* Visualisations principales : Effectifs par classe & Répartition des enseignants */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-6">
+          <div className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 sm:p-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
               <div>
                 <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
@@ -354,7 +361,7 @@ export function DashboardPage() {
                     aria-label="Filtrer les effectifs par année scolaire"
                     value={selectedYearId ?? 0}
                     onChange={(e) => setSelectedYearId(Number(e.target.value))}
-                    className="px-2.5 py-1.5 text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-slate-700 dark:text-slate-200"
+                    className="min-h-[38px] sm:min-h-0 px-2.5 py-1.5 text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-slate-700 dark:text-slate-200"
                   >
                     <option value={0}>Toutes les années</option>
                     {yearsQuery.data.items.map((y) => (
@@ -397,80 +404,113 @@ export function DashboardPage() {
                 </Link>
               </div>
             ) : (
-              <div className="h-72 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart
-                    data={classChartData}
-                    margin={{ top: 8, right: 12, left: -16, bottom: 8 }}
-                  >
-                    <CartesianGrid
-                      strokeDasharray="3 3"
-                      stroke={isDark ? '#1E293B' : '#E2E8F0'}
-                      vertical={false}
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-end gap-4 text-[11px] text-slate-600 dark:text-slate-400">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-2.5 h-2.5 rounded-xs bg-indigo-600" aria-hidden="true" />
+                    Élèves inscrits
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span
+                      className="w-2.5 h-2.5 rounded-xs bg-slate-200 dark:bg-slate-700"
+                      aria-hidden="true"
                     />
-                    <XAxis
-                      dataKey="name"
-                      tick={{ fontSize: 11, fill: isDark ? '#94A3B8' : '#475569' }}
-                      axisLine={{ stroke: isDark ? '#334155' : '#CBD5E1' }}
-                      tickLine={false}
-                      interval={0}
-                    />
-                    <YAxis
-                      allowDecimals={false}
-                      tick={{ fontSize: 11, fill: isDark ? '#94A3B8' : '#475569' }}
-                      axisLine={false}
-                      tickLine={false}
-                    />
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: isDark ? '#020617' : '#0F172A',
-                        border: isDark ? '1px solid #334155' : 'none',
-                        borderRadius: '6px',
-                        color: '#FFFFFF',
-                        fontSize: '12px',
-                      }}
-                      formatter={(value, name) => [
-                        `${value} place(s)`,
-                        name === 'inscrits' ? 'Élèves inscrits' : 'Places disponibles',
-                      ]}
-                      labelFormatter={(label, payload) => {
-                        const row = payload?.[0]?.payload as ClassEnrollmentChartPoint | undefined;
-                        return row
-                          ? `${label} (${row.levelName}) — ${row.occupancyPct}% occupé`
-                          : String(label);
-                      }}
-                    />
-                    <Legend
-                      verticalAlign="top"
-                      align="right"
-                      iconType="square"
-                      wrapperStyle={{
-                        fontSize: '11px',
-                        paddingBottom: '8px',
-                        color: isDark ? '#CBD5E1' : '#334155',
-                      }}
-                    />
-                    <Bar
-                      dataKey="inscrits"
-                      name="Élèves inscrits"
-                      stackId="capacity"
-                      fill="#4F46E5"
-                      radius={[0, 0, 0, 0]}
-                    />
-                    <Bar
-                      dataKey="placesLibres"
-                      name="Places disponibles"
-                      stackId="capacity"
-                      fill={isDark ? '#334155' : '#E2E8F0'}
-                      radius={[4, 4, 0, 0]}
-                    />
-                  </BarChart>
-                </ResponsiveContainer>
+                    Places disponibles
+                  </span>
+                </div>
+
+                <ChartScrollContainer itemCount={classChartData.length} heightClassName="h-68">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart
+                      data={classChartData}
+                      margin={{ top: 8, right: 8, left: -18, bottom: 4 }}
+                      barCategoryGap="24%"
+                    >
+                      <defs>
+                        <linearGradient id="enrollmentIndigoGrad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="#6366F1" stopOpacity={0.95} />
+                          <stop offset="100%" stopColor="#4F46E5" stopOpacity={0.85} />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid
+                        strokeDasharray="3 3"
+                        stroke={chartTheme.grid}
+                        vertical={false}
+                      />
+                      <XAxis
+                        dataKey="name"
+                        tick={{ fontSize: 11, fill: chartTheme.tick }}
+                        axisLine={{ stroke: chartTheme.axis }}
+                        tickLine={false}
+                        interval={0}
+                        angle={classChartData.length > 5 ? -20 : 0}
+                        textAnchor={classChartData.length > 5 ? 'end' : 'middle'}
+                        height={classChartData.length > 5 ? 46 : 28}
+                      />
+                      <YAxis
+                        allowDecimals={false}
+                        tick={{ fontSize: 11, fill: chartTheme.tick }}
+                        axisLine={false}
+                        tickLine={false}
+                      />
+                      <Tooltip
+                        cursor={{ fill: chartTheme.cursor }}
+                        content={({ active, payload }) => {
+                          if (!active || !payload?.length) return null;
+                          const row = payload[0]?.payload as ClassEnrollmentChartPoint | undefined;
+                          if (!row) return null;
+                          return (
+                            <ChartTooltipCard
+                              title={row.name}
+                              subtitle={row.levelName}
+                              rows={[
+                                {
+                                  label: 'Élèves inscrits',
+                                  value: `${row.inscrits}`,
+                                  color: '#4F46E5',
+                                },
+                                {
+                                  label: 'Places disponibles',
+                                  value: `${row.placesLibres}`,
+                                  color: isDark ? '#334155' : '#CBD5E1',
+                                },
+                                {
+                                  label: 'Capacité totale',
+                                  value: `${row.capacite}`,
+                                },
+                              ]}
+                              footer={{
+                                label: 'Taux d’occupation',
+                                value: `${row.occupancyPct}%`,
+                              }}
+                            />
+                          );
+                        }}
+                      />
+                      <Bar
+                        dataKey="inscrits"
+                        name="Élèves inscrits"
+                        stackId="capacity"
+                        fill="url(#enrollmentIndigoGrad)"
+                        maxBarSize={42}
+                        radius={[0, 0, 0, 0]}
+                      />
+                      <Bar
+                        dataKey="placesLibres"
+                        name="Places disponibles"
+                        stackId="capacity"
+                        fill={isDark ? '#334155' : '#E2E8F0'}
+                        maxBarSize={42}
+                        radius={[5, 5, 0, 0]}
+                      />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </ChartScrollContainer>
               </div>
             )}
           </div>
 
-          <div className="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-6 flex flex-col">
+          <div className="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 sm:p-6 flex flex-col">
             <div className="flex items-start justify-between gap-3 mb-4">
               <div>
                 <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
@@ -485,7 +525,7 @@ export function DashboardPage() {
                 <button
                   type="button"
                   onClick={() => setTeacherChartMode('specialty')}
-                  className={`px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap cursor-pointer ${
+                  className={`min-h-[32px] sm:min-h-0 px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap cursor-pointer ${
                     teacherChartMode === 'specialty'
                       ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-100 shadow-xs'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -496,7 +536,7 @@ export function DashboardPage() {
                 <button
                   type="button"
                   onClick={() => setTeacherChartMode('contract')}
-                  className={`px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap cursor-pointer ${
+                  className={`min-h-[32px] sm:min-h-0 px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap cursor-pointer ${
                     teacherChartMode === 'contract'
                       ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-100 shadow-xs'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -539,51 +579,116 @@ export function DashboardPage() {
                         nameKey="label"
                         cx="50%"
                         cy="50%"
-                        innerRadius={52}
-                        outerRadius={78}
-                        paddingAngle={2}
+                        innerRadius={56}
+                        outerRadius={82}
+                        paddingAngle={2.5}
                         stroke="none"
+                        onMouseEnter={(_, idx) => {
+                          const target = teacherDistribution[idx];
+                          if (target) setHoveredTeacherKey(target.key);
+                        }}
+                        onMouseLeave={() => setHoveredTeacherKey(null)}
                       >
-                        {teacherDistribution.map((entry) => (
-                          <Cell key={entry.key} fill={entry.color} />
-                        ))}
+                        {teacherDistribution.map((entry) => {
+                          const isDimmed =
+                            hoveredTeacherKey !== null && hoveredTeacherKey !== entry.key;
+                          return (
+                            <Cell
+                              key={entry.key}
+                              fill={entry.color}
+                              fillOpacity={isDimmed ? 0.35 : 1}
+                              style={{ transition: 'fill-opacity 150ms ease' }}
+                            />
+                          );
+                        })}
                       </Pie>
                       <Tooltip
-                        contentStyle={{
-                          backgroundColor: isDark ? '#020617' : '#0F172A',
-                          border: isDark ? '1px solid #334155' : 'none',
-                          borderRadius: '6px',
-                          color: '#FFFFFF',
-                          fontSize: '12px',
+                        content={({ active, payload }) => {
+                          if (!active || !payload?.length) return null;
+                          const item = payload[0]?.payload as
+                            | { key: string; label: string; count: number; percentage: number; color: string }
+                            | undefined;
+                          if (!item) return null;
+                          return (
+                            <ChartTooltipCard
+                              title={item.label}
+                              rows={[
+                                {
+                                  label: 'Effectif',
+                                  value: `${item.count} prof.`,
+                                  color: item.color,
+                                },
+                              ]}
+                              footer={{
+                                label: 'Part du corps',
+                                value: `${item.percentage}%`,
+                              }}
+                            />
+                          );
                         }}
-                        formatter={(value, _name, item) => [
-                          `${value} enseignant(s) (${item.payload.percentage}%)`,
-                          item.payload.label,
-                        ]}
                       />
                     </PieChart>
                   </ResponsiveContainer>
+
+                  {/* Center KPI overlay inside the Donut */}
+                  <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+                    <span className="text-xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100 leading-none">
+                      {hoveredTeacherKey
+                        ? teacherDistribution.find((d) => d.key === hoveredTeacherKey)?.count ??
+                          activeTeachersCount
+                        : activeTeachersCount}
+                    </span>
+                    <span className="mt-1 text-[11px] text-slate-500 dark:text-slate-400 max-w-[92px] truncate">
+                      {hoveredTeacherKey
+                        ? teacherDistribution.find((d) => d.key === hoveredTeacherKey)?.label ??
+                          'actifs'
+                        : 'actifs'}
+                    </span>
+                  </div>
                 </div>
 
                 <ul className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
-                  {teacherDistribution.map((item) => (
-                    <li
-                      key={item.key}
-                      className="py-2 flex items-center justify-between gap-3"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span
-                          className="w-2.5 h-2.5 rounded-xs shrink-0"
-                          style={{ backgroundColor: item.color }}
-                          aria-hidden="true"
-                        />
-                        <span className="font-medium text-slate-800 dark:text-slate-200 truncate">{item.label}</span>
-                      </div>
-                      <span className="font-mono text-slate-600 dark:text-slate-300 tabular-nums shrink-0">
-                        {item.count} <span className="text-slate-400 dark:text-slate-500">({item.percentage}%)</span>
-                      </span>
-                    </li>
-                  ))}
+                  {teacherDistribution.map((item) => {
+                    const isActive = hoveredTeacherKey === item.key;
+                    return (
+                      <li
+                        key={item.key}
+                        onMouseEnter={() => setHoveredTeacherKey(item.key)}
+                        onMouseLeave={() => setHoveredTeacherKey(null)}
+                        className={`py-2 px-1.5 -mx-1.5 rounded transition-colors ${
+                          isActive ? 'bg-slate-50 dark:bg-slate-800/70' : ''
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span
+                              className="w-2.5 h-2.5 rounded-xs shrink-0"
+                              style={{ backgroundColor: item.color }}
+                              aria-hidden="true"
+                            />
+                            <span className="font-medium text-slate-800 dark:text-slate-200 truncate">
+                              {item.label}
+                            </span>
+                          </div>
+                          <span className="font-mono text-slate-600 dark:text-slate-300 tabular-nums shrink-0">
+                            {item.count}{' '}
+                            <span className="text-slate-400 dark:text-slate-500">
+                              ({item.percentage}%)
+                            </span>
+                          </span>
+                        </div>
+                        <div className="mt-1.5 h-1 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                          <div
+                            className="h-full rounded-full transition-all duration-200"
+                            style={{
+                              width: `${Math.max(4, item.percentage)}%`,
+                              backgroundColor: item.color,
+                            }}
+                          />
+                        </div>
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
             )}
@@ -592,14 +697,14 @@ export function DashboardPage() {
 
         {/* Ligne secondaire : Comptes par rôle & Journal d'activité */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-6">
-            <div className="flex items-center justify-between gap-4 mb-6">
+          <div className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
               <div>
                 <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
                   Répartition des comptes par rôle
                 </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Utilisateurs rattachés aux 8 rôles de l’établissement
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 font-mono tabular-nums">
+                  {totalRoleUsers} utilisateur(s) rattaché(s) aux 8 rôles de l’établissement
                 </p>
               </div>
               {canReadRoles && (
@@ -613,52 +718,82 @@ export function DashboardPage() {
             </div>
 
             {canReadRoles && roleChartData.length > 0 ? (
-              <div className="h-60 w-full">
+              <div className="h-68 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart
                     data={roleChartData}
-                    margin={{ top: 8, right: 12, left: -16, bottom: 8 }}
+                    layout="vertical"
+                    margin={{ top: 4, right: 20, left: 4, bottom: 4 }}
                   >
+                    <defs>
+                      <linearGradient id="rolesBarGrad" x1="0" y1="0" x2="1" y2="0">
+                        <stop offset="0%" stopColor={isDark ? '#6366F1' : '#4F46E5'} />
+                        <stop offset="100%" stopColor={isDark ? '#818CF8' : '#6366F1'} />
+                      </linearGradient>
+                    </defs>
                     <CartesianGrid
                       strokeDasharray="3 3"
-                      stroke={isDark ? '#1E293B' : '#E2E8F0'}
-                      vertical={false}
+                      stroke={chartTheme.grid}
+                      horizontal={false}
                     />
                     <XAxis
-                      dataKey="name"
-                      tick={{ fontSize: 11, fill: isDark ? '#94A3B8' : '#475569' }}
-                      axisLine={{ stroke: isDark ? '#334155' : '#CBD5E1' }}
+                      type="number"
+                      allowDecimals={false}
+                      tick={{ fontSize: 11, fill: chartTheme.tick }}
+                      axisLine={{ stroke: chartTheme.axis }}
                       tickLine={false}
-                      interval={0}
-                      angle={-18}
-                      textAnchor="end"
-                      height={52}
                     />
                     <YAxis
-                      allowDecimals={false}
-                      tick={{ fontSize: 11, fill: isDark ? '#94A3B8' : '#475569' }}
+                      type="category"
+                      dataKey="name"
+                      width={116}
+                      tick={{ fontSize: 11, fill: chartTheme.tick }}
                       axisLine={false}
                       tickLine={false}
                     />
                     <Tooltip
-                      contentStyle={{
-                        backgroundColor: isDark ? '#020617' : '#0F172A',
-                        border: isDark ? '1px solid #334155' : 'none',
-                        borderRadius: '6px',
-                        color: '#FFFFFF',
-                        fontSize: '12px',
+                      cursor={{ fill: chartTheme.cursor }}
+                      content={({ active, payload }) => {
+                        if (!active || !payload?.length) return null;
+                        const row = payload[0]?.payload as
+                          | { name: string; utilisateurs: number }
+                          | undefined;
+                        if (!row) return null;
+                        const sharePct =
+                          totalRoleUsers > 0
+                            ? Math.round((row.utilisateurs / totalRoleUsers) * 100)
+                            : 0;
+                        return (
+                          <ChartTooltipCard
+                            title={row.name}
+                            rows={[
+                              {
+                                label: 'Comptes attribués',
+                                value: String(row.utilisateurs),
+                                color: isDark ? '#818CF8' : '#4F46E5',
+                              },
+                            ]}
+                            footer={{
+                              label: 'Part des comptes',
+                              value: `${sharePct}%`,
+                            }}
+                          />
+                        );
                       }}
                     />
                     <Bar
                       dataKey="utilisateurs"
-                      fill={isDark ? '#6366F1' : '#0F172A'}
-                      radius={[4, 4, 0, 0]}
+                      name="Utilisateurs"
+                      fill="url(#rolesBarGrad)"
+                      barSize={18}
+                      radius={[0, 5, 5, 0]}
+                      background={{ fill: chartTheme.track, radius: 5 }}
                     />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
             ) : (
-              <div className="h-60 flex items-center justify-center text-sm text-slate-500 dark:text-slate-400 border border-dashed border-slate-200 dark:border-slate-700 rounded-md">
+              <div className="h-64 flex items-center justify-center text-sm text-slate-500 dark:text-slate-400 border border-dashed border-slate-200 dark:border-slate-700 rounded-md">
                 {canReadRoles
                   ? 'Chargement de la répartition des rôles...'
                   : 'Vue réservée aux rôles disposant de l’accès roles:read.'}
@@ -666,7 +801,7 @@ export function DashboardPage() {
             )}
           </div>
 
-          <div className="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-6">
+          <div className="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 sm:p-6">
             <div className="flex items-center justify-between gap-4 mb-4">
               <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
                 Journal d’activité récent

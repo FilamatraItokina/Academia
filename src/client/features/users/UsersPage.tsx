@@ -241,7 +241,7 @@ export function UsersPage() {
           </div>
         )}
 
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg p-4 flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg p-3.5 sm:p-4 flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
           <div className="relative flex-1 min-w-0">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
@@ -252,11 +252,11 @@ export function UsersPage() {
                 setPage(1);
               }}
               placeholder="Rechercher par nom, prénom ou adresse e-mail..."
-              className="w-full pl-9 pr-3 py-2 text-sm bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white dark:focus:bg-slate-900"
+              className="w-full pl-9 pr-3 py-2 min-h-[42px] sm:min-h-0 text-sm text-slate-900 dark:text-slate-100 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white dark:focus:bg-slate-900"
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
             <select
               aria-label="Filtrer par rôle"
               value={roleFilter}
@@ -264,7 +264,7 @@ export function UsersPage() {
                 setRoleFilter(e.target.value);
                 setPage(1);
               }}
-              className="px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="px-3 py-2 min-h-[42px] sm:min-h-0 text-sm text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
             >
               <option value="">Tous les rôles</option>
               {rolesQuery.data?.items.map((role) => (
@@ -274,7 +274,7 @@ export function UsersPage() {
               ))}
             </select>
 
-            <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-md">
+            <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-md overflow-x-auto no-scrollbar">
               {(
                 [
                   { id: 'all', label: 'Tous' },
@@ -289,7 +289,7 @@ export function UsersPage() {
                     setStatusFilter(tab.id);
                     setPage(1);
                   }}
-                  className={`px-3 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap cursor-pointer ${
+                  className={`flex-1 sm:flex-none px-3 py-1.5 min-h-[36px] text-xs font-medium rounded transition-colors whitespace-nowrap cursor-pointer ${
                     statusFilter === tab.id
                       ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
@@ -331,7 +331,80 @@ export function UsersPage() {
           />
         ) : (
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg overflow-hidden">
-            <div className="overflow-x-auto">
+            {/* Mobile cards */}
+            <div className="md:hidden divide-y divide-slate-200 dark:divide-slate-800">
+              {usersQuery.data?.items.map((user) => (
+                <div key={user.id} className="p-4 space-y-2.5">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-sm text-slate-900 dark:text-slate-100 truncate">
+                        {user.firstName} {user.lastName}
+                      </p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 font-mono break-all">
+                        {user.email}
+                        {user.phone ? ` · ${user.phone}` : ''}
+                      </p>
+                    </div>
+                    <StatusIndicator active={user.isActive} />
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400">
+                    <span>
+                      {user.roles.length > 0
+                        ? user.roles.map((r) => r.name).join(' · ')
+                        : 'Aucun rôle attribué'}
+                    </span>
+                    <span className="font-mono tabular-nums text-[11px] text-slate-500 dark:text-slate-400">
+                      {user.lastLoginAt
+                        ? new Date(user.lastLoginAt).toLocaleString('fr-FR', {
+                            dateStyle: 'short',
+                            timeStyle: 'short',
+                          })
+                        : 'Jamais connecté'}
+                    </span>
+                  </div>
+
+                  {canWrite && (
+                    <div className="pt-1 flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(user)}
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[40px] text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-md cursor-pointer"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                        Modifier
+                      </button>
+                      {currentUser?.id !== user.id && (
+                        <button
+                          type="button"
+                          onClick={() => setToggleTarget(user)}
+                          className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[40px] text-xs font-medium border rounded-md cursor-pointer ${
+                            user.isActive
+                              ? 'text-red-700 dark:text-red-400 border-red-200 dark:border-red-800/70 bg-white dark:bg-slate-900 hover:bg-red-50 dark:hover:bg-red-950/50'
+                              : 'text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/70 bg-white dark:bg-slate-900 hover:bg-emerald-50 dark:hover:bg-emerald-950/50'
+                          }`}
+                        >
+                          {user.isActive ? (
+                            <>
+                              <UserX className="w-3.5 h-3.5" />
+                              Désactiver
+                            </>
+                          ) : (
+                            <>
+                              <UserCheck className="w-3.5 h-3.5" />
+                              Activer
+                            </>
+                          )}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop table */}
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/50 text-xs font-medium text-slate-600 dark:text-slate-400">
@@ -414,7 +487,7 @@ export function UsersPage() {
             </div>
 
             {usersQuery.data && usersQuery.data.pagination.totalPages > 1 && (
-              <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-700/80 bg-slate-50/50 dark:bg-slate-800/40 flex items-center justify-between text-xs text-slate-600 dark:text-slate-400">
+              <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-700/80 bg-slate-50/50 dark:bg-slate-800/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400">
                 <span className="font-mono tabular-nums">
                   Page {usersQuery.data.pagination.page} / {usersQuery.data.pagination.totalPages}
                 </span>
@@ -423,7 +496,7 @@ export function UsersPage() {
                     type="button"
                     disabled={page <= 1}
                     onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    className="px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded hover:bg-slate-50 dark:hover:bg-slate-800/70 disabled:opacity-50 cursor-pointer"
+                    className="flex-1 sm:flex-none px-3 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded hover:bg-slate-50 dark:hover:bg-slate-800/70 disabled:opacity-50 cursor-pointer"
                   >
                     Précédent
                   </button>
@@ -431,7 +504,7 @@ export function UsersPage() {
                     type="button"
                     disabled={page >= usersQuery.data.pagination.totalPages}
                     onClick={() => setPage((p) => p + 1)}
-                    className="px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded hover:bg-slate-50 dark:hover:bg-slate-800/70 disabled:opacity-50 cursor-pointer"
+                    className="flex-1 sm:flex-none px-3 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded hover:bg-slate-50 dark:hover:bg-slate-800/70 disabled:opacity-50 cursor-pointer"
                   >
                     Suivant
                   </button>
@@ -443,13 +516,13 @@ export function UsersPage() {
       </div>
 
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 dark:bg-slate-950/75 p-4">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/50 dark:bg-slate-950/75 p-0 sm:p-4">
           <div
             role="dialog"
             aria-modal="true"
-            className="w-full max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg shadow-lg overflow-hidden"
+            className="w-full max-w-lg bg-white dark:bg-slate-900 border-t sm:border border-slate-200 dark:border-slate-700/80 rounded-t-2xl sm:rounded-lg shadow-xl max-h-[92dvh] flex flex-col overflow-hidden animate-slide-up"
           >
-            <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-700/80 flex items-center justify-between">
+            <div className="px-5 sm:px-6 py-4 border-b border-slate-200 dark:border-slate-700/80 flex items-center justify-between shrink-0">
               <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
                 {editingUser ? 'Modifier le compte utilisateur' : 'Créer un compte utilisateur'}
               </h2>
@@ -457,7 +530,7 @@ export function UsersPage() {
                 type="button"
                 onClick={() => setModalOpen(false)}
                 aria-label="Fermer"
-                className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1 rounded cursor-pointer"
+                className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-2 min-w-[40px] min-h-[40px] flex items-center justify-center rounded-md cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -465,7 +538,7 @@ export function UsersPage() {
 
             <form
               onSubmit={form.handleSubmit((vals) => saveUserMutation.mutate(vals))}
-              className="p-6 space-y-4 max-h-[80vh] overflow-y-auto"
+              className="p-5 sm:p-6 space-y-4 overflow-y-auto pb-[max(1.25rem,env(safe-area-inset-bottom))]"
             >
               <div>
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
@@ -475,7 +548,7 @@ export function UsersPage() {
                   type="email"
                   disabled={Boolean(editingUser)}
                   {...form.register('email')}
-                  className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-700/80 rounded-md disabled:bg-slate-100 dark:disabled:bg-slate-800/70 disabled:text-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md disabled:bg-slate-100 dark:disabled:bg-slate-800/70 disabled:text-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
                 {form.formState.errors.email && (
                   <p className="mt-1 text-xs text-red-700 dark:text-red-400">
@@ -492,7 +565,7 @@ export function UsersPage() {
                   <input
                     type="text"
                     {...form.register('firstName')}
-                    className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   />
                   {form.formState.errors.firstName && (
                     <p className="mt-1 text-xs text-red-700 dark:text-red-400">
@@ -508,7 +581,7 @@ export function UsersPage() {
                   <input
                     type="text"
                     {...form.register('lastName')}
-                    className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   />
                   {form.formState.errors.lastName && (
                     <p className="mt-1 text-xs text-red-700 dark:text-red-400">
@@ -526,7 +599,7 @@ export function UsersPage() {
                   type="text"
                   {...form.register('phone')}
                   placeholder="+33 6 00 00 00 00"
-                  className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
               </div>
 
@@ -534,13 +607,13 @@ export function UsersPage() {
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-2">
                   Rôles attribués
                 </label>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {rolesQuery.data?.items.map((role) => {
                     const checked = watchedRoles.includes(role.code);
                     return (
                       <label
                         key={role.code}
-                        className={`flex items-center gap-2.5 px-3 py-2 border rounded-md text-xs cursor-pointer transition-colors ${
+                        className={`flex items-center gap-2.5 px-3 py-2 min-h-[42px] border rounded-md text-xs cursor-pointer transition-colors ${
                           checked
                             ? 'border-indigo-600 bg-indigo-50/50 dark:bg-indigo-950/40 text-slate-900 dark:text-slate-100 font-medium'
                             : 'border-slate-200 dark:border-slate-700/80 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/70'
@@ -550,7 +623,7 @@ export function UsersPage() {
                           type="checkbox"
                           checked={checked}
                           onChange={() => toggleRoleInForm(role.code)}
-                          className="rounded border-slate-300 dark:border-slate-700 text-indigo-600 dark:text-indigo-400 focus:ring-indigo-500"
+                          className="w-4 h-4 rounded border-slate-300 dark:border-slate-700 text-indigo-600 dark:text-indigo-400 focus:ring-indigo-500 shrink-0"
                         />
                         <span className="truncate">{role.name}</span>
                       </label>
@@ -564,27 +637,27 @@ export function UsersPage() {
                 )}
               </div>
 
-              <label className="flex items-center gap-2.5 pt-1 text-sm text-slate-700 dark:text-slate-300 cursor-pointer">
+              <label className="flex items-center gap-2.5 pt-1 min-h-[38px] text-sm text-slate-700 dark:text-slate-300 cursor-pointer">
                 <input
                   type="checkbox"
                   {...form.register('isActive')}
-                  className="rounded border-slate-300 dark:border-slate-700 text-indigo-600 dark:text-indigo-400 focus:ring-indigo-500"
+                  className="w-4 h-4 rounded border-slate-300 dark:border-slate-700 text-indigo-600 dark:text-indigo-400 focus:ring-indigo-500 shrink-0"
                 />
                 <span>Compte actif (autorisé à se connecter)</span>
               </label>
 
-              <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-3">
+              <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2.5 sm:gap-3">
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800/70 cursor-pointer"
+                  className="px-4 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-sm font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800/70 cursor-pointer"
                 >
                   Annuler
                 </button>
                 <button
                   type="submit"
                   disabled={saveUserMutation.isPending}
-                  className="px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md disabled:opacity-60 cursor-pointer"
+                  className="px-4 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md disabled:opacity-60 cursor-pointer"
                 >
                   {saveUserMutation.isPending
                     ? 'Enregistrement...'

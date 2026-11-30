@@ -1,6 +1,7 @@
 import { and, count, desc, eq, ilike, or } from 'drizzle-orm';
 import { db } from '../../../db/index.ts';
 import { teachers } from '../../../db/schema.ts';
+import { escapeLikePattern } from '../../shared/sanitize.ts';
 import type {
   CreateTeacherInput,
   ListTeachersQuery,
@@ -60,10 +61,10 @@ export async function findTeachers(
       conditions.push(eq(teachers.isActive, query.isActive));
     }
     if (query.specialty) {
-      conditions.push(ilike(teachers.specialty, `%${query.specialty}%`));
+      conditions.push(ilike(teachers.specialty, `%${escapeLikePattern(query.specialty)}%`));
     }
     if (query.search) {
-      const p = `%${query.search}%`;
+      const p = `%${escapeLikePattern(query.search)}%`;
       conditions.push(
         or(
           ilike(teachers.employeeCode, p),

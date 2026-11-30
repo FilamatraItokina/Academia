@@ -27,10 +27,10 @@ export interface CapacitySummary {
 
 const CHART_PALETTE = [
   '#4F46E5', // Indigo 600
-  '#0F172A', // Slate 900
+  '#0284C7', // Sky 600
   '#0D9488', // Teal 600
   '#D97706', // Amber 600
-  '#2563EB', // Blue 600
+  '#E11D48', // Rose 600
   '#64748B', // Slate 500
 ];
 

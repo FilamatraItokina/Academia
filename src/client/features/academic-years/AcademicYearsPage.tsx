@@ -334,7 +334,7 @@ export function AcademicYearsPage() {
             </p>
           </div>
 
-          <div className="flex items-center gap-1 p-1 bg-slate-200/70 dark:bg-slate-800 rounded-md shrink-0 self-start sm:self-auto">
+          <div className="flex items-center gap-1 p-1 bg-slate-200/70 dark:bg-slate-800 rounded-md shrink-0 self-start sm:self-auto overflow-x-auto no-scrollbar max-w-full">
             {(
               [
                 { id: 'ALL', label: 'Toutes' },
@@ -347,7 +347,7 @@ export function AcademicYearsPage() {
                 key={tab.id}
                 type="button"
                 onClick={() => setStatusFilter(tab.id)}
-                className={`px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap cursor-pointer ${
+                className={`px-3 py-1.5 min-h-[36px] sm:min-h-0 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   statusFilter === tab.id
                     ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
@@ -408,7 +408,7 @@ export function AcademicYearsPage() {
                 key={year.id}
                 className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg overflow-hidden"
               >
-                <div className="p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-800">
+                <div className="p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-800">
                   <div>
                     <div className="flex flex-wrap items-center gap-3">
                       <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
@@ -428,7 +428,7 @@ export function AcademicYearsPage() {
                           <button
                             type="button"
                             onClick={() => openEditYear(year)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-md whitespace-nowrap cursor-pointer"
+                            className="inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-md whitespace-nowrap cursor-pointer"
                           >
                             <Edit3 className="w-3.5 h-3.5" />
                             Modifier
@@ -436,7 +436,7 @@ export function AcademicYearsPage() {
                           <button
                             type="button"
                             onClick={() => openAddTerm(year)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-md whitespace-nowrap cursor-pointer"
+                            className="inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-md whitespace-nowrap cursor-pointer"
                           >
                             <Plus className="w-3.5 h-3.5" />
                             Ajouter période
@@ -448,7 +448,7 @@ export function AcademicYearsPage() {
                         <button
                           type="button"
                           onClick={() => setConfirmAction({ type: 'activate', year })}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md whitespace-nowrap cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md whitespace-nowrap cursor-pointer"
                         >
                           <CalendarCheck className="w-3.5 h-3.5" />
                           Activer l’année
@@ -459,7 +459,7 @@ export function AcademicYearsPage() {
                         <button
                           type="button"
                           onClick={() => setConfirmAction({ type: 'close', year })}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-red-700 dark:text-red-400 bg-white dark:bg-slate-900 border border-red-200 dark:border-red-800/70 hover:bg-red-50 dark:hover:bg-red-950/50 rounded-md whitespace-nowrap cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 text-xs font-medium text-red-700 dark:text-red-400 bg-white dark:bg-slate-900 border border-red-200 dark:border-red-800/70 hover:bg-red-50 dark:hover:bg-red-950/50 rounded-md whitespace-nowrap cursor-pointer"
                         >
                           <Archive className="w-3.5 h-3.5" />
                           Clôturer l’année
@@ -470,80 +470,147 @@ export function AcademicYearsPage() {
                 </div>
 
                 {year.terms.length > 0 ? (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse">
-                      <thead>
-                        <tr className="bg-slate-50/70 dark:bg-slate-800/50 border-b border-slate-100 dark:border-slate-800 text-xs font-medium text-slate-500 dark:text-slate-400">
-                          <th className="py-2.5 px-5">Ordre</th>
-                          <th className="py-2.5 px-5">Période</th>
-                          <th className="py-2.5 px-5">Dates</th>
-                          <th className="py-2.5 px-5">État</th>
-                          {canManage && year.status !== 'CLOSED' && (
-                            <th className="py-2.5 px-5 text-right">Actions</th>
-                          )}
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
-                        {year.terms.map((term) => (
-                          <tr key={term.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50">
-                            <td className="py-2.5 px-5 font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                              #{term.orderIndex}
-                            </td>
-                            <td className="py-2.5 px-5 font-medium text-slate-900 dark:text-slate-100">
-                              {term.name}
-                            </td>
-                            <td className="py-2.5 px-5 text-xs font-mono text-slate-600 dark:text-slate-400 tabular-nums">
-                              {term.startDate} → {term.endDate}
-                            </td>
-                            <td className="py-2.5 px-5 text-xs">
+                  <>
+                    {/* Mobile stacked term cards */}
+                    <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+                      {year.terms.map((term) => (
+                        <div key={term.id} className="p-4 space-y-2.5">
+                          <div className="flex items-start justify-between gap-3">
+                            <div>
+                              <div className="flex items-center gap-2">
+                                <span className="font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                                  #{term.orderIndex}
+                                </span>
+                                <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                                  {term.name}
+                                </span>
+                              </div>
+                              <p className="mt-0.5 text-xs font-mono text-slate-600 dark:text-slate-400 tabular-nums">
+                                {term.startDate} → {term.endDate}
+                              </p>
+                            </div>
+                            <div className="text-xs shrink-0">
                               {term.isCurrent ? (
-                                <span className="inline-flex items-center gap-1.5 font-medium text-emerald-800 dark:text-emerald-300">
+                                <span className="inline-flex items-center gap-1 font-medium text-emerald-800 dark:text-emerald-300">
                                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                                  Période en cours
+                                  En cours
                                 </span>
                               ) : (
                                 <span className="text-slate-500 dark:text-slate-400">Planifiée</span>
                               )}
-                            </td>
+                            </div>
+                          </div>
+
+                          {canManage && year.status !== 'CLOSED' && (
+                            <div className="flex flex-wrap items-center gap-2 pt-1">
+                              {!term.isCurrent && (
+                                <button
+                                  type="button"
+                                  onClick={() => setCurrentTermMutation.mutate(term.id)}
+                                  className="px-3 py-1.5 min-h-[38px] text-xs font-medium text-indigo-700 dark:text-indigo-300 bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800/70 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 rounded-md cursor-pointer"
+                                >
+                                  Activer période
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => openEditTerm(year, term)}
+                                className="px-3 py-1.5 min-h-[38px] text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800/70 cursor-pointer"
+                              >
+                                Modifier
+                              </button>
+                              <button
+                                type="button"
+                                aria-label={`Supprimer ${term.name}`}
+                                onClick={() =>
+                                  setConfirmAction({ type: 'delete-term', year, term })
+                                }
+                                className="min-h-[38px] min-w-[38px] inline-flex items-center justify-center text-red-600 dark:text-red-400 border border-red-200 dark:border-red-800/60 hover:bg-red-50 dark:hover:bg-red-950/50 rounded-md cursor-pointer"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Desktop term table */}
+                    <div className="hidden md:block overflow-x-auto">
+                      <table className="w-full text-left border-collapse">
+                        <thead>
+                          <tr className="bg-slate-50/70 dark:bg-slate-800/50 border-b border-slate-100 dark:border-slate-800 text-xs font-medium text-slate-500 dark:text-slate-400">
+                            <th className="py-2.5 px-5">Ordre</th>
+                            <th className="py-2.5 px-5">Période</th>
+                            <th className="py-2.5 px-5">Dates</th>
+                            <th className="py-2.5 px-5">État</th>
                             {canManage && year.status !== 'CLOSED' && (
-                              <td className="py-2.5 px-5 text-right whitespace-nowrap">
-                                <div className="inline-flex items-center gap-2">
-                                  {!term.isCurrent && (
-                                    <button
-                                      type="button"
-                                      onClick={() => setCurrentTermMutation.mutate(term.id)}
-                                      className="px-2.5 py-1 text-xs font-medium text-indigo-700 dark:text-indigo-300 bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800/70 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 rounded cursor-pointer"
-                                    >
-                                      Activer période
-                                    </button>
-                                  )}
-                                  <button
-                                    type="button"
-                                    onClick={() => openEditTerm(year, term)}
-                                    className="px-2 py-1 text-xs text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded hover:bg-slate-50 dark:hover:bg-slate-800/70 cursor-pointer"
-                                  >
-                                    Modifier
-                                  </button>
-                                  <button
-                                    type="button"
-                                    aria-label={`Supprimer ${term.name}`}
-                                    onClick={() =>
-                                      setConfirmAction({ type: 'delete-term', year, term })
-                                    }
-                                    className="p-1 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/50 rounded cursor-pointer"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
-                                </div>
-                              </td>
+                              <th className="py-2.5 px-5 text-right">Actions</th>
                             )}
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
+                          {year.terms.map((term) => (
+                            <tr key={term.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/50">
+                              <td className="py-2.5 px-5 font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                                #{term.orderIndex}
+                              </td>
+                              <td className="py-2.5 px-5 font-medium text-slate-900 dark:text-slate-100">
+                                {term.name}
+                              </td>
+                              <td className="py-2.5 px-5 text-xs font-mono text-slate-600 dark:text-slate-400 tabular-nums">
+                                {term.startDate} → {term.endDate}
+                              </td>
+                              <td className="py-2.5 px-5 text-xs">
+                                {term.isCurrent ? (
+                                  <span className="inline-flex items-center gap-1.5 font-medium text-emerald-800 dark:text-emerald-300">
+                                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                                    Période en cours
+                                  </span>
+                                ) : (
+                                  <span className="text-slate-500 dark:text-slate-400">Planifiée</span>
+                                )}
+                              </td>
+                              {canManage && year.status !== 'CLOSED' && (
+                                <td className="py-2.5 px-5 text-right whitespace-nowrap">
+                                  <div className="inline-flex items-center gap-2">
+                                    {!term.isCurrent && (
+                                      <button
+                                        type="button"
+                                        onClick={() => setCurrentTermMutation.mutate(term.id)}
+                                        className="px-2.5 py-1 text-xs font-medium text-indigo-700 dark:text-indigo-300 bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800/70 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 rounded cursor-pointer"
+                                      >
+                                        Activer période
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() => openEditTerm(year, term)}
+                                      className="px-2 py-1 text-xs text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded hover:bg-slate-50 dark:hover:bg-slate-800/70 cursor-pointer"
+                                    >
+                                      Modifier
+                                    </button>
+                                    <button
+                                      type="button"
+                                      aria-label={`Supprimer ${term.name}`}
+                                      onClick={() =>
+                                        setConfirmAction({ type: 'delete-term', year, term })
+                                      }
+                                      className="p-1 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/50 rounded cursor-pointer"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+                                </td>
+                              )}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
                 ) : (
-                  <p className="px-5 py-4 text-xs text-slate-500 dark:text-slate-400">
+                  <p className="px-4 sm:px-5 py-4 text-xs text-slate-500 dark:text-slate-400">
                     Aucune période configurée pour cette année scolaire.
                   </p>
                 )}
@@ -554,23 +621,24 @@ export function AcademicYearsPage() {
       </div>
 
       {yearModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 dark:bg-slate-950/75 p-4">
-          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg shadow-lg overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-700/80 flex items-center justify-between">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/50 dark:bg-slate-950/75 p-0 sm:p-4">
+          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-t-2xl sm:rounded-lg shadow-lg overflow-hidden max-h-[92dvh] flex flex-col animate-slide-up">
+            <div className="px-5 sm:px-6 py-4 border-b border-slate-200 dark:border-slate-700/80 flex items-center justify-between shrink-0">
               <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
                 {editingYear ? 'Modifier l’année scolaire' : 'Nouvelle année scolaire'}
               </h2>
               <button
                 type="button"
                 onClick={() => setYearModalOpen(false)}
-                className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1 rounded cursor-pointer"
+                aria-label="Fermer"
+                className="min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1.5 rounded-md cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
             <form
               onSubmit={yearForm.handleSubmit((vals) => saveYearMutation.mutate(vals))}
-              className="p-6 space-y-4"
+              className="p-5 sm:p-6 space-y-4 overflow-y-auto pb-[max(1.25rem,env(safe-area-inset-bottom))]"
             >
               <div>
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
@@ -579,7 +647,7 @@ export function AcademicYearsPage() {
                 <input
                   type="text"
                   {...yearForm.register('name')}
-                  className="w-full px-3 py-2 text-sm font-mono border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm font-mono bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
                 {yearForm.formState.errors.name && (
                   <p className="mt-1 text-xs text-red-700 dark:text-red-400">
@@ -588,7 +656,7 @@ export function AcademicYearsPage() {
                 )}
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                     Date de rentrée
@@ -596,7 +664,7 @@ export function AcademicYearsPage() {
                   <input
                     type="date"
                     {...yearForm.register('startDate')}
-                    className="w-full px-3 py-2 text-sm font-mono border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm font-mono bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   />
                 </div>
                 <div>
@@ -606,7 +674,7 @@ export function AcademicYearsPage() {
                   <input
                     type="date"
                     {...yearForm.register('endDate')}
-                    className="w-full px-3 py-2 text-sm font-mono border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm font-mono bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   />
                 </div>
               </div>
@@ -623,7 +691,7 @@ export function AcademicYearsPage() {
                   </label>
                   <select
                     {...yearForm.register('autoGeneratePeriods')}
-                    className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   >
                     <option value="TRIMESTER">3 Trimestres automatiques</option>
                     <option value="SEMESTER">2 Semestres automatiques</option>
@@ -632,18 +700,18 @@ export function AcademicYearsPage() {
                 </div>
               )}
 
-              <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex justify-end gap-3">
+              <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-col-reverse sm:flex-row sm:justify-end gap-2 sm:gap-3">
                 <button
                   type="button"
                   onClick={() => setYearModalOpen(false)}
-                  className="px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800/70 cursor-pointer"
+                  className="px-4 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-sm font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800/70 cursor-pointer"
                 >
                   Annuler
                 </button>
                 <button
                   type="submit"
                   disabled={saveYearMutation.isPending}
-                  className="px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md disabled:opacity-60 cursor-pointer"
+                  className="px-4 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md disabled:opacity-60 cursor-pointer"
                 >
                   {saveYearMutation.isPending ? 'Enregistrement...' : 'Enregistrer'}
                 </button>
@@ -654,9 +722,9 @@ export function AcademicYearsPage() {
       )}
 
       {termModalYear && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 dark:bg-slate-950/75 p-4">
-          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg shadow-lg overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-700/80 flex items-center justify-between">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/50 dark:bg-slate-950/75 p-0 sm:p-4">
+          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-t-2xl sm:rounded-lg shadow-lg overflow-hidden max-h-[92dvh] flex flex-col animate-slide-up">
+            <div className="px-5 sm:px-6 py-4 border-b border-slate-200 dark:border-slate-700/80 flex items-center justify-between shrink-0">
               <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
                 {editingTerm
                   ? `Modifier ${editingTerm.name}`
@@ -668,7 +736,8 @@ export function AcademicYearsPage() {
                   setTermModalYear(null);
                   setEditingTerm(null);
                 }}
-                className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1 rounded cursor-pointer"
+                aria-label="Fermer"
+                className="min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1.5 rounded-md cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -676,7 +745,7 @@ export function AcademicYearsPage() {
 
             <form
               onSubmit={termForm.handleSubmit((vals) => saveTermMutation.mutate(vals))}
-              className="p-6 space-y-4"
+              className="p-5 sm:p-6 space-y-4 overflow-y-auto pb-[max(1.25rem,env(safe-area-inset-bottom))]"
             >
               <div className="grid grid-cols-3 gap-3">
                 <div className="col-span-2">
@@ -686,7 +755,7 @@ export function AcademicYearsPage() {
                   <input
                     type="text"
                     {...termForm.register('name')}
-                    className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   />
                 </div>
                 <div>
@@ -697,7 +766,7 @@ export function AcademicYearsPage() {
                     type="number"
                     disabled={Boolean(editingTerm)}
                     {...termForm.register('orderIndex', { valueAsNumber: true })}
-                    className="w-full px-3 py-2 text-sm font-mono border border-slate-200 dark:border-slate-700/80 rounded-md disabled:bg-slate-100 dark:disabled:bg-slate-800/70"
+                    className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm font-mono bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md disabled:bg-slate-100 dark:disabled:bg-slate-800/70"
                   />
                 </div>
               </div>
@@ -709,7 +778,7 @@ export function AcademicYearsPage() {
                   </label>
                   <select
                     {...termForm.register('termType')}
-                    className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md"
+                    className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md"
                   >
                     <option value="TRIMESTER">Trimestre</option>
                     <option value="SEMESTER">Semestre</option>
@@ -717,7 +786,7 @@ export function AcademicYearsPage() {
                 </div>
               )}
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                     Début
@@ -725,7 +794,7 @@ export function AcademicYearsPage() {
                   <input
                     type="date"
                     {...termForm.register('startDate')}
-                    className="w-full px-3 py-2 text-sm font-mono border border-slate-200 dark:border-slate-700/80 rounded-md"
+                    className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm font-mono bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md"
                   />
                 </div>
                 <div>
@@ -735,7 +804,7 @@ export function AcademicYearsPage() {
                   <input
                     type="date"
                     {...termForm.register('endDate')}
-                    className="w-full px-3 py-2 text-sm font-mono border border-slate-200 dark:border-slate-700/80 rounded-md"
+                    className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm font-mono bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md"
                   />
                 </div>
               </div>
@@ -745,21 +814,21 @@ export function AcademicYearsPage() {
                 </p>
               )}
 
-              <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex justify-end gap-3">
+              <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-col-reverse sm:flex-row sm:justify-end gap-2 sm:gap-3">
                 <button
                   type="button"
                   onClick={() => {
                     setTermModalYear(null);
                     setEditingTerm(null);
                   }}
-                  className="px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800/70 cursor-pointer"
+                  className="px-4 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-sm font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800/70 cursor-pointer"
                 >
                   Annuler
                 </button>
                 <button
                   type="submit"
                   disabled={saveTermMutation.isPending}
-                  className="px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md disabled:opacity-60 cursor-pointer"
+                  className="px-4 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md disabled:opacity-60 cursor-pointer"
                 >
                   {saveTermMutation.isPending ? 'Enregistrement...' : 'Enregistrer'}
                 </button>

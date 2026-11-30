@@ -53,9 +53,26 @@ function buildIsoDateWindow(endDateIso: string, days: number): string[] {
   return dates;
 }
 
+const STAFF_ANALYTICS_ROLES = new Set([
+  'ADMIN',
+  'PRINCIPAL',
+  'SECRETARY',
+  'TEACHER',
+  'SUPERVISOR',
+]);
+
+export function assertStaffAnalyticsRole(roleCodes: string[]): void {
+  if (!roleCodes.some((code) => STAFF_ANALYTICS_ROLES.has(code))) {
+    throw new ForbiddenError('Accès réservé aux membres du personnel de l’établissement.');
+  }
+}
+
 export async function getClassAnalytics(
-  query: ClassAnalyticsQuery
+  query: ClassAnalyticsQuery,
+  actorRoleCodes: string[]
 ): Promise<AttendanceClassAnalyticsResponse> {
+  assertStaffAnalyticsRole(actorRoleCodes);
+
   const days = query.days ?? 7;
   const endDate = getTodayIsoDate();
   const dateWindow = buildIsoDateWindow(endDate, days);

@@ -312,8 +312,8 @@ function StaffReportCardsView() {
         </div>
 
         {/* Sélecteurs Année / Période / Classe */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg p-4 flex flex-wrap items-end justify-between gap-4">
-          <div className="flex flex-wrap items-end gap-4">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg p-4 flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 lg:flex lg:flex-wrap items-end gap-3 sm:gap-4 w-full lg:w-auto">
             <div>
               <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
                 Année scolaire
@@ -321,7 +321,7 @@ function StaffReportCardsView() {
               <select
                 value={selectedYearId}
                 onChange={(e) => setSelectedYearId(Number(e.target.value))}
-                className="px-3 py-1.5 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md text-slate-800 dark:text-slate-200"
+                className="w-full lg:w-auto px-3 py-2 sm:py-1.5 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md text-slate-800 dark:text-slate-200"
               >
                 {years.map((y) => (
                   <option key={y.id} value={y.id}>
@@ -339,7 +339,7 @@ function StaffReportCardsView() {
                 value={selectedTermId}
                 onChange={(e) => setSelectedTermId(Number(e.target.value))}
                 disabled={termsForYear.length === 0}
-                className="px-3 py-1.5 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md text-slate-800 dark:text-slate-200"
+                className="w-full lg:w-auto px-3 py-2 sm:py-1.5 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md text-slate-800 dark:text-slate-200"
               >
                 {termsForYear.length === 0 ? (
                   <option value={0}>Aucune période</option>
@@ -361,7 +361,7 @@ function StaffReportCardsView() {
                 value={selectedClassId}
                 onChange={(e) => setSelectedClassId(Number(e.target.value))}
                 disabled={filteredClasses.length === 0}
-                className="px-3 py-1.5 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md text-slate-900 dark:text-slate-100 font-medium min-w-[200px]"
+                className="w-full lg:w-auto px-3 py-2 sm:py-1.5 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md text-slate-900 dark:text-slate-100 font-medium lg:min-w-[200px]"
               >
                 {filteredClasses.length === 0 ? (
                   <option value={0}>Aucune classe</option>
@@ -381,7 +381,7 @@ function StaffReportCardsView() {
               type="button"
               disabled={validateAllMutation.isPending}
               onClick={() => validateAllMutation.mutate()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/70 hover:bg-emerald-100 dark:hover:bg-emerald-950/70 rounded-md cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-xs font-medium text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/70 hover:bg-emerald-100 dark:hover:bg-emerald-950/70 rounded-md cursor-pointer shrink-0"
             >
               <ShieldCheck className="w-3.5 h-3.5" />
               Valider les {data.stats.draftCount} brouillon(s)
@@ -426,27 +426,27 @@ function StaffReportCardsView() {
           ) : (
             <>
               <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 dark:divide-slate-800 border-b border-slate-200 dark:border-slate-700/80 bg-slate-50/40 dark:bg-slate-800/30">
-                <div className="px-6 py-4">
+                <div className="p-4 sm:px-6 sm:py-4">
                   <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Bulletins générés</p>
-                  <p className="mt-1 text-2xl font-bold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
+                  <p className="mt-1 text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
                     {data.stats.totalCards}
                   </p>
                 </div>
-                <div className="px-6 py-4">
+                <div className="p-4 sm:px-6 sm:py-4">
                   <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Validés / Publiés</p>
-                  <p className="mt-1 text-2xl font-bold text-emerald-700 dark:text-emerald-400 font-mono tabular-nums">
+                  <p className="mt-1 text-xl sm:text-2xl font-bold text-emerald-700 dark:text-emerald-400 font-mono tabular-nums">
                     {data.stats.validatedCount}
                   </p>
                 </div>
-                <div className="px-6 py-4">
+                <div className="p-4 sm:px-6 sm:py-4">
                   <p className="text-xs font-medium text-slate-500 dark:text-slate-400">En brouillon</p>
-                  <p className="mt-1 text-2xl font-bold text-amber-700 dark:text-amber-400 font-mono tabular-nums">
+                  <p className="mt-1 text-xl sm:text-2xl font-bold text-amber-700 dark:text-amber-400 font-mono tabular-nums">
                     {data.stats.draftCount}
                   </p>
                 </div>
-                <div className="px-6 py-4">
+                <div className="p-4 sm:px-6 sm:py-4">
                   <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Moyenne générale classe</p>
-                  <p className="mt-1 text-2xl font-bold text-indigo-700 dark:text-indigo-300 font-mono tabular-nums">
+                  <p className="mt-1 text-xl sm:text-2xl font-bold text-indigo-700 dark:text-indigo-300 font-mono tabular-nums">
                     {data.stats.classAverage !== null
                       ? `${data.stats.classAverage.toFixed(2)} / 20`
                       : '—'}
@@ -454,7 +454,91 @@ function StaffReportCardsView() {
                 </div>
               </div>
 
-              <div className="overflow-x-auto">
+              {/* Mobile report cards list */}
+              <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+                {data.items.map((card) => (
+                  <div key={card.id} className="p-4 space-y-2.5">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="font-semibold text-slate-900 dark:text-slate-100 truncate">
+                          {card.studentLastName} {card.studentFirstName}
+                        </p>
+                        <p className="text-xs font-mono text-slate-500 dark:text-slate-400">
+                          {card.studentMatricule}
+                        </p>
+                      </div>
+                      <div className="text-right font-mono tabular-nums shrink-0">
+                        {card.generalAverage !== null ? (
+                          <p
+                            className={`text-sm font-bold ${
+                              card.generalAverage >= 10
+                                ? 'text-slate-900 dark:text-slate-100'
+                                : 'text-red-700 dark:text-red-400'
+                            }`}
+                          >
+                            {card.generalAverage.toFixed(2)} / 20
+                          </p>
+                        ) : (
+                          <p className="text-sm text-slate-400">—</p>
+                        )}
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                          {card.rank !== null ? `${card.rank}e / ${card.totalStudents}` : 'Non classé'}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div className="text-slate-600 dark:text-slate-400 font-mono tabular-nums">
+                        {card.absencesCount} abs. · {card.latesCount} ret.
+                        {card.honorMention ? (
+                          <span className="font-sans text-slate-700 dark:text-slate-300">
+                            {' '}
+                            · {card.honorMention}
+                          </span>
+                        ) : null}
+                      </div>
+                      <div>
+                        {card.status === 'VALIDATED' ? (
+                          <span className="inline-flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-400">
+                            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                            Validé
+                          </span>
+                        ) : (
+                          <span className="text-amber-700 dark:text-amber-400 font-medium">Brouillon</span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedCardId(card.id)}
+                        className="px-3 py-2 min-h-[40px] text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-md cursor-pointer"
+                      >
+                        Appréciations
+                      </button>
+                      <button
+                        type="button"
+                        disabled={downloadingId === card.id}
+                        onClick={() =>
+                          handleDownloadPdf(
+                            card.id,
+                            card.studentMatricule,
+                            card.termName
+                          )
+                        }
+                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[40px] text-xs font-medium text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/70 hover:bg-indigo-100 dark:hover:bg-indigo-950/80 rounded-md cursor-pointer disabled:opacity-50"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        Télécharger PDF
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop report cards table */}
+              <div className="hidden md:block overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="border-b border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/50 text-xs font-medium text-slate-600 dark:text-slate-400">
@@ -570,7 +654,7 @@ function StaffReportCardsView() {
                 onClick={() =>
                   handleDownloadPdf(detail.id, detail.studentMatricule, detail.termName)
                 }
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/70 hover:bg-indigo-100 dark:hover:bg-indigo-950/80 rounded-md cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-xs font-medium text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/70 hover:bg-indigo-100 dark:hover:bg-indigo-950/80 rounded-md cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
                 Télécharger PDF
@@ -586,7 +670,7 @@ function StaffReportCardsView() {
                       action: detail.status === 'VALIDATED' ? 'reopen' : 'validate',
                     })
                   }
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-md cursor-pointer ${
+                  className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-xs font-medium rounded-md cursor-pointer ${
                     detail.status === 'VALIDATED'
                       ? 'text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70'
                       : 'text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/70 hover:bg-emerald-100 dark:hover:bg-emerald-950/70'
@@ -611,7 +695,7 @@ function StaffReportCardsView() {
                   type="button"
                   disabled={saveDetailMutation.isPending}
                   onClick={() => saveDetailMutation.mutate()}
-                  className="px-4 py-2 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md cursor-pointer disabled:opacity-60"
+                  className="px-4 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md cursor-pointer disabled:opacity-60"
                 >
                   {saveDetailMutation.isPending ? 'Enregistrement...' : 'Enregistrer'}
                 </button>
@@ -647,7 +731,7 @@ function StaffReportCardsView() {
                         coeff. {sub.coefficient}
                       </span>
                     </div>
-                    <div className="font-mono text-xs tabular-nums text-right">
+                    <div className="font-mono text-xs tabular-nums text-right shrink-0">
                       <span className="font-bold text-slate-900 dark:text-slate-100">
                         {sub.subjectAverage !== null ? `${sub.subjectAverage.toFixed(2)}` : '—'}
                       </span>
@@ -671,7 +755,7 @@ function StaffReportCardsView() {
                       }))
                     }
                     placeholder="Appréciation du professeur dans la matière..."
-                    className="w-full px-2.5 py-1.5 text-xs bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-1 focus:ring-indigo-500 disabled:opacity-70"
+                    className="w-full px-2.5 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 text-xs text-slate-900 dark:text-slate-100 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-1 focus:ring-indigo-500 disabled:opacity-70"
                   />
                 </div>
               ))}
@@ -686,7 +770,7 @@ function StaffReportCardsView() {
                   disabled={!canManage || detail.status === 'VALIDATED' || isClosedYear}
                   value={honorMention}
                   onChange={(e) => setHonorMention(e.target.value)}
-                  className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md disabled:bg-slate-100 dark:disabled:bg-slate-800/70"
+                  className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md disabled:bg-slate-100 dark:disabled:bg-slate-800/70"
                 >
                   {HONOR_MENTIONS.map((m) => (
                     <option key={m || 'none'} value={m}>
@@ -706,7 +790,7 @@ function StaffReportCardsView() {
                   value={councilRemark}
                   onChange={(e) => setCouncilRemark(e.target.value)}
                   placeholder="Bilan trimestriel, attitude en classe et conseils..."
-                  className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-700/80 rounded-md disabled:bg-slate-100 dark:disabled:bg-slate-800/70"
+                  className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md disabled:bg-slate-100 dark:disabled:bg-slate-800/70"
                 />
               </div>
             </div>
@@ -770,7 +854,7 @@ function StudentParentReportCardsView() {
             {query.data.items.map((card) => (
               <div
                 key={card.id}
-                className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
               >
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
@@ -804,9 +888,9 @@ function StudentParentReportCardsView() {
                   onClick={() =>
                     handleDownload(card.id, card.studentMatricule, card.termName)
                   }
-                  className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 w-full sm:w-auto text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
                 >
-                  <Download className="w-3.5 h-3.5" />
+                  <Download className="w-3.5 h-3.5 shrink-0" />
                   Télécharger PDF
                 </button>
               </div>

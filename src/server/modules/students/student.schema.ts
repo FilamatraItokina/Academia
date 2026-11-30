@@ -1,18 +1,19 @@
 import { z } from 'zod';
 import { paginationQuerySchema } from '../../shared/pagination.ts';
+import { isSafeHttpsImageUrl, SAFE_BASE64_IMAGE_REGEX } from '../../shared/sanitize.ts';
 
 const isoDateRegex = /^\d{4}-\d{2}-\d{2}$/;
 
-const safePhotoUrlSchema = z
+export const safePhotoUrlSchema = z
   .string()
   .trim()
   .max(400000, 'L’image est trop volumineuse (max 300 Ko).')
   .refine(
     (val) =>
       val === '' ||
-      /^https?:\/\//i.test(val) ||
-      /^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/i.test(val),
-    'Format de photo non autorisé (URL http/https ou image PNG/JPEG/WebP).'
+      isSafeHttpsImageUrl(val) ||
+      SAFE_BASE64_IMAGE_REGEX.test(val),
+    'Format de photo non autorisé (URL https publique ou image PNG/JPEG/WebP).'
   )
   .nullable()
   .optional();

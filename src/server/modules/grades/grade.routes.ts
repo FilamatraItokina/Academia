@@ -213,7 +213,10 @@ gradesRouter.get(
       if (!parsed.success) {
         throw new ValidationError('Paramètres d’analyse invalides.', parsed.error.flatten());
       }
-      const analytics = await service.getClassesGradeAnalytics(parsed.data);
+      const analytics = await service.getClassesGradeAnalytics(
+        parsed.data,
+        req.currentUser!.roles.map((r) => r.code)
+      );
       res.json(analytics);
     } catch (error) {
       next(error);

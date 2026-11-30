@@ -89,6 +89,11 @@ export default defineConfig(() => {
               urlPattern: ({ url, request }) =>
                 request.method === 'GET' &&
                 url.pathname.startsWith('/api/v1/') &&
+                !url.pathname.startsWith('/api/v1/auth/') &&
+                !url.pathname.startsWith('/api/v1/users') &&
+                !url.pathname.startsWith('/api/v1/roles') &&
+                !url.pathname.startsWith('/api/v1/audit-logs') &&
+                !url.pathname.startsWith('/api/v1/docs/') &&
                 !url.pathname.startsWith('/api/v1/attendance/stream') &&
                 !url.pathname.endsWith('/pdf') &&
                 !url.pathname.endsWith('/export'),

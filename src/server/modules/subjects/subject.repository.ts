@@ -1,6 +1,7 @@
 import { and, asc, count, eq, ilike, or } from 'drizzle-orm';
 import { db } from '../../../db/index.ts';
 import { classes, classSubjects, subjects, teachers } from '../../../db/schema.ts';
+import { escapeLikePattern } from '../../shared/sanitize.ts';
 import type { ListSubjectsQuery } from './subject.schema.ts';
 import type { ClassSubjectItem, SubjectItem } from './subject.types.ts';
 
@@ -32,7 +33,7 @@ export async function findAllSubjects(query: ListSubjectsQuery): Promise<Subject
       conditions.push(eq(subjects.department, query.department));
     }
     if (query.search) {
-      const pattern = `%${query.search}%`;
+      const pattern = `%${escapeLikePattern(query.search)}%`;
       conditions.push(
         or(
           ilike(subjects.code, pattern),

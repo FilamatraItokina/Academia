@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { requireAuth, requirePermission } from '../../middleware/auth.ts';
 
 export const openApiSpec = {
   openapi: '3.0.3',
@@ -224,6 +225,11 @@ export const openApiSpec = {
 
 export const docsRouter = Router();
 
-docsRouter.get('/openapi.json', (_req, res) => {
-  res.json(openApiSpec);
-});
+docsRouter.get(
+  '/openapi.json',
+  requireAuth,
+  requirePermission('settings:read'),
+  (_req, res) => {
+    res.json(openApiSpec);
+  }
+);

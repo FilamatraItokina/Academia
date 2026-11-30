@@ -12,6 +12,8 @@ import {
   getPermissionsForRoleIds,
   ROLE_CODES,
 } from '../../config/rbac.ts';
+import { ForbiddenError } from '../../shared/errors.ts';
+import { escapeLikePattern, isSafeHttpsImageUrl } from '../../shared/sanitize.ts';
 import type { ListUsersQuery } from './user.schema.ts';
 import type {
   PermissionItem,
@@ -134,87 +136,125 @@ export async function syncFirebaseUser(params: {
 }): Promise<{ user: UserWithRoles; isNewBootstrapAdmin: boolean }> {
   try {
     await ensureFoundationSeeded();
+    const openTestAccess = process.env.OPEN_TEST_ACCESS !== 'false';
     const normalizedEmail = params.email.trim().toLowerCase();
     const nameParts = (params.displayName ?? normalizedEmail.split('@')[0] ?? 'Utilisateur')
       .trim()
       .split(/\s+/);
     const firstName = nameParts[0] || 'Utilisateur';
     const lastName = nameParts.slice(1).join(' ') || 'Académia';
+    const safeAvatarUrl =
+      params.avatarUrl && isSafeHttpsImageUrl(params.avatarUrl) ? params.avatarUrl : undefined;
 
-    let existing = await db
-      .select()
-      .from(users)
-      .where(or(eq(users.uid, params.uid), eq(users.email, normalizedEmail)))
-      .limit(1);
+    const { userRecord, isNewBootstrapAdmin } = await db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(78451203)`);
 
-    let userRecord: typeof users.$inferSelect;
-    let isNewBootstrapAdmin = false;
-
-    if (existing.length > 0) {
-      const current = existing[0];
-      const updated = await db
-        .update(users)
-        .set({
-          uid: params.uid,
-          avatarUrl: params.avatarUrl ?? current.avatarUrl,
-          lastLoginAt: new Date(),
-          updatedAt: new Date(),
-        })
-        .where(eq(users.id, current.id))
-        .returning();
-      userRecord = updated[0];
-    } else {
-      const adminRoleRow = await db
+      const adminRoleRow = await tx
         .select({ id: roles.id })
         .from(roles)
         .where(eq(roles.code, ROLE_CODES.ADMIN))
         .limit(1);
 
+      const byUid = await tx
+        .select()
+        .from(users)
+        .where(eq(users.uid, params.uid))
+        .limit(1);
+
+      const byEmail =
+        byUid.length === 0
+          ? await tx
+              .select()
+              .from(users)
+              .where(eq(users.email, normalizedEmail))
+              .limit(1)
+          : [];
+
+      const existing = byUid[0] ?? byEmail[0] ?? null;
+
+      if (existing) {
+        if (existing.uid !== null && existing.uid !== params.uid) {
+          throw new ForbiddenError(
+            'Cette adresse e-mail est déjà liée à un autre identifiant d’authentification.'
+          );
+        }
+
+        let reactivateForOpenTest = false;
+        if (openTestAccess && !existing.isActive) {
+          const existingRoleRows = await tx
+            .select({ roleId: userRoles.roleId })
+            .from(userRoles)
+            .where(eq(userRoles.userId, existing.id))
+            .limit(1);
+          if (existingRoleRows.length === 0) {
+            reactivateForOpenTest = true;
+          }
+        }
+
+        const updated = await tx
+          .update(users)
+          .set({
+            uid: params.uid,
+            avatarUrl: safeAvatarUrl ?? existing.avatarUrl,
+            ...(reactivateForOpenTest ? { isActive: true } : {}),
+            lastLoginAt: new Date(),
+            updatedAt: new Date(),
+          })
+          .where(eq(users.id, existing.id))
+          .returning();
+
+        if (reactivateForOpenTest && adminRoleRow.length > 0) {
+          await tx
+            .insert(userRoles)
+            .values({
+              userId: existing.id,
+              roleId: adminRoleRow[0].id,
+            })
+            .onConflictDoNothing();
+        }
+
+        return { userRecord: updated[0], isNewBootstrapAdmin: false };
+      }
+
       const existingAdminCount =
         adminRoleRow.length > 0
-          ? await db
+          ? await tx
               .select({ value: count() })
               .from(userRoles)
               .where(eq(userRoles.roleId, adminRoleRow[0].id))
           : [{ value: 0 }];
 
       const hasAnyAdmin = Number(existingAdminCount[0]?.value ?? 0) > 0;
-      isNewBootstrapAdmin = !hasAnyAdmin;
+      const bootstrapAdmin = !hasAnyAdmin;
+      const shouldActivate = bootstrapAdmin || openTestAccess;
 
-      const inserted = await db
+      const inserted = await tx
         .insert(users)
         .values({
           uid: params.uid,
           email: normalizedEmail,
           firstName,
           lastName,
-          avatarUrl: params.avatarUrl ?? null,
-          isActive: !hasAnyAdmin,
+          avatarUrl: safeAvatarUrl ?? null,
+          isActive: shouldActivate,
           lastLoginAt: new Date(),
-        })
-        .onConflictDoUpdate({
-          target: users.email,
-          set: {
-            uid: params.uid,
-            avatarUrl: params.avatarUrl ?? sql`${users.avatarUrl}`,
-            lastLoginAt: new Date(),
-            updatedAt: new Date(),
-          },
         })
         .returning();
 
-      userRecord = inserted[0];
+      const newRecord = inserted[0];
 
-      if (!hasAnyAdmin && adminRoleRow.length > 0) {
-        await db
+      if (shouldActivate && adminRoleRow.length > 0) {
+        await tx
           .insert(userRoles)
           .values({
-            userId: userRecord.id,
+            userId: newRecord.id,
             roleId: adminRoleRow[0].id,
           })
           .onConflictDoNothing();
       }
-    }
+
+      return { userRecord: newRecord, isNewBootstrapAdmin: bootstrapAdmin };
+    });
 
     const hydrated = await hydrateUsers([userRecord]);
     return {
@@ -222,6 +262,9 @@ export async function syncFirebaseUser(params: {
       isNewBootstrapAdmin,
     };
   } catch (error) {
+    if (error instanceof ForbiddenError) {
+      throw error;
+    }
     console.error('Database query failed in syncFirebaseUser:', error);
     throw new Error('Erreur lors de la synchronisation du compte utilisateur.', {
       cause: error,
@@ -238,7 +281,7 @@ export async function findUsers(
       conditions.push(eq(users.isActive, query.isActive));
     }
     if (query.search) {
-      const pattern = `%${query.search}%`;
+      const pattern = `%${escapeLikePattern(query.search)}%`;
       conditions.push(
         or(
           ilike(users.email, pattern),

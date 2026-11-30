@@ -436,7 +436,7 @@ export function ClassesPage() {
             </p>
           </div>
 
-          <div className="flex items-center gap-1 p-1 bg-slate-200/70 dark:bg-slate-800 rounded-md shrink-0 self-start sm:self-auto">
+          <div className="flex items-center gap-1 p-1 bg-slate-200/70 dark:bg-slate-800 rounded-md shrink-0 self-start sm:self-auto overflow-x-auto no-scrollbar max-w-full">
             {(
               [
                 { id: 'classes', label: 'Classes' },
@@ -449,7 +449,7 @@ export function ClassesPage() {
                 key={item.id}
                 type="button"
                 onClick={() => setTab(item.id)}
-                className={`px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap cursor-pointer ${
+                className={`min-h-[36px] sm:min-h-0 px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap cursor-pointer ${
                   tab === item.id
                     ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
@@ -482,7 +482,7 @@ export function ClassesPage() {
 
         {tab === 'classes' && (
           <>
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg p-4 flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between">
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg p-3.5 sm:p-4 flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between">
               <div className="relative flex-1 min-w-0">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
@@ -493,11 +493,11 @@ export function ClassesPage() {
                     setPage(1);
                   }}
                   placeholder="Rechercher une classe (ex: 6e A, Terminale S)..."
-                  className="w-full pl-9 pr-3 py-2 text-sm bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white dark:focus:bg-slate-900"
+                  className="w-full min-h-[42px] sm:min-h-0 pl-9 pr-3 py-2 text-sm bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white dark:focus:bg-slate-900"
                 />
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 shrink-0">
                 <select
                   aria-label="Filtrer par année scolaire"
                   value={yearFilter}
@@ -505,7 +505,7 @@ export function ClassesPage() {
                     setYearFilter(e.target.value);
                     setPage(1);
                   }}
-                  className="px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md"
+                  className="min-h-[42px] sm:min-h-0 px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md"
                 >
                   <option value="">Toutes les années</option>
                   {yearsQuery.data?.items.map((y) => (
@@ -522,7 +522,7 @@ export function ClassesPage() {
                     setLevelFilter(e.target.value);
                     setPage(1);
                   }}
-                  className="px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md"
+                  className="min-h-[42px] sm:min-h-0 px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md"
                 >
                   <option value="">Tous les niveaux</option>
                   {levelsQuery.data?.items.map((l) => (
@@ -532,7 +532,7 @@ export function ClassesPage() {
                   ))}
                 </select>
 
-                <label className="inline-flex items-center gap-2 px-3 py-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+                <label className="col-span-2 sm:col-span-1 inline-flex items-center gap-2 px-2 py-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={includeArchived}
@@ -572,7 +572,72 @@ export function ClassesPage() {
               />
             ) : (
               <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg overflow-hidden">
-                <div className="overflow-x-auto">
+                {/* Mobile card view */}
+                <ul className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+                  {classesQuery.data?.items.map((cls) => (
+                    <li key={cls.id} className="p-4 space-y-2.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                            {cls.name}
+                            {cls.isArchived && (
+                              <span className="ml-2 text-xs font-normal text-slate-500 dark:text-slate-400">
+                                (Archivée)
+                              </span>
+                            )}
+                          </p>
+                          <p className="text-xs text-slate-500 dark:text-slate-400">
+                            {cls.levelName}
+                            {cls.seriesName ? ` · ${cls.seriesName}` : ''} ·{' '}
+                            <span className="font-mono">{cls.academicYearName}</span>
+                          </p>
+                        </div>
+                        <span className="font-mono text-xs font-semibold text-slate-800 dark:text-slate-200 tabular-nums shrink-0">
+                          {cls.enrolledCount}/{cls.capacity} pl.
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Salle :{' '}
+                        {cls.classroomName
+                          ? `${cls.classroomName} (${cls.classroomCapacity} pl.)`
+                          : 'Non attribuée'}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => setRosterTarget(cls)}
+                          className="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md cursor-pointer"
+                        >
+                          <Users className="w-3.5 h-3.5" />
+                          Élèves
+                        </button>
+                        {canManage && cls.academicYearStatus !== 'CLOSED' && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => openEditClass(cls)}
+                              className="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md cursor-pointer"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                              Modifier
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setArchiveTarget(cls)}
+                              aria-label={cls.isArchived ? 'Restaurer' : 'Archiver'}
+                              className="min-h-[40px] px-3 py-1.5 inline-flex items-center justify-center gap-1 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md cursor-pointer"
+                            >
+                              <Archive className="w-3.5 h-3.5" />
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+
+                {/* Desktop table */}
+                <div className="hidden md:block overflow-x-auto">
                   <table className="w-full text-left border-collapse">
                     <thead>
                       <tr className="border-b border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/50 text-xs font-medium text-slate-600 dark:text-slate-400">
@@ -656,7 +721,7 @@ export function ClassesPage() {
                 </div>
 
                 {classesQuery.data && classesQuery.data.pagination.totalPages > 1 && (
-                  <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-700/80 bg-slate-50/50 dark:bg-slate-800/40 flex items-center justify-between text-xs text-slate-600 dark:text-slate-400">
+                  <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-700/80 bg-slate-50/50 dark:bg-slate-800/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400">
                     <span className="font-mono tabular-nums">
                       Page {classesQuery.data.pagination.page} / {classesQuery.data.pagination.totalPages}
                     </span>
@@ -665,7 +730,7 @@ export function ClassesPage() {
                         type="button"
                         disabled={page <= 1}
                         onClick={() => setPage((p) => Math.max(1, p - 1))}
-                        className="px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded hover:bg-slate-50 dark:hover:bg-slate-800/70 disabled:opacity-50 cursor-pointer"
+                        className="flex-1 sm:flex-none min-h-[40px] sm:min-h-0 px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded hover:bg-slate-50 dark:hover:bg-slate-800/70 disabled:opacity-50 cursor-pointer"
                       >
                         Précédent
                       </button>
@@ -673,7 +738,7 @@ export function ClassesPage() {
                         type="button"
                         disabled={page >= classesQuery.data.pagination.totalPages}
                         onClick={() => setPage((p) => p + 1)}
-                        className="px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded hover:bg-slate-50 dark:hover:bg-slate-800/70 disabled:opacity-50 cursor-pointer"
+                        className="flex-1 sm:flex-none min-h-[40px] sm:min-h-0 px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded hover:bg-slate-50 dark:hover:bg-slate-800/70 disabled:opacity-50 cursor-pointer"
                       >
                         Suivant
                       </button>
@@ -713,48 +778,81 @@ export function ClassesPage() {
               />
             ) : (
               <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg overflow-hidden">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/50 text-xs font-medium text-slate-600 dark:text-slate-400">
-                      <th className="py-3 px-4">Ordre</th>
-                      <th className="py-3 px-4">Code</th>
-                      <th className="py-3 px-4">Libellé</th>
-                      <th className="py-3 px-4">Cycle</th>
-                      {canManage && <th className="py-3 px-4 text-right">Actions</th>}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
-                    {levelsQuery.data?.items.map((lvl) => (
-                      <tr key={lvl.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/50">
-                        <td className="py-3 px-4 font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                          {lvl.orderIndex}
-                        </td>
-                        <td className="py-3 px-4 font-mono text-xs font-semibold text-slate-900 dark:text-slate-100">
-                          {lvl.code}
-                        </td>
-                        <td className="py-3 px-4 font-medium text-slate-900 dark:text-slate-100">{lvl.name}</td>
-                        <td className="py-3 px-4 text-xs text-slate-600 dark:text-slate-400">
-                          {lvl.cycle === 'COLLEGE' ? 'Collège' : 'Lycée'}
-                        </td>
-                        {canManage && (
-                          <td className="py-3 px-4 text-right">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditingLevel(lvl);
-                                levelForm.reset(lvl);
-                                setLevelModalOpen(true);
-                              }}
-                              className="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded hover:bg-slate-50 dark:hover:bg-slate-800/70 cursor-pointer"
-                            >
-                              Modifier
-                            </button>
-                          </td>
-                        )}
+                <ul className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+                  {levelsQuery.data?.items.map((lvl) => (
+                    <li key={lvl.id} className="p-4 flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                          {lvl.name}{' '}
+                          <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
+                            ({lvl.code})
+                          </span>
+                        </p>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                          Ordre #{lvl.orderIndex} · {lvl.cycle === 'COLLEGE' ? 'Collège' : 'Lycée'}
+                        </p>
+                      </div>
+                      {canManage && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingLevel(lvl);
+                            levelForm.reset(lvl);
+                            setLevelModalOpen(true);
+                          }}
+                          className="min-h-[40px] px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded-md cursor-pointer shrink-0"
+                        >
+                          Modifier
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/50 text-xs font-medium text-slate-600 dark:text-slate-400">
+                        <th className="py-3 px-4">Ordre</th>
+                        <th className="py-3 px-4">Code</th>
+                        <th className="py-3 px-4">Libellé</th>
+                        <th className="py-3 px-4">Cycle</th>
+                        {canManage && <th className="py-3 px-4 text-right">Actions</th>}
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
+                      {levelsQuery.data?.items.map((lvl) => (
+                        <tr key={lvl.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/50">
+                          <td className="py-3 px-4 font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                            {lvl.orderIndex}
+                          </td>
+                          <td className="py-3 px-4 font-mono text-xs font-semibold text-slate-900 dark:text-slate-100">
+                            {lvl.code}
+                          </td>
+                          <td className="py-3 px-4 font-medium text-slate-900 dark:text-slate-100">{lvl.name}</td>
+                          <td className="py-3 px-4 text-xs text-slate-600 dark:text-slate-400">
+                            {lvl.cycle === 'COLLEGE' ? 'Collège' : 'Lycée'}
+                          </td>
+                          {canManage && (
+                            <td className="py-3 px-4 text-right">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingLevel(lvl);
+                                  levelForm.reset(lvl);
+                                  setLevelModalOpen(true);
+                                }}
+                                className="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded hover:bg-slate-50 dark:hover:bg-slate-800/70 cursor-pointer"
+                              >
+                                Modifier
+                              </button>
+                            </td>
+                          )}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             )}
           </div>
@@ -771,7 +869,7 @@ export function ClassesPage() {
                   type="button"
                   disabled={seedSeriesMutation.isPending}
                   onClick={() => seedSeriesMutation.mutate()}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/70 hover:bg-indigo-100 dark:hover:bg-indigo-950/80 rounded-md whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[40px] sm:min-h-0 px-3 py-1.5 text-xs font-medium text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/70 hover:bg-indigo-100 dark:hover:bg-indigo-950/80 rounded-md whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
                   Initialiser séries standards
@@ -788,44 +886,79 @@ export function ClassesPage() {
               />
             ) : (
               <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg overflow-hidden">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/50 text-xs font-medium text-slate-600 dark:text-slate-400">
-                      <th className="py-3 px-4">Code</th>
-                      <th className="py-3 px-4">Intitulé</th>
-                      <th className="py-3 px-4">Description</th>
-                      {canManage && <th className="py-3 px-4 text-right">Actions</th>}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
-                    {seriesQuery.data?.items.map((s) => (
-                      <tr key={s.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/50">
-                        <td className="py-3 px-4 font-mono text-xs font-semibold text-slate-900 dark:text-slate-100">
-                          {s.code}
-                        </td>
-                        <td className="py-3 px-4 font-medium text-slate-900 dark:text-slate-100">{s.name}</td>
-                        <td className="py-3 px-4 text-xs text-slate-600 dark:text-slate-400">
-                          {s.description || '—'}
-                        </td>
-                        {canManage && (
-                          <td className="py-3 px-4 text-right">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditingSeries(s);
-                                seriesForm.reset(s);
-                                setSeriesModalOpen(true);
-                              }}
-                              className="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded hover:bg-slate-50 dark:hover:bg-slate-800/70 cursor-pointer"
-                            >
-                              Modifier
-                            </button>
-                          </td>
+                <ul className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+                  {seriesQuery.data?.items.map((s) => (
+                    <li key={s.id} className="p-4 flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                          {s.name}{' '}
+                          <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
+                            ({s.code})
+                          </span>
+                        </p>
+                        {s.description && (
+                          <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                            {s.description}
+                          </p>
                         )}
+                      </div>
+                      {canManage && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingSeries(s);
+                            seriesForm.reset(s);
+                            setSeriesModalOpen(true);
+                          }}
+                          className="min-h-[40px] px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded-md cursor-pointer shrink-0"
+                        >
+                          Modifier
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/50 text-xs font-medium text-slate-600 dark:text-slate-400">
+                        <th className="py-3 px-4">Code</th>
+                        <th className="py-3 px-4">Intitulé</th>
+                        <th className="py-3 px-4">Description</th>
+                        {canManage && <th className="py-3 px-4 text-right">Actions</th>}
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
+                      {seriesQuery.data?.items.map((s) => (
+                        <tr key={s.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/50">
+                          <td className="py-3 px-4 font-mono text-xs font-semibold text-slate-900 dark:text-slate-100">
+                            {s.code}
+                          </td>
+                          <td className="py-3 px-4 font-medium text-slate-900 dark:text-slate-100">{s.name}</td>
+                          <td className="py-3 px-4 text-xs text-slate-600 dark:text-slate-400">
+                            {s.description || '—'}
+                          </td>
+                          {canManage && (
+                            <td className="py-3 px-4 text-right">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingSeries(s);
+                                  seriesForm.reset(s);
+                                  setSeriesModalOpen(true);
+                                }}
+                                className="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded hover:bg-slate-50 dark:hover:bg-slate-800/70 cursor-pointer"
+                              >
+                                Modifier
+                              </button>
+                            </td>
+                          )}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             )}
           </div>
@@ -842,52 +975,91 @@ export function ClassesPage() {
               />
             ) : (
               <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg overflow-hidden">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/50 text-xs font-medium text-slate-600 dark:text-slate-400">
-                      <th className="py-3 px-4">Code</th>
-                      <th className="py-3 px-4">Salle</th>
-                      <th className="py-3 px-4">Bâtiment & Type</th>
-                      <th className="py-3 px-4 text-right">Capacité</th>
-                      <th className="py-3 px-4">Statut</th>
-                      {canManage && <th className="py-3 px-4 text-right">Actions</th>}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
-                    {classroomsQuery.data?.items.map((room) => (
-                      <tr key={room.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/50">
-                        <td className="py-3 px-4 font-mono text-xs font-semibold text-slate-900 dark:text-slate-100">
-                          {room.code}
-                        </td>
-                        <td className="py-3 px-4 font-medium text-slate-900 dark:text-slate-100">{room.name}</td>
-                        <td className="py-3 px-4 text-xs text-slate-600 dark:text-slate-400">
-                          {room.building} · {ROOM_TYPE_LABELS[room.roomType]}
-                        </td>
-                        <td className="py-3 px-4 text-right font-mono text-xs text-slate-800 dark:text-slate-200 tabular-nums">
-                          {room.capacity} places
-                        </td>
-                        <td className="py-3 px-4">
-                          <StatusIndicator active={room.isActive} />
-                        </td>
-                        {canManage && (
-                          <td className="py-3 px-4 text-right">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditingRoom(room);
-                                roomForm.reset(room);
-                                setRoomModalOpen(true);
-                              }}
-                              className="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded hover:bg-slate-50 dark:hover:bg-slate-800/70 cursor-pointer"
-                            >
-                              Modifier
-                            </button>
-                          </td>
-                        )}
+                <ul className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+                  {classroomsQuery.data?.items.map((room) => (
+                    <li key={room.id} className="p-4 space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                            {room.name}{' '}
+                            <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
+                              ({room.code})
+                            </span>
+                          </p>
+                          <p className="text-xs text-slate-500 dark:text-slate-400">
+                            {room.building} · {ROOM_TYPE_LABELS[room.roomType]} ·{' '}
+                            <span className="font-mono tabular-nums">{room.capacity} places</span>
+                          </p>
+                        </div>
+                        <StatusIndicator active={room.isActive} />
+                      </div>
+                      {canManage && (
+                        <div className="pt-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingRoom(room);
+                              roomForm.reset(room);
+                              setRoomModalOpen(true);
+                            }}
+                            className="w-full min-h-[40px] px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded-md cursor-pointer"
+                          >
+                            Modifier
+                          </button>
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/50 text-xs font-medium text-slate-600 dark:text-slate-400">
+                        <th className="py-3 px-4">Code</th>
+                        <th className="py-3 px-4">Salle</th>
+                        <th className="py-3 px-4">Bâtiment & Type</th>
+                        <th className="py-3 px-4 text-right">Capacité</th>
+                        <th className="py-3 px-4">Statut</th>
+                        {canManage && <th className="py-3 px-4 text-right">Actions</th>}
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
+                      {classroomsQuery.data?.items.map((room) => (
+                        <tr key={room.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/50">
+                          <td className="py-3 px-4 font-mono text-xs font-semibold text-slate-900 dark:text-slate-100">
+                            {room.code}
+                          </td>
+                          <td className="py-3 px-4 font-medium text-slate-900 dark:text-slate-100">{room.name}</td>
+                          <td className="py-3 px-4 text-xs text-slate-600 dark:text-slate-400">
+                            {room.building} · {ROOM_TYPE_LABELS[room.roomType]}
+                          </td>
+                          <td className="py-3 px-4 text-right font-mono text-xs text-slate-800 dark:text-slate-200 tabular-nums">
+                            {room.capacity} places
+                          </td>
+                          <td className="py-3 px-4">
+                            <StatusIndicator active={room.isActive} />
+                          </td>
+                          {canManage && (
+                            <td className="py-3 px-4 text-right">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingRoom(room);
+                                  roomForm.reset(room);
+                                  setRoomModalOpen(true);
+                                }}
+                                className="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded hover:bg-slate-50 dark:hover:bg-slate-800/70 cursor-pointer"
+                              >
+                                Modifier
+                              </button>
+                            </td>
+                          )}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             )}
           </div>
@@ -1293,8 +1465,8 @@ export function ClassesPage() {
 
       {/* Modal Liste des élèves de la classe */}
       {rosterTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 dark:bg-slate-950/75 p-4">
-          <div className="w-full max-w-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg shadow-lg p-6 space-y-4 max-h-[85vh] flex flex-col">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 backdrop-blur-[1px] p-0 sm:p-4 animate-fade-in">
+          <div className="w-full sm:max-w-2xl bg-white dark:bg-slate-900 border-t sm:border border-slate-200 dark:border-slate-700/80 rounded-t-2xl sm:rounded-lg shadow-xl p-4 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pb-6 space-y-4 max-h-[88dvh] flex flex-col animate-slide-up">
             <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-700/80 pb-3 shrink-0">
               <div>
                 <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
@@ -1311,18 +1483,37 @@ export function ClassesPage() {
               <button
                 type="button"
                 onClick={() => setRosterTarget(null)}
-                className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1 rounded cursor-pointer"
+                aria-label="Fermer"
+                className="min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1 rounded cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="overflow-y-auto flex-1">
+            <div className="overflow-y-auto overscroll-contain flex-1">
               {rosterQuery.isLoading ? (
                 <TableSkeleton rows={4} cols={4} />
               ) : rosterQuery.data && rosterQuery.data.students.length > 0 ? (
                 <div className="border border-slate-200 dark:border-slate-700/80 rounded-md overflow-hidden">
-                  <table className="w-full text-left border-collapse">
+                  <ul className="sm:hidden divide-y divide-slate-100 dark:divide-slate-800">
+                    {rosterQuery.data.students.map((st) => (
+                      <li key={st.enrollmentId} className="p-3 flex items-center justify-between gap-2 text-xs">
+                        <div className="min-w-0">
+                          <p className="font-semibold text-slate-900 dark:text-slate-100 truncate">
+                            {st.lastName} {st.firstName}
+                          </p>
+                          <p className="font-mono text-slate-500 dark:text-slate-400 tabular-nums">
+                            {st.matricule} · {st.dateOfBirth}
+                          </p>
+                        </div>
+                        <span className="font-medium text-emerald-700 dark:text-emerald-400 shrink-0">
+                          {st.status === 'ACTIVE' ? 'Inscrit' : st.status}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+
+                  <table className="hidden sm:table w-full text-left border-collapse">
                     <thead>
                       <tr className="border-b border-slate-200 dark:border-slate-700/80 bg-slate-50 dark:bg-slate-800/60 text-xs font-medium text-slate-600 dark:text-slate-400">
                         <th className="py-2.5 px-3">Matricule</th>

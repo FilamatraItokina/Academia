@@ -41,6 +41,35 @@ interface ActorContext {
 }
 
 const ADMIN_OR_DIRECTION = new Set(['ADMIN', 'PRINCIPAL']);
+const STAFF_ANALYTICS_ROLES = new Set([
+  'ADMIN',
+  'PRINCIPAL',
+  'SECRETARY',
+  'TEACHER',
+  'SUPERVISOR',
+]);
+
+export function assertCanViewClassTermSummary(params: {
+  isStaffPrivileged: boolean;
+  teacherId: number | null;
+  classSubjectTeacherIds: Array<number | null>;
+}): void {
+  if (params.isStaffPrivileged) return;
+  if (
+    params.teacherId === null ||
+    !params.classSubjectTeacherIds.some((tid) => tid === params.teacherId)
+  ) {
+    throw new ForbiddenError(
+      'Vous ne pouvez consulter la synthèse que pour les classes où vous enseignez.'
+    );
+  }
+}
+
+export function assertStaffGradesAnalyticsRole(roleCodes: string[]): void {
+  if (!roleCodes.some((code) => STAFF_ANALYTICS_ROLES.has(code))) {
+    throw new ForbiddenError('Accès réservé aux membres du personnel de l’établissement.');
+  }
+}
 
 export function normalizeScoreToScale(
   score: number,
@@ -418,7 +447,7 @@ export async function getClassTermSummary(
   query: ClassSummaryQuery,
   actor: ActorContext
 ): Promise<ClassTermSummaryResponse> {
-  await resolveTeacherRestriction(actor);
+  const { isStaffPrivileged, teacherId } = await resolveTeacherRestriction(actor);
 
   const [cls, term] = await Promise.all([
     classRepo.findClassById(query.classId),
@@ -430,8 +459,14 @@ export async function getClassTermSummary(
     throw new ValidationError('Cette période n’appartient pas à l’année scolaire de la classe.');
   }
 
-  const [classSubjectsList, enrolledStudents, termData] = await Promise.all([
-    subjectRepo.findClassSubjectsByClassId(cls.id),
+  const classSubjectsList = await subjectRepo.findClassSubjectsByClassId(cls.id);
+  assertCanViewClassTermSummary({
+    isStaffPrivileged,
+    teacherId,
+    classSubjectTeacherIds: classSubjectsList.map((cs) => cs.teacherId),
+  });
+
+  const [enrolledStudents, termData] = await Promise.all([
     repo.findActiveStudentsInClass(cls.id),
     repo.findClassAssessmentsAndGradesForTerm(cls.id, term.id, false),
   ]);
@@ -836,8 +871,11 @@ export function computeClassesGradeAnalyticsSummary(params: {
 }
 
 export async function getClassesGradeAnalytics(
-  query: ClassesAnalyticsQuery
+  query: ClassesAnalyticsQuery,
+  actorRoleCodes: string[]
 ): Promise<ClassesGradesAnalyticsResponse> {
+  assertStaffGradesAnalyticsRole(actorRoleCodes);
+
   const allYears = await findAllAcademicYears();
   if (allYears.length === 0) {
     return {

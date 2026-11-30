@@ -1,13 +1,13 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FileCode2, Save } from 'lucide-react';
+import { Download, FileCode2, Save } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { AppLayout } from '../../components/layout/AppLayout.tsx';
 import { ErrorBanner, TableSkeleton } from '../../components/ui/States.tsx';
 import { useAuth } from '../../context/AuthContext.tsx';
-import { apiFetch, ApiClientError } from '../../services/apiClient.ts';
+import { apiFetch, apiFetchBlob, ApiClientError } from '../../services/apiClient.ts';
 import type { SchoolSettings } from '../../types/api.ts';
 
 const settingsFormSchema = z.object({
@@ -108,11 +108,11 @@ export function SettingsPage() {
             </p>
           </div>
 
-          <div className="flex items-center gap-1 p-1 bg-slate-200/70 dark:bg-slate-800 rounded-md shrink-0 self-start sm:self-auto">
+          <div className="flex items-center gap-1 p-1 bg-slate-200/70 dark:bg-slate-800 rounded-md overflow-x-auto no-scrollbar max-w-full shrink-0 self-start sm:self-auto">
             <button
               type="button"
               onClick={() => setActiveTab('general')}
-              className={`px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap cursor-pointer ${
+              className={`px-3 py-1.5 min-h-[36px] text-xs font-medium rounded transition-colors whitespace-nowrap cursor-pointer ${
                 activeTab === 'general'
                   ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
@@ -123,7 +123,7 @@ export function SettingsPage() {
             <button
               type="button"
               onClick={() => setActiveTab('openapi')}
-              className={`px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap cursor-pointer ${
+              className={`px-3 py-1.5 min-h-[36px] text-xs font-medium rounded transition-colors whitespace-nowrap cursor-pointer ${
                 activeTab === 'openapi'
                   ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
@@ -157,9 +157,9 @@ export function SettingsPage() {
           ) : (
             <form
               onSubmit={form.handleSubmit((vals) => saveMutation.mutate(vals))}
-              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg p-6 space-y-6"
+              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg p-4 sm:p-6 space-y-6"
             >
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
                 <div>
                   <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                     Nom officiel de l’établissement
@@ -168,7 +168,7 @@ export function SettingsPage() {
                     type="text"
                     disabled={!canManage}
                     {...form.register('schoolName')}
-                    className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-700/80 rounded-md disabled:bg-slate-50 dark:disabled:bg-slate-800/50 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md disabled:bg-slate-50 dark:disabled:bg-slate-800/50 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   />
                   {form.formState.errors.schoolName && (
                     <p className="mt-1 text-xs text-red-700 dark:text-red-400">
@@ -184,7 +184,7 @@ export function SettingsPage() {
                   <select
                     disabled={!canManage}
                     {...form.register('schoolType')}
-                    className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md disabled:bg-slate-50 dark:disabled:bg-slate-800/50 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md disabled:bg-slate-50 dark:disabled:bg-slate-800/50 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   >
                     <option value="COLLEGE">Collège</option>
                     <option value="LYCEE">Lycée</option>
@@ -199,14 +199,14 @@ export function SettingsPage() {
                   <select
                     disabled={!canManage}
                     {...form.register('academicSystem')}
-                    className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md disabled:bg-slate-50 dark:disabled:bg-slate-800/50 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md disabled:bg-slate-50 dark:disabled:bg-slate-800/50 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   >
                     <option value="TRIMESTER">Trimestres (3 périodes / an)</option>
                     <option value="SEMESTER">Semestres (2 périodes / an)</option>
                   </select>
                 </div>
 
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                       Barème par défaut
@@ -215,7 +215,7 @@ export function SettingsPage() {
                       type="number"
                       disabled={!canManage}
                       {...form.register('gradingScale', { valueAsNumber: true })}
-                      className="w-full px-3 py-2 text-sm font-mono border border-slate-200 dark:border-slate-700/80 rounded-md disabled:bg-slate-50 dark:disabled:bg-slate-800/50 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm font-mono tabular-nums bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md disabled:bg-slate-50 dark:disabled:bg-slate-800/50 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                     />
                   </div>
 
@@ -227,7 +227,7 @@ export function SettingsPage() {
                       type="text"
                       disabled={!canManage}
                       {...form.register('currency')}
-                      className="w-full px-3 py-2 text-sm font-mono uppercase border border-slate-200 dark:border-slate-700/80 rounded-md disabled:bg-slate-50 dark:disabled:bg-slate-800/50 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm font-mono uppercase bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md disabled:bg-slate-50 dark:disabled:bg-slate-800/50 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                     />
                   </div>
                 </div>
@@ -240,7 +240,7 @@ export function SettingsPage() {
                     type="email"
                     disabled={!canManage}
                     {...form.register('email')}
-                    className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-700/80 rounded-md disabled:bg-slate-50 dark:disabled:bg-slate-800/50 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md disabled:bg-slate-50 dark:disabled:bg-slate-800/50 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   />
                   {form.formState.errors.email && (
                     <p className="mt-1 text-xs text-red-700 dark:text-red-400">
@@ -257,7 +257,7 @@ export function SettingsPage() {
                     type="text"
                     disabled={!canManage}
                     {...form.register('phone')}
-                    className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-700/80 rounded-md disabled:bg-slate-50 dark:disabled:bg-slate-800/50 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md disabled:bg-slate-50 dark:disabled:bg-slate-800/50 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   />
                 </div>
 
@@ -269,7 +269,7 @@ export function SettingsPage() {
                     type="text"
                     disabled={!canManage}
                     {...form.register('address')}
-                    className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-700/80 rounded-md disabled:bg-slate-50 dark:disabled:bg-slate-800/50 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md disabled:bg-slate-50 dark:disabled:bg-slate-800/50 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   />
                 </div>
               </div>
@@ -279,7 +279,7 @@ export function SettingsPage() {
                   <button
                     type="submit"
                     disabled={saveMutation.isPending}
-                    className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md transition-colors cursor-pointer disabled:opacity-60"
+                    className="inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 w-full sm:w-auto text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md transition-colors cursor-pointer disabled:opacity-60"
                   >
                     <Save className="w-4 h-4 shrink-0" />
                     {saveMutation.isPending ? 'Enregistrement...' : 'Enregistrer les paramètres'}
@@ -289,10 +289,10 @@ export function SettingsPage() {
             </form>
           )
         ) : (
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg p-6 space-y-4">
-            <div className="flex items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
-              <div className="flex items-center gap-2.5">
-                <FileCode2 className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg p-4 sm:p-6 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
+              <div className="flex items-start sm:items-center gap-2.5">
+                <FileCode2 className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5 sm:mt-0" />
                 <div>
                   <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                     Spécification OpenAPI 3.0 (/api/v1)
@@ -302,14 +302,31 @@ export function SettingsPage() {
                   </p>
                 </div>
               </div>
-              <a
-                href="/api/v1/docs/openapi.json"
-                target="_blank"
-                rel="noreferrer"
-                className="text-xs font-mono text-indigo-600 dark:text-indigo-400 hover:underline whitespace-nowrap shrink-0"
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    const blob = await apiFetchBlob('/docs/openapi.json');
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = 'academia-openapi.json';
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    URL.revokeObjectURL(url);
+                  } catch {
+                    setFeedback({
+                      type: 'error',
+                      text: 'Impossible de télécharger la spécification OpenAPI.',
+                    });
+                  }
+                }}
+                className="inline-flex items-center justify-center sm:justify-start gap-1.5 px-3 py-2 sm:p-0 min-h-[40px] sm:min-h-0 rounded-md sm:rounded-none border border-slate-200 dark:border-slate-700 sm:border-0 text-xs font-mono text-indigo-600 dark:text-indigo-400 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
               >
-                /api/v1/docs/openapi.json
-              </a>
+                <Download className="w-3.5 h-3.5 shrink-0" />
+                Télécharger openapi.json
+              </button>
             </div>
 
             {openApiQuery.isLoading ? (
@@ -320,17 +337,17 @@ export function SettingsPage() {
                   Object.entries(methods).map(([method, meta]) => (
                     <div
                       key={`${method}-${path}`}
-                      className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                      className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-4"
                     >
-                      <div className="flex items-center gap-3 min-w-0">
+                      <div className="flex items-start sm:items-center gap-3 min-w-0">
                         <span className="text-xs font-mono font-semibold uppercase text-indigo-700 dark:text-indigo-300 w-14 shrink-0">
                           {method}
                         </span>
-                        <span className="text-xs font-mono text-slate-900 dark:text-slate-100 truncate">
+                        <span className="text-xs font-mono text-slate-900 dark:text-slate-100 break-all sm:truncate">
                           /api/v1{path}
                         </span>
                       </div>
-                      <span className="text-xs text-slate-600 dark:text-slate-400">{meta.summary}</span>
+                      <span className="text-xs text-slate-600 dark:text-slate-400 sm:text-right">{meta.summary}</span>
                     </div>
                   ))
                 )}

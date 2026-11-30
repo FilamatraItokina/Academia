@@ -434,12 +434,12 @@ export function SubjectsPage() {
             </p>
           </div>
 
-          <div className="flex items-center gap-1 p-0.5 bg-slate-200/70 dark:bg-slate-800 rounded-md self-start md:self-auto">
+          <div className="flex items-center gap-1 p-0.5 bg-slate-200/70 dark:bg-slate-800 rounded-md self-start md:self-auto overflow-x-auto no-scrollbar max-w-full">
             {canReadClasses && (
               <button
                 type="button"
                 onClick={() => setActiveTab('curriculum')}
-                className={`px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap cursor-pointer ${
+                className={`px-3 py-1.5 min-h-[36px] sm:min-h-0 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   activeTab === 'curriculum'
                     ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
@@ -451,7 +451,7 @@ export function SubjectsPage() {
             <button
               type="button"
               onClick={() => setActiveTab('catalog')}
-              className={`px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap cursor-pointer ${
+              className={`px-3 py-1.5 min-h-[36px] sm:min-h-0 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 activeTab === 'catalog'
                   ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
@@ -467,7 +467,7 @@ export function SubjectsPage() {
           <div className="space-y-6">
             {/* Barre de sélection année / classe */}
             <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-              <div className="flex flex-wrap items-center gap-3">
+              <div className="grid grid-cols-1 sm:flex sm:flex-wrap sm:items-end gap-3">
                 {canReadYears && years.length > 0 && (
                   <div>
                     <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
@@ -476,7 +476,7 @@ export function SubjectsPage() {
                     <select
                       value={selectedYearId}
                       onChange={(e) => setSelectedYearId(Number(e.target.value))}
-                      className="px-3 py-1.5 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md text-slate-800 dark:text-slate-200"
+                      className="w-full sm:w-auto px-3 py-2 sm:py-1.5 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md text-slate-800 dark:text-slate-200"
                     >
                       {years.map((y) => (
                         <option key={y.id} value={y.id}>
@@ -495,7 +495,7 @@ export function SubjectsPage() {
                     value={selectedClassId}
                     onChange={(e) => setSelectedClassId(Number(e.target.value))}
                     disabled={filteredClasses.length === 0}
-                    className="px-3 py-1.5 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md text-slate-900 dark:text-slate-100 font-medium min-w-[210px]"
+                    className="w-full sm:w-auto px-3 py-2 sm:py-1.5 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md text-slate-900 dark:text-slate-100 font-medium sm:min-w-[210px]"
                   >
                     {filteredClasses.length === 0 ? (
                       <option value={0}>Aucune classe disponible</option>
@@ -510,7 +510,7 @@ export function SubjectsPage() {
                 </div>
 
                 {curriculum && (
-                  <div className="pt-4 text-xs text-slate-500 dark:text-slate-400">
+                  <div className="text-xs text-slate-500 dark:text-slate-400 pb-1">
                     {curriculum.classInfo.levelName}
                     {curriculum.classInfo.seriesName ? ` · Série ${curriculum.classInfo.seriesName}` : ''}
                     {' · '}
@@ -531,7 +531,7 @@ export function SubjectsPage() {
                         setCopyIncludeTeachers(true);
                         setCopyModalOpen(true);
                       }}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-md whitespace-nowrap cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[40px] sm:min-h-0 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-md whitespace-nowrap cursor-pointer"
                     >
                       <Copy className="w-3.5 h-3.5" />
                       Copier depuis une classe
@@ -544,7 +544,7 @@ export function SubjectsPage() {
                       setAssignModalOpen(true);
                     }}
                     disabled={availableSubjects.length === 0}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md whitespace-nowrap cursor-pointer disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] sm:min-h-0 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md whitespace-nowrap cursor-pointer disabled:opacity-50"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     Ajouter au programme
@@ -557,9 +557,9 @@ export function SubjectsPage() {
             {selectedClassId > 0 && (
               <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg overflow-hidden">
                 <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 dark:divide-slate-800 border-b border-slate-200 dark:border-slate-700/80 bg-slate-50/40 dark:bg-slate-800/30">
-                  <div className="px-6 py-4">
+                  <div className="p-4 sm:px-6 sm:py-4">
                     <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Matières au programme</p>
-                    <p className="mt-1 text-2xl font-bold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
+                    <p className="mt-1 text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
                       {curriculumQuery.isLoading ? '—' : curriculum?.summary.subjectCount ?? 0}
                     </p>
                     <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
@@ -567,25 +567,25 @@ export function SubjectsPage() {
                     </p>
                   </div>
 
-                  <div className="px-6 py-4">
+                  <div className="p-4 sm:px-6 sm:py-4">
                     <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Somme des coefficients</p>
-                    <p className="mt-1 text-2xl font-bold text-indigo-700 dark:text-indigo-300 font-mono tabular-nums">
+                    <p className="mt-1 text-xl sm:text-2xl font-bold text-indigo-700 dark:text-indigo-300 font-mono tabular-nums">
                       {curriculumQuery.isLoading ? '—' : curriculum?.summary.totalCoefficient ?? 0}
                     </p>
                     <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Base de calcul des moyennes</p>
                   </div>
 
-                  <div className="px-6 py-4">
+                  <div className="p-4 sm:px-6 sm:py-4">
                     <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Volume horaire hebdo</p>
-                    <p className="mt-1 text-2xl font-bold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
+                    <p className="mt-1 text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
                       {curriculumQuery.isLoading ? '—' : `${curriculum?.summary.totalWeeklyHours ?? 0} h`}
                     </p>
                     <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Heures d’enseignement / sem.</p>
                   </div>
 
-                  <div className="px-6 py-4">
+                  <div className="p-4 sm:px-6 sm:py-4">
                     <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Affectation enseignants</p>
-                    <p className="mt-1 text-2xl font-bold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
+                    <p className="mt-1 text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
                       {curriculumQuery.isLoading
                         ? '—'
                         : `${curriculum?.summary.assignedTeachersCount ?? 0} / ${curriculum?.summary.subjectCount ?? 0}`}
@@ -642,99 +642,170 @@ export function SubjectsPage() {
                     )}
                   </div>
                 ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse">
-                      <thead>
-                        <tr className="border-b border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/50 text-xs font-medium text-slate-600 dark:text-slate-400">
-                          <th className="py-3 px-6">Matière</th>
-                          <th className="py-3 px-4">Pôle</th>
-                          <th className="py-3 px-4">Coefficient</th>
-                          <th className="py-3 px-4">Volume / sem.</th>
-                          <th className="py-3 px-4">Enseignant responsable</th>
-                          <th className="py-3 px-4">Régime</th>
-                          {canWrite && !isClosedYear && (
-                            <th className="py-3 px-6 text-right">Actions</th>
-                          )}
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
-                        {curriculum.items.map((item) => (
-                          <tr key={item.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/50">
-                            <td className="py-3.5 px-6">
-                              <div className="flex items-center gap-2.5">
-                                <span className="font-mono text-xs font-semibold text-indigo-700 dark:text-indigo-300">
+                  <>
+                    {/* Mobile curriculum cards */}
+                    <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+                      {curriculum.items.map((item) => (
+                        <div key={item.id} className="p-4 space-y-2.5">
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2">
+                                <span className="font-mono text-xs font-semibold text-indigo-700 dark:text-indigo-300 shrink-0">
                                   {item.subjectCode}
                                 </span>
-                                <span className="font-medium text-slate-900 dark:text-slate-100">
+                                <span className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
                                   {item.subjectName}
                                 </span>
                               </div>
-                            </td>
-                            <td className="py-3.5 px-4 text-xs text-slate-600 dark:text-slate-400">
-                              {item.subjectDepartment}
-                            </td>
-                            <td className="py-3.5 px-4 font-mono font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
-                              {item.coefficient}
-                            </td>
-                            <td className="py-3.5 px-4 font-mono text-xs text-slate-700 dark:text-slate-300 tabular-nums">
-                              {item.weeklyHours} h
-                            </td>
-                            <td className="py-3.5 px-4 text-xs">
+                              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                                {item.subjectDepartment} · {item.isOptional ? 'Optionnelle' : 'Obligatoire'}
+                              </p>
+                            </div>
+                            <div className="text-right font-mono text-xs tabular-nums shrink-0">
+                              <p className="font-bold text-slate-900 dark:text-slate-100">
+                                Coeff. {item.coefficient}
+                              </p>
+                              <p className="text-slate-500 dark:text-slate-400">{item.weeklyHours} h/sem.</p>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center justify-between gap-2 pt-1">
+                            <div className="text-xs min-w-0">
                               {item.teacherFullName ? (
-                                <div className="flex items-center gap-1.5 text-slate-900 dark:text-slate-100">
+                                <span className="inline-flex items-center gap-1.5 text-slate-800 dark:text-slate-200 truncate">
                                   <UserCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                                  <span className="font-medium">{item.teacherFullName}</span>
-                                  <span className="text-slate-400 font-mono">
-                                    · {item.teacherEmployeeCode}
-                                  </span>
-                                </div>
+                                  <span className="truncate font-medium">{item.teacherFullName}</span>
+                                </span>
                               ) : (
                                 <span className="text-amber-700 dark:text-amber-400 font-medium">
                                   Non affecté
                                 </span>
                               )}
-                            </td>
-                            <td className="py-3.5 px-4 text-xs">
-                              <span
-                                className={
-                                  item.isOptional
-                                    ? 'text-slate-500 dark:text-slate-400 font-medium'
-                                    : 'text-slate-800 dark:text-slate-200 font-medium'
-                                }
-                              >
-                                {item.isOptional ? 'Optionnelle' : 'Obligatoire'}
-                              </span>
-                            </td>
+                            </div>
+
                             {canWrite && !isClosedYear && (
-                              <td className="py-3.5 px-6 text-right whitespace-nowrap">
-                                <div className="inline-flex items-center gap-1.5">
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setEditingClassSubject(item);
-                                      setAssignModalOpen(true);
-                                    }}
-                                    aria-label={`Modifier ${item.subjectName}`}
-                                    className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 rounded cursor-pointer"
-                                  >
-                                    <Edit3 className="w-3.5 h-3.5" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setRemoveTarget(item)}
-                                    aria-label={`Retirer ${item.subjectName}`}
-                                    className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-red-700 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/50 rounded cursor-pointer"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
-                                </div>
-                              </td>
+                              <div className="inline-flex items-center gap-1.5 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingClassSubject(item);
+                                    setAssignModalOpen(true);
+                                  }}
+                                  aria-label={`Modifier ${item.subjectName}`}
+                                  className="min-h-[38px] min-w-[38px] inline-flex items-center justify-center text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-md cursor-pointer"
+                                >
+                                  <Edit3 className="w-4 h-4" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setRemoveTarget(item)}
+                                  aria-label={`Retirer ${item.subjectName}`}
+                                  className="min-h-[38px] min-w-[38px] inline-flex items-center justify-center text-red-600 dark:text-red-400 border border-red-200 dark:border-red-800/60 hover:bg-red-50 dark:hover:bg-red-950/50 rounded-md cursor-pointer"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Desktop curriculum table */}
+                    <div className="hidden md:block overflow-x-auto">
+                      <table className="w-full text-left border-collapse">
+                        <thead>
+                          <tr className="border-b border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/50 text-xs font-medium text-slate-600 dark:text-slate-400">
+                            <th className="py-3 px-6">Matière</th>
+                            <th className="py-3 px-4">Pôle</th>
+                            <th className="py-3 px-4">Coefficient</th>
+                            <th className="py-3 px-4">Volume / sem.</th>
+                            <th className="py-3 px-4">Enseignant responsable</th>
+                            <th className="py-3 px-4">Régime</th>
+                            {canWrite && !isClosedYear && (
+                              <th className="py-3 px-6 text-right">Actions</th>
                             )}
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
+                          {curriculum.items.map((item) => (
+                            <tr key={item.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/50">
+                              <td className="py-3.5 px-6">
+                                <div className="flex items-center gap-2.5">
+                                  <span className="font-mono text-xs font-semibold text-indigo-700 dark:text-indigo-300">
+                                    {item.subjectCode}
+                                  </span>
+                                  <span className="font-medium text-slate-900 dark:text-slate-100">
+                                    {item.subjectName}
+                                  </span>
+                                </div>
+                              </td>
+                              <td className="py-3.5 px-4 text-xs text-slate-600 dark:text-slate-400">
+                                {item.subjectDepartment}
+                              </td>
+                              <td className="py-3.5 px-4 font-mono font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
+                                {item.coefficient}
+                              </td>
+                              <td className="py-3.5 px-4 font-mono text-xs text-slate-700 dark:text-slate-300 tabular-nums">
+                                {item.weeklyHours} h
+                              </td>
+                              <td className="py-3.5 px-4 text-xs">
+                                {item.teacherFullName ? (
+                                  <div className="flex items-center gap-1.5 text-slate-900 dark:text-slate-100">
+                                    <UserCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                                    <span className="font-medium">{item.teacherFullName}</span>
+                                    <span className="text-slate-400 font-mono">
+                                      · {item.teacherEmployeeCode}
+                                    </span>
+                                  </div>
+                                ) : (
+                                  <span className="text-amber-700 dark:text-amber-400 font-medium">
+                                    Non affecté
+                                  </span>
+                                )}
+                              </td>
+                              <td className="py-3.5 px-4 text-xs">
+                                <span
+                                  className={
+                                    item.isOptional
+                                      ? 'text-slate-500 dark:text-slate-400 font-medium'
+                                      : 'text-slate-800 dark:text-slate-200 font-medium'
+                                  }
+                                >
+                                  {item.isOptional ? 'Optionnelle' : 'Obligatoire'}
+                                </span>
+                              </td>
+                              {canWrite && !isClosedYear && (
+                                <td className="py-3.5 px-6 text-right whitespace-nowrap">
+                                  <div className="inline-flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setEditingClassSubject(item);
+                                        setAssignModalOpen(true);
+                                      }}
+                                      aria-label={`Modifier ${item.subjectName}`}
+                                      className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 rounded cursor-pointer"
+                                    >
+                                      <Edit3 className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setRemoveTarget(item)}
+                                      aria-label={`Retirer ${item.subjectName}`}
+                                      className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-red-700 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/50 rounded cursor-pointer"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+                                </td>
+                              )}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
                 )}
               </div>
             )}
@@ -759,7 +830,7 @@ export function SubjectsPage() {
                   value={catalogSearch}
                   onChange={(e) => setCatalogSearch(e.target.value)}
                   placeholder="Rechercher par code (MATH) ou intitulé..."
-                  className="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                  className="w-full pl-9 pr-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-1 focus:ring-indigo-500"
                 />
               </div>
 
@@ -767,7 +838,7 @@ export function SubjectsPage() {
                 aria-label="Filtrer par pôle disciplinaire"
                 value={departmentFilter}
                 onChange={(e) => setDepartmentFilter(e.target.value)}
-                className="px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md text-slate-700 dark:text-slate-300"
+                className="px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md text-slate-700 dark:text-slate-300"
               >
                 <option value="">Tous les pôles</option>
                 {DEPARTMENTS.map((dept) => (
@@ -807,7 +878,56 @@ export function SubjectsPage() {
               />
             ) : (
               <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg overflow-hidden">
-                <div className="overflow-x-auto">
+                {/* Mobile catalog cards */}
+                <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+                  {subjectsQuery.data?.items.map((sub) => (
+                    <div key={sub.id} className="p-4 space-y-2">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono text-xs font-semibold text-indigo-700 dark:text-indigo-300 shrink-0">
+                              {sub.code}
+                            </span>
+                            <p className="font-semibold text-slate-900 dark:text-slate-100 truncate">
+                              {sub.name}
+                            </p>
+                          </div>
+                          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                            {sub.department} · Coeff. std{' '}
+                            <span className="font-mono tabular-nums font-medium text-slate-700 dark:text-slate-300">
+                              {sub.defaultCoefficient}
+                            </span>{' '}
+                            · <span className="font-mono tabular-nums">{sub.assignedClassCount} cl.</span>
+                          </p>
+                          {sub.description && (
+                            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 line-clamp-2">
+                              {sub.description}
+                            </p>
+                          )}
+                        </div>
+                        <StatusIndicator active={sub.isActive} />
+                      </div>
+
+                      {canWrite && (
+                        <div className="pt-1 flex justify-end">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingSubject(sub);
+                              setSubjectModalOpen(true);
+                            }}
+                            className="px-3 py-1.5 min-h-[38px] text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-md cursor-pointer"
+                          >
+                            Modifier
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                {/* Desktop catalog table */}
+                <div className="hidden md:block overflow-x-auto">
                   <table className="w-full text-left border-collapse">
                     <thead>
                       <tr className="border-b border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/50 text-xs font-medium text-slate-600 dark:text-slate-400">
@@ -873,13 +993,13 @@ export function SubjectsPage() {
 
       {/* Modal Création / Édition Matière */}
       {subjectModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 dark:bg-slate-950/75 p-4">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/50 dark:bg-slate-950/75 p-0 sm:p-4">
           <div
             role="dialog"
             aria-modal="true"
-            className="w-full max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg shadow-xl overflow-hidden"
+            className="w-full max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-t-2xl sm:rounded-lg shadow-xl overflow-hidden max-h-[92dvh] flex flex-col animate-slide-up"
           >
-            <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-700/80 flex items-center justify-between">
+            <div className="px-5 sm:px-6 py-4 border-b border-slate-200 dark:border-slate-700/80 flex items-center justify-between shrink-0">
               <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
                 {editingSubject ? `Modifier ${editingSubject.name}` : 'Nouvelle matière'}
               </h2>
@@ -890,7 +1010,7 @@ export function SubjectsPage() {
                   setEditingSubject(null);
                 }}
                 aria-label="Fermer"
-                className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded cursor-pointer"
+                className="min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 flex items-center justify-center p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-md cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -898,7 +1018,7 @@ export function SubjectsPage() {
 
             <form
               onSubmit={subjectForm.handleSubmit((vals) => saveSubjectMutation.mutate(vals))}
-              className="p-6 space-y-4"
+              className="p-5 sm:p-6 space-y-4 overflow-y-auto pb-[max(1.25rem,env(safe-area-inset-bottom))]"
             >
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
@@ -909,7 +1029,7 @@ export function SubjectsPage() {
                     type="text"
                     {...subjectForm.register('code')}
                     placeholder="ex: MATH"
-                    className="w-full px-3 py-2 text-sm font-mono uppercase border border-slate-200 dark:border-slate-700/80 rounded-md"
+                    className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm font-mono uppercase bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md"
                   />
                   {subjectForm.formState.errors.code && (
                     <p className="mt-1 text-xs text-red-700 dark:text-red-400">
@@ -926,7 +1046,7 @@ export function SubjectsPage() {
                     type="text"
                     {...subjectForm.register('name')}
                     placeholder="ex: Mathématiques"
-                    className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-700/80 rounded-md"
+                    className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md"
                   />
                   {subjectForm.formState.errors.name && (
                     <p className="mt-1 text-xs text-red-700 dark:text-red-400">
@@ -943,7 +1063,7 @@ export function SubjectsPage() {
                   </label>
                   <select
                     {...subjectForm.register('department')}
-                    className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md"
+                    className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md"
                   >
                     {DEPARTMENTS.map((dept) => (
                       <option key={dept} value={dept}>
@@ -961,7 +1081,7 @@ export function SubjectsPage() {
                     type="text"
                     inputMode="decimal"
                     {...subjectForm.register('defaultCoefficient')}
-                    className="w-full px-3 py-2 text-sm font-mono border border-slate-200 dark:border-slate-700/80 rounded-md"
+                    className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm font-mono bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md"
                   />
                   {subjectForm.formState.errors.defaultCoefficient && (
                     <p className="mt-1 text-xs text-red-700 dark:text-red-400">
@@ -979,12 +1099,12 @@ export function SubjectsPage() {
                   rows={2}
                   {...subjectForm.register('description')}
                   placeholder="Précisions sur le programme ou les épreuves..."
-                  className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-700/80 rounded-md"
+                  className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md"
                 />
               </div>
 
               {editingSubject && (
-                <label className="flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
+                <label className="flex items-center gap-2.5 min-h-[38px] text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
                   <input
                     type="checkbox"
                     {...subjectForm.register('isActive')}
@@ -994,21 +1114,21 @@ export function SubjectsPage() {
                 </label>
               )}
 
-              <div className="pt-2 flex justify-end gap-2 border-t border-slate-100 dark:border-slate-800">
+              <div className="pt-3 flex flex-col-reverse sm:flex-row sm:justify-end gap-2 border-t border-slate-100 dark:border-slate-800">
                 <button
                   type="button"
                   onClick={() => {
                     setSubjectModalOpen(false);
                     setEditingSubject(null);
                   }}
-                  className="px-4 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded-md cursor-pointer"
+                  className="px-4 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded-md cursor-pointer"
                 >
                   Annuler
                 </button>
                 <button
                   type="submit"
                   disabled={saveSubjectMutation.isPending}
-                  className="px-4 py-2 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md cursor-pointer disabled:opacity-60"
+                  className="px-4 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md cursor-pointer disabled:opacity-60"
                 >
                   {saveSubjectMutation.isPending ? 'Enregistrement...' : 'Enregistrer'}
                 </button>
@@ -1020,13 +1140,13 @@ export function SubjectsPage() {
 
       {/* Modal Affectation Matière à la Classe */}
       {assignModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 dark:bg-slate-950/75 p-4">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/50 dark:bg-slate-950/75 p-0 sm:p-4">
           <div
             role="dialog"
             aria-modal="true"
-            className="w-full max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg shadow-xl overflow-hidden"
+            className="w-full max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-t-2xl sm:rounded-lg shadow-xl overflow-hidden max-h-[92dvh] flex flex-col animate-slide-up"
           >
-            <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-700/80 flex items-center justify-between">
+            <div className="px-5 sm:px-6 py-4 border-b border-slate-200 dark:border-slate-700/80 flex items-center justify-between shrink-0">
               <div>
                 <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
                   {editingClassSubject
@@ -1044,7 +1164,7 @@ export function SubjectsPage() {
                   setEditingClassSubject(null);
                 }}
                 aria-label="Fermer"
-                className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded cursor-pointer"
+                className="min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 flex items-center justify-center p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-md cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1052,7 +1172,7 @@ export function SubjectsPage() {
 
             <form
               onSubmit={assignForm.handleSubmit((vals) => saveAssignmentMutation.mutate(vals))}
-              className="p-6 space-y-4"
+              className="p-5 sm:p-6 space-y-4 overflow-y-auto pb-[max(1.25rem,env(safe-area-inset-bottom))]"
             >
               {!editingClassSubject && (
                 <div>
@@ -1070,7 +1190,7 @@ export function SubjectsPage() {
                         }
                       },
                     })}
-                    className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md"
+                    className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md"
                   >
                     {availableSubjects.length === 0 && (
                       <option value="">Toutes les matières actives sont déjà affectées</option>
@@ -1095,7 +1215,7 @@ export function SubjectsPage() {
                 </label>
                 <select
                   {...assignForm.register('teacherId')}
-                  className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md"
+                  className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md"
                 >
                   <option value="">Non affecté pour le moment</option>
                   {(teachersQuery.data?.items ?? []).map((t) => (
@@ -1115,7 +1235,7 @@ export function SubjectsPage() {
                     type="text"
                     inputMode="decimal"
                     {...assignForm.register('coefficient')}
-                    className="w-full px-3 py-2 text-sm font-mono border border-slate-200 dark:border-slate-700/80 rounded-md"
+                    className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm font-mono bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md"
                   />
                   {assignForm.formState.errors.coefficient && (
                     <p className="mt-1 text-xs text-red-700 dark:text-red-400">
@@ -1132,7 +1252,7 @@ export function SubjectsPage() {
                     type="text"
                     inputMode="decimal"
                     {...assignForm.register('weeklyHours')}
-                    className="w-full px-3 py-2 text-sm font-mono border border-slate-200 dark:border-slate-700/80 rounded-md"
+                    className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm font-mono bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md"
                   />
                   {assignForm.formState.errors.weeklyHours && (
                     <p className="mt-1 text-xs text-red-700 dark:text-red-400">
@@ -1142,7 +1262,7 @@ export function SubjectsPage() {
                 </div>
               </div>
 
-              <label className="flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
+              <label className="flex items-center gap-2.5 min-h-[38px] text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
                 <input
                   type="checkbox"
                   {...assignForm.register('isOptional')}
@@ -1151,21 +1271,21 @@ export function SubjectsPage() {
                 Enseignement optionnel / facultatif
               </label>
 
-              <div className="pt-2 flex justify-end gap-2 border-t border-slate-100 dark:border-slate-800">
+              <div className="pt-3 flex flex-col-reverse sm:flex-row sm:justify-end gap-2 border-t border-slate-100 dark:border-slate-800">
                 <button
                   type="button"
                   onClick={() => {
                     setAssignModalOpen(false);
                     setEditingClassSubject(null);
                   }}
-                  className="px-4 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded-md cursor-pointer"
+                  className="px-4 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded-md cursor-pointer"
                 >
                   Annuler
                 </button>
                 <button
                   type="submit"
                   disabled={saveAssignmentMutation.isPending}
-                  className="px-4 py-2 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md cursor-pointer disabled:opacity-60"
+                  className="px-4 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md cursor-pointer disabled:opacity-60"
                 >
                   {saveAssignmentMutation.isPending ? 'Enregistrement...' : 'Valider'}
                 </button>
@@ -1177,11 +1297,11 @@ export function SubjectsPage() {
 
       {/* Modal Copie de programme */}
       {copyModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 dark:bg-slate-950/75 p-4">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/50 dark:bg-slate-950/75 p-0 sm:p-4">
           <div
             role="dialog"
             aria-modal="true"
-            className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg shadow-xl p-6 space-y-4"
+            className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-t-2xl sm:rounded-lg shadow-xl p-5 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-4 animate-slide-up"
           >
             <div className="flex items-start justify-between gap-4">
               <div>
@@ -1196,7 +1316,7 @@ export function SubjectsPage() {
                 type="button"
                 onClick={() => setCopyModalOpen(false)}
                 aria-label="Fermer"
-                className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded cursor-pointer"
+                className="min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 flex items-center justify-center p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-md cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1209,7 +1329,7 @@ export function SubjectsPage() {
               <select
                 value={copySourceClassId}
                 onChange={(e) => setCopySourceClassId(Number(e.target.value))}
-                className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md"
+                className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md"
               >
                 {copyCandidates.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -1219,7 +1339,7 @@ export function SubjectsPage() {
               </select>
             </div>
 
-            <label className="flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
+            <label className="flex items-center gap-2.5 min-h-[38px] text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
               <input
                 type="checkbox"
                 checked={copyIncludeTeachers}
@@ -1229,11 +1349,11 @@ export function SubjectsPage() {
               Conserver également les enseignants affectés
             </label>
 
-            <div className="pt-2 flex justify-end gap-2">
+            <div className="pt-2 flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setCopyModalOpen(false)}
-                className="px-4 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded-md cursor-pointer"
+                className="px-4 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded-md cursor-pointer"
               >
                 Annuler
               </button>
@@ -1241,7 +1361,7 @@ export function SubjectsPage() {
                 type="button"
                 disabled={copyMutation.isPending || copySourceClassId === 0}
                 onClick={() => copyMutation.mutate()}
-                className="px-4 py-2 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md cursor-pointer disabled:opacity-60"
+                className="px-4 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md cursor-pointer disabled:opacity-60"
               >
                 {copyMutation.isPending ? 'Copie en cours...' : 'Copier le programme'}
               </button>

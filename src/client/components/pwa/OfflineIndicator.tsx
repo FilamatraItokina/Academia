@@ -30,7 +30,7 @@ export function OfflineIndicator() {
     <div
       role="status"
       aria-live="polite"
-      className={`fixed bottom-4 right-4 z-50 flex items-center gap-2.5 px-3.5 py-2.5 rounded-lg border shadow-lg text-xs font-medium transition-all ${
+      className={`fixed bottom-20 left-4 right-4 lg:left-auto lg:bottom-4 lg:right-4 z-50 flex items-center gap-2.5 px-3.5 py-2.5 rounded-lg border shadow-lg text-xs font-medium transition-all animate-slide-up ${
         isOnline
           ? 'bg-emerald-950 text-emerald-100 border-emerald-700'
           : 'bg-amber-950 text-amber-100 border-amber-700'

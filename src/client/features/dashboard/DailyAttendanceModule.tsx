@@ -270,7 +270,7 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
       className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg overflow-hidden"
     >
       {/* En-tête du module */}
-      <div className="px-6 py-5 border-b border-slate-200 dark:border-slate-700/80 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="px-4 py-4 sm:px-6 sm:py-5 border-b border-slate-200 dark:border-slate-700/80 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
             <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
@@ -304,14 +304,14 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
             aria-label="Date du suivi d’absentéisme"
             value={selectedDate}
             onChange={(e) => e.target.value && setSelectedDate(e.target.value)}
-            className="px-2.5 py-1.5 text-xs font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md text-slate-700 dark:text-slate-300"
+            className="min-h-[40px] sm:min-h-0 px-2.5 py-1.5 text-xs font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md text-slate-700 dark:text-slate-300"
           />
 
           <select
             aria-label="Filtrer les absents par classe"
             value={classFilter}
             onChange={(e) => setClassFilter(e.target.value)}
-            className="px-2.5 py-1.5 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md text-slate-700 dark:text-slate-300"
+            className="min-h-[40px] sm:min-h-0 px-2.5 py-1.5 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md text-slate-700 dark:text-slate-300"
           >
             <option value="">Toutes les classes</option>
             {openClasses.map((c) => (
@@ -325,7 +325,7 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
             type="button"
             onClick={() => summaryQuery.refetch()}
             aria-label="Actualiser les présences"
-            className="p-1.5 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-md cursor-pointer"
+            className="min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 flex items-center justify-center p-2 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-md cursor-pointer"
           >
             <RefreshCw
               className={`w-3.5 h-3.5 ${summaryQuery.isFetching ? 'animate-spin' : ''}`}
@@ -336,7 +336,7 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
             <button
               type="button"
               onClick={() => setRollDrawerOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 min-h-[40px] sm:min-h-0 px-3.5 py-1.5 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md whitespace-nowrap cursor-pointer"
             >
               <ClipboardCheck className="w-3.5 h-3.5" />
               Saisir l’appel
@@ -345,11 +345,11 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
         </div>
       </div>
 
-      {/* Bandeau d'indicateurs temps réel (séparés par hairline, sans cartes imbriquées) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 dark:divide-slate-800 border-b border-slate-200 dark:border-slate-700/80 bg-slate-50/40 dark:bg-slate-800/30">
-        <div className="px-6 py-4">
+      {/* Bandeau d'indicateurs temps réel */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 divide-x divide-y lg:divide-y-0 divide-slate-200 dark:divide-slate-800 border-b border-slate-200 dark:border-slate-700/80 bg-slate-50/40 dark:bg-slate-800/30">
+        <div className="px-4 py-3.5 sm:px-6 sm:py-4">
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Taux d’absentéisme</p>
-          <p className={`mt-1 text-2xl font-bold font-mono tabular-nums ${rateColor}`}>
+          <p className={`mt-1 text-xl sm:text-2xl font-bold font-mono tabular-nums ${rateColor}`}>
             {summaryQuery.isLoading ? '—' : `${rate.toFixed(1)} %`}
           </p>
           <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
@@ -361,9 +361,9 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
           </p>
         </div>
 
-        <div className="px-6 py-4">
+        <div className="px-4 py-3.5 sm:px-6 sm:py-4">
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Absents du jour</p>
-          <p className="mt-1 text-2xl font-bold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
+          <p className="mt-1 text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
             {summaryQuery.isLoading ? '—' : summary?.absentCount ?? 0}
           </p>
           <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
@@ -372,9 +372,9 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
           </p>
         </div>
 
-        <div className="px-6 py-4">
+        <div className="px-4 py-3.5 sm:px-6 sm:py-4">
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Présents pointés</p>
-          <p className="mt-1 text-2xl font-bold text-emerald-700 dark:text-emerald-400 font-mono tabular-nums">
+          <p className="mt-1 text-xl sm:text-2xl font-bold text-emerald-700 dark:text-emerald-400 font-mono tabular-nums">
             {summaryQuery.isLoading ? '—' : summary?.presentCount ?? 0}
           </p>
           <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
@@ -382,9 +382,9 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
           </p>
         </div>
 
-        <div className="px-6 py-4">
+        <div className="px-4 py-3.5 sm:px-6 sm:py-4">
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Retards signalés</p>
-          <p className="mt-1 text-2xl font-bold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
+          <p className="mt-1 text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
             {summaryQuery.isLoading ? '—' : summary?.lateCount ?? 0}
           </p>
           <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Arrivées tardives enregistrées</p>
@@ -392,11 +392,11 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
       </div>
 
       {/* Barre de filtre de la liste des absents */}
-      <div className="px-6 py-3 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+      <div className="px-4 sm:px-6 py-3 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
         <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
           Liste nominative des absents ({filteredAbsentees.length})
         </span>
-        <div className="flex items-center gap-1 p-0.5 bg-slate-100 dark:bg-slate-800 rounded-md">
+        <div className="flex items-center gap-1 p-0.5 bg-slate-100 dark:bg-slate-800 rounded-md overflow-x-auto no-scrollbar max-w-full">
           {(
             [
               { id: 'all', label: `Tous (${allAbsentees.length})` },
@@ -459,102 +459,184 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
           )}
         </div>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/50 text-xs font-medium text-slate-600 dark:text-slate-400">
-                <th className="py-2.5 px-6">Élève</th>
-                <th className="py-2.5 px-4">Classe</th>
-                <th className="py-2.5 px-4">Statut</th>
-                <th className="py-2.5 px-4">Motif</th>
-                <th className="py-2.5 px-4">Responsable à contacter</th>
-                {canWrite && <th className="py-2.5 px-6 text-right">Action</th>}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
-              {filteredAbsentees.map((item) => (
-                <tr key={item.attendanceId} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/50">
-                  <td className="py-3 px-6">
+        <>
+          {/* Mobile card list */}
+          <ul className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+            {filteredAbsentees.map((item) => (
+              <li key={item.attendanceId} className="p-4 space-y-2.5">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
                     <Link
                       to={`/students?studentId=${item.studentId}`}
-                      className="font-medium text-slate-900 dark:text-slate-100 hover:text-indigo-700 dark:hover:text-indigo-300"
+                      className="text-sm font-semibold text-slate-900 dark:text-slate-100 hover:text-indigo-600 dark:hover:text-indigo-400 block truncate"
                     >
                       {item.lastName} {item.firstName}
                     </Link>
-                    <p className="text-xs font-mono text-slate-500 dark:text-slate-400">{item.matricule}</p>
-                  </td>
-                  <td className="py-3 px-4 text-xs text-slate-700 dark:text-slate-300 whitespace-nowrap">
-                    <span className="font-medium text-slate-900 dark:text-slate-100">{item.className}</span>
-                    <span className="text-slate-400"> · {item.levelName}</span>
-                  </td>
-                  <td className="py-3 px-4 text-xs whitespace-nowrap">
+                    <p className="text-xs font-mono text-slate-500 dark:text-slate-400">
+                      {item.matricule} · {item.className}
+                    </p>
+                  </div>
+                  <div className="shrink-0">
                     {item.isJustified || item.status === 'EXCUSED' ? (
-                      <span className="inline-flex items-center gap-1.5 font-medium text-emerald-800 dark:text-emerald-300">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                        Absence justifiée
+                      <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                        Justifiée
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1.5 font-medium text-red-800 dark:text-red-300">
-                        <AlertCircle className="w-3.5 h-3.5 text-red-600 dark:text-red-400 shrink-0" />
+                      <span className="inline-flex items-center gap-1 text-xs font-medium text-red-700 dark:text-red-300">
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                         Non justifiée
                       </span>
                     )}
-                  </td>
-                  <td className="py-3 px-4 text-xs text-slate-600 dark:text-slate-400 max-w-xs truncate">
-                    {item.reason || '—'}
-                  </td>
-                  <td className="py-3 px-4 text-xs">
-                    {item.primaryGuardianPhone ? (
-                      <div>
-                        <p className="font-medium text-slate-800 dark:text-slate-200">
-                          {item.primaryGuardianName}
-                        </p>
-                        <p className="font-mono text-slate-500 dark:text-slate-400 tabular-nums inline-flex items-center gap-1">
-                          <Phone className="w-3 h-3" />
-                          {item.primaryGuardianPhone}
-                        </p>
-                      </div>
-                    ) : (
-                      <span className="text-slate-400">Non renseigné</span>
+                  </div>
+                </div>
+
+                {item.reason && (
+                  <p className="text-xs text-slate-600 dark:text-slate-400">
+                    Motif : {item.reason}
+                  </p>
+                )}
+
+                {item.primaryGuardianPhone && (
+                  <p className="text-xs text-slate-600 dark:text-slate-400 inline-flex items-center gap-1.5 font-mono tabular-nums">
+                    <Phone className="w-3 h-3 text-slate-400 shrink-0" />
+                    <span className="font-sans">{item.primaryGuardianName} ·</span>
+                    {item.primaryGuardianPhone}
+                  </p>
+                )}
+
+                {canWrite && (
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    {!item.isJustified && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setJustifyTarget(item);
+                          setJustifyReason(item.reason || '');
+                        }}
+                        className="flex-1 min-h-[40px] px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md cursor-pointer"
+                      >
+                        Justifier
+                      </button>
                     )}
-                  </td>
-                  {canWrite && (
-                    <td className="py-3 px-6 text-right whitespace-nowrap">
-                      <div className="inline-flex items-center gap-2">
-                        {!item.isJustified && (
+                    <button
+                      type="button"
+                      disabled={updateAttendanceMutation.isPending}
+                      onClick={() =>
+                        updateAttendanceMutation.mutate({
+                          attendanceId: item.attendanceId,
+                          status: 'PRESENT',
+                          isJustified: false,
+                        })
+                      }
+                      className="flex-1 min-h-[40px] px-3 py-1.5 text-xs font-medium text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/70 rounded-md cursor-pointer"
+                    >
+                      Arrivé présent
+                    </button>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+
+          {/* Desktop table */}
+          <div className="hidden md:block overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/50 text-xs font-medium text-slate-600 dark:text-slate-400">
+                  <th className="py-2.5 px-6">Élève</th>
+                  <th className="py-2.5 px-4">Classe</th>
+                  <th className="py-2.5 px-4">Statut</th>
+                  <th className="py-2.5 px-4">Motif</th>
+                  <th className="py-2.5 px-4">Responsable à contacter</th>
+                  {canWrite && <th className="py-2.5 px-6 text-right">Action</th>}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
+                {filteredAbsentees.map((item) => (
+                  <tr key={item.attendanceId} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/50">
+                    <td className="py-3 px-6">
+                      <Link
+                        to={`/students?studentId=${item.studentId}`}
+                        className="font-medium text-slate-900 dark:text-slate-100 hover:text-indigo-700 dark:hover:text-indigo-300"
+                      >
+                        {item.lastName} {item.firstName}
+                      </Link>
+                      <p className="text-xs font-mono text-slate-500 dark:text-slate-400">{item.matricule}</p>
+                    </td>
+                    <td className="py-3 px-4 text-xs text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                      <span className="font-medium text-slate-900 dark:text-slate-100">{item.className}</span>
+                      <span className="text-slate-400"> · {item.levelName}</span>
+                    </td>
+                    <td className="py-3 px-4 text-xs whitespace-nowrap">
+                      {item.isJustified || item.status === 'EXCUSED' ? (
+                        <span className="inline-flex items-center gap-1.5 font-medium text-emerald-800 dark:text-emerald-300">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                          Absence justifiée
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 font-medium text-red-800 dark:text-red-300">
+                          <AlertCircle className="w-3.5 h-3.5 text-red-600 dark:text-red-400 shrink-0" />
+                          Non justifiée
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-3 px-4 text-xs text-slate-600 dark:text-slate-400 max-w-xs truncate">
+                      {item.reason || '—'}
+                    </td>
+                    <td className="py-3 px-4 text-xs">
+                      {item.primaryGuardianPhone ? (
+                        <div>
+                          <p className="font-medium text-slate-800 dark:text-slate-200">
+                            {item.primaryGuardianName}
+                          </p>
+                          <p className="font-mono text-slate-500 dark:text-slate-400 tabular-nums inline-flex items-center gap-1">
+                            <Phone className="w-3 h-3" />
+                            {item.primaryGuardianPhone}
+                          </p>
+                        </div>
+                      ) : (
+                        <span className="text-slate-400">Non renseigné</span>
+                      )}
+                    </td>
+                    {canWrite && (
+                      <td className="py-3 px-6 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-2">
+                          {!item.isJustified && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setJustifyTarget(item);
+                                setJustifyReason(item.reason || '');
+                              }}
+                              className="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded cursor-pointer"
+                            >
+                              Justifier
+                            </button>
+                          )}
                           <button
                             type="button"
-                            onClick={() => {
-                              setJustifyTarget(item);
-                              setJustifyReason(item.reason || '');
-                            }}
-                            className="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded cursor-pointer"
+                            disabled={updateAttendanceMutation.isPending}
+                            onClick={() =>
+                              updateAttendanceMutation.mutate({
+                                attendanceId: item.attendanceId,
+                                status: 'PRESENT',
+                                isJustified: false,
+                              })
+                            }
+                            className="px-2.5 py-1 text-xs font-medium text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/70 hover:bg-emerald-100 dark:hover:bg-emerald-950/70 rounded cursor-pointer"
                           >
-                            Justifier
+                            Arrivé présent
                           </button>
-                        )}
-                        <button
-                          type="button"
-                          disabled={updateAttendanceMutation.isPending}
-                          onClick={() =>
-                            updateAttendanceMutation.mutate({
-                              attendanceId: item.attendanceId,
-                              status: 'PRESENT',
-                              isJustified: false,
-                            })
-                          }
-                          className="px-2.5 py-1 text-xs font-medium text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/70 hover:bg-emerald-100 dark:hover:bg-emerald-950/70 rounded cursor-pointer"
-                        >
-                          Arrivé présent
-                        </button>
-                      </div>
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                        </div>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
 
       {/* Tiroir latéral : Saisir l'appel d'une classe */}
@@ -639,7 +721,7 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
                         </p>
                         <p className="text-xs font-mono text-slate-500 dark:text-slate-400">{st.matricule}</p>
                       </div>
-                      <div className="flex flex-wrap items-center gap-1">
+                      <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5 sm:gap-1">
                         {STATUS_BUTTONS.map((btn) => (
                           <button
                             key={btn.value}
@@ -650,7 +732,7 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
                                 [st.studentId]: { ...draft, status: btn.value },
                               }))
                             }
-                            className={`px-2.5 py-1 text-xs font-medium border rounded transition-colors cursor-pointer ${
+                            className={`min-h-[40px] sm:min-h-0 px-2.5 py-1.5 sm:py-1 text-xs font-medium border rounded transition-colors cursor-pointer ${
                               draft.status === btn.value
                                 ? btn.activeClass
                                 : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70'
@@ -685,8 +767,8 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
 
       {/* Modal Justification rapide */}
       {justifyTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 dark:bg-slate-950/75 p-4">
-          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg shadow-lg p-6 space-y-4">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 backdrop-blur-[1px] p-0 sm:p-4 animate-fade-in">
+          <div className="w-full sm:max-w-md bg-white dark:bg-slate-900 border-t sm:border border-slate-200 dark:border-slate-700/80 rounded-t-2xl sm:rounded-lg shadow-xl p-5 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pb-6 space-y-4 animate-slide-up">
             <div className="flex items-start gap-3">
               <Clock className="w-5 h-5 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" />
               <div>
@@ -708,15 +790,15 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
                 value={justifyReason}
                 onChange={(e) => setJustifyReason(e.target.value)}
                 placeholder="ex: Certificat médical, rendez-vous familial..."
-                className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-700/80 rounded-md"
+                className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm border border-slate-200 dark:border-slate-700/80 rounded-md"
               />
             </div>
 
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
               <button
                 type="button"
                 onClick={() => setJustifyTarget(null)}
-                className="px-4 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded-md cursor-pointer"
+                className="min-h-[44px] sm:min-h-0 px-4 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded-md cursor-pointer"
               >
                 Annuler
               </button>
@@ -731,7 +813,7 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
                     reason: justifyReason.trim(),
                   })
                 }
-                className="px-4 py-2 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md cursor-pointer"
+                className="min-h-[44px] sm:min-h-0 px-4 py-2 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md cursor-pointer"
               >
                 Enregistrer le justificatif
               </button>

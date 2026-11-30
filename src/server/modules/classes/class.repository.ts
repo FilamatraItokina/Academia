@@ -8,6 +8,7 @@ import {
   levels,
   series,
 } from '../../../db/schema.ts';
+import { escapeLikePattern } from '../../shared/sanitize.ts';
 import type {
   CreateClassInput,
   CreateClassroomInput,
@@ -362,7 +363,7 @@ export async function findClasses(
       conditions.push(eq(classes.isArchived, false));
     }
     if (query.search) {
-      conditions.push(ilike(classes.name, `%${query.search}%`));
+      conditions.push(ilike(classes.name, `%${escapeLikePattern(query.search)}%`));
     }
 
     const whereClause = conditions.length > 0 ? and(...conditions) : undefined;

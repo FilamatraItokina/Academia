@@ -9,13 +9,14 @@ import * as yearRepo from '../academic-years/academic-year.repository.ts';
 import { recordAuditEvent } from '../audit/audit.service.ts';
 import * as classRepo from '../classes/class.repository.ts';
 import * as repo from './student.repository.ts';
-import type {
-  CreateEnrollmentInput,
-  CreateStudentInput,
-  ImportCsvStudentsInput,
-  ListStudentsQuery,
-  UpdateEnrollmentInput,
-  UpdateStudentInput,
+import {
+  createStudentSchema,
+  type CreateEnrollmentInput,
+  type CreateStudentInput,
+  type ImportCsvStudentsInput,
+  type ListStudentsQuery,
+  type UpdateEnrollmentInput,
+  type UpdateStudentInput,
 } from './student.schema.ts';
 import type {
   CsvImportRowResult,
@@ -296,6 +297,8 @@ export async function updateEnrollment(
   return updated;
 }
 
+export const MAX_CSV_IMPORT_ROWS = 500;
+
 export async function importStudentsFromCsv(
   input: ImportCsvStudentsInput,
   actor: { id: number; email: string; ipAddress?: string | null }
@@ -304,6 +307,11 @@ export async function importStudentsFromCsv(
   if (rows.length < 2) {
     throw new ValidationError(
       'Le fichier CSV doit contenir une ligne d’en-tête et au moins un élève.'
+    );
+  }
+  if (rows.length - 1 > MAX_CSV_IMPORT_ROWS) {
+    throw new ValidationError(
+      `L’import CSV est limité à ${MAX_CSV_IMPORT_ROWS} élèves par lot (${rows.length - 1} détectés).`
     );
   }
 
@@ -346,13 +354,35 @@ export async function importStudentsFromCsv(
 
     const fullName = `${firstName} ${lastName}`.trim() || `Ligne ${i + 1}`;
 
-    if (!lastName || !firstName || !/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth)) {
+    const parsedRow = createStudentSchema.safeParse({
+      firstName,
+      lastName,
+      gender,
+      dateOfBirth,
+      placeOfBirth: '',
+      nationality: '',
+      address,
+      phone,
+      email,
+      medicalNotes: '',
+      initialEnrollment:
+        input.academicYearId && input.classId
+          ? {
+              academicYearId: input.academicYearId,
+              classId: input.classId,
+              notes: 'Import CSV',
+            }
+          : undefined,
+    });
+
+    if (!parsedRow.success) {
       failed++;
+      const firstIssue = parsedRow.error.issues[0]?.message ?? 'Données élève invalides.';
       results.push({
         rowNumber: i + 1,
         fullName,
         status: 'ERROR',
-        message: 'Nom, prénom ou date (AAAA-MM-JJ) invalide.',
+        message: firstIssue,
       });
       continue;
     }
@@ -361,26 +391,7 @@ export async function importStudentsFromCsv(
       const matricule = await repo.generateNextMatricule();
       const created = await repo.createStudentTransaction({
         matricule,
-        input: {
-          firstName,
-          lastName,
-          gender,
-          dateOfBirth,
-          placeOfBirth: '',
-          nationality: '',
-          address,
-          phone,
-          email,
-          medicalNotes: '',
-          initialEnrollment:
-            input.academicYearId && input.classId
-              ? {
-                  academicYearId: input.academicYearId,
-                  classId: input.classId,
-                  notes: 'Import CSV',
-                }
-              : undefined,
-        },
+        input: parsedRow.data,
       });
       imported++;
       results.push({

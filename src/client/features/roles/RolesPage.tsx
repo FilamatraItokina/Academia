@@ -136,7 +136,36 @@ export function RolesPage() {
           />
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            <div className="lg:col-span-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg divide-y divide-slate-100 dark:divide-slate-800 overflow-hidden">
+            {/* Mobile horizontal scrollable role strip */}
+            <div className="lg:hidden flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+              {rolesQuery.data?.items.map((role) => {
+                const isSelected = selectedRole?.id === role.id;
+                return (
+                  <button
+                    key={role.id}
+                    type="button"
+                    onClick={() => setSelectedRoleId(role.id)}
+                    className={`shrink-0 inline-flex items-center gap-2 px-3.5 py-2 min-h-[42px] rounded-md border text-xs font-medium transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'bg-slate-900 dark:bg-indigo-600 border-slate-900 dark:border-indigo-600 text-white'
+                        : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700/80 text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/70'
+                    }`}
+                  >
+                    <span className="font-semibold">{role.name}</span>
+                    <span
+                      className={`font-mono tabular-nums text-[11px] ${
+                        isSelected ? 'text-slate-300 dark:text-indigo-100' : 'text-slate-500 dark:text-slate-400'
+                      }`}
+                    >
+                      ({role.userCount})
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Desktop sticky vertical role selector */}
+            <div className="hidden lg:block lg:col-span-4 lg:sticky lg:top-20 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg divide-y divide-slate-100 dark:divide-slate-800 overflow-hidden">
               {rolesQuery.data?.items.map((role) => {
                 const isSelected = selectedRole?.id === role.id;
                 return (
@@ -154,7 +183,7 @@ export function RolesPage() {
                       <span className="text-sm font-semibold">{role.name}</span>
                       <span
                         className={`text-xs font-mono tabular-nums ${
-                          isSelected ? 'text-slate-300' : 'text-slate-500 dark:text-slate-400'
+                          isSelected ? 'text-slate-300 dark:text-indigo-100' : 'text-slate-500 dark:text-slate-400'
                         }`}
                       >
                         {role.userCount} util.
@@ -162,7 +191,7 @@ export function RolesPage() {
                     </div>
                     <p
                       className={`mt-1 text-xs line-clamp-2 ${
-                        isSelected ? 'text-slate-300' : 'text-slate-500 dark:text-slate-400'
+                        isSelected ? 'text-slate-300 dark:text-indigo-100' : 'text-slate-500 dark:text-slate-400'
                       }`}
                     >
                       {role.description}
@@ -172,12 +201,12 @@ export function RolesPage() {
               })}
             </div>
 
-            <div className="lg:col-span-8 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg p-6">
+            <div className="lg:col-span-8 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg p-4 sm:p-6">
               {selectedRole && (
                 <>
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-slate-200 dark:border-slate-700/80">
                     <div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <Shield className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
                         <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
                           {selectedRole.name}
@@ -208,9 +237,9 @@ export function RolesPage() {
                             return (
                               <label
                                 key={perm.code}
-                                className={`flex items-start gap-2.5 p-3 border rounded-md text-xs transition-colors ${
+                                className={`flex items-start gap-2.5 p-3 min-h-[44px] border rounded-md text-xs transition-colors ${
                                   canManage && !isLockedAdminPerm
-                                    ? 'cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/70'
+                                    ? 'cursor-pointer hover:bg-slate-50/70 dark:hover:bg-slate-800/70'
                                     : 'opacity-80 cursor-default'
                                 } ${
                                   checked
@@ -223,7 +252,7 @@ export function RolesPage() {
                                   checked={checked}
                                   disabled={!canManage || isLockedAdminPerm}
                                   onChange={() => togglePerm(perm.code)}
-                                  className="mt-0.5 rounded border-slate-300 dark:border-slate-700 text-indigo-600 dark:text-indigo-400 focus:ring-indigo-500"
+                                  className="mt-0.5 w-4 h-4 rounded border-slate-300 dark:border-slate-700 text-indigo-600 dark:text-indigo-400 focus:ring-indigo-500 shrink-0"
                                 />
                                 <div className="min-w-0">
                                   <div className="font-mono font-medium text-slate-900 dark:text-slate-100">
