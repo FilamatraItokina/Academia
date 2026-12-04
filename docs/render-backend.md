@@ -33,7 +33,7 @@ Dans Firebase Authentication, autoriser l’origine `https://filamatraitokina.gi
 
 ## Configuration du frontend
 
-Créer la variable GitHub Actions de dépôt `VITE_API_BASE_URL` (Settings → Secrets and variables → Actions → Variables) avec l’URL HTTPS du Web Service Render, sans slash final, par exemple `https://academia-api.onrender.com`. Ce n’est pas un secret. Relancer le workflow GitHub Pages après avoir défini la variable afin de reconstruire le frontend.
+Le workflow GitHub Pages utilise `VITE_API_BASE_URL` si une variable Actions de dépôt est définie. Sinon, il utilise par défaut l’URL actuelle `https://academia-demo-api.onrender.com`. Cette URL est publique, pas un secret. Si le hostname Render change, définir la variable dans Settings → Secrets and variables → Actions → Variables, ou mettre à jour la valeur de secours du workflow, puis relancer le workflow Pages.
 
 L’API n’autorise que l’origine GitHub Pages configurée; ne pas utiliser `*` et ne pas activer les credentials CORS. Les requêtes transmettent des jetons Firebase Bearer et le backend les valide côté serveur.
 
