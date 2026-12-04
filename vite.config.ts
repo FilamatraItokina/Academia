@@ -5,12 +5,16 @@ import path from 'path';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
+const appBase = process.env.GITHUB_PAGES === 'true' ? '/Academia/' : '/';
+
 export default defineConfig(() => {
   return {
+    base: appBase,
     plugins: [
       react(),
       tailwindcss(),
       VitePWA({
+        base: appBase,
         registerType: 'autoUpdate',
         includeAssets: [
           'icon.svg',
@@ -20,7 +24,7 @@ export default defineConfig(() => {
           'pwa-maskable-512x512.png',
         ],
         manifest: {
-          id: '/',
+          id: appBase,
           name: 'Académia — Gestion Scolaire',
           short_name: 'Académia',
           description:
@@ -29,8 +33,8 @@ export default defineConfig(() => {
           background_color: '#f8fafc',
           display: 'standalone',
           orientation: 'any',
-          scope: '/',
-          start_url: '/',
+          scope: appBase,
+          start_url: appBase,
           lang: 'fr',
           icons: [
             {
@@ -56,7 +60,7 @@ export default defineConfig(() => {
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
-          navigateFallback: '/index.html',
+          navigateFallback: `${appBase}index.html`,
           navigateFallbackDenylist: [/^\/api\//],
           cleanupOutdatedCaches: true,
           runtimeCaching: [
