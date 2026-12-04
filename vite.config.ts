@@ -90,31 +90,6 @@ export default defineConfig(() => {
               },
             },
             {
-              urlPattern: ({ url, request }) =>
-                request.method === 'GET' &&
-                url.pathname.startsWith('/api/v1/') &&
-                !url.pathname.startsWith('/api/v1/auth/') &&
-                !url.pathname.startsWith('/api/v1/users') &&
-                !url.pathname.startsWith('/api/v1/roles') &&
-                !url.pathname.startsWith('/api/v1/audit-logs') &&
-                !url.pathname.startsWith('/api/v1/docs/') &&
-                !url.pathname.startsWith('/api/v1/attendance/stream') &&
-                !url.pathname.endsWith('/pdf') &&
-                !url.pathname.endsWith('/export'),
-              handler: 'NetworkFirst',
-              options: {
-                cacheName: 'academia-api-cache',
-                networkTimeoutSeconds: 4,
-                expiration: {
-                  maxEntries: 150,
-                  maxAgeSeconds: 60 * 60 * 24 * 7,
-                },
-                cacheableResponse: {
-                  statuses: [200],
-                },
-              },
-            },
-            {
               urlPattern: ({ request }) => request.destination === 'image',
               handler: 'CacheFirst',
               options: {

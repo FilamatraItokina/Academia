@@ -19,7 +19,7 @@ import {
 } from '../../components/ui/States.tsx';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { useToast } from '../../context/ToastContext.tsx';
-import { apiFetch, ApiClientError } from '../../services/apiClient.ts';
+import { apiFetch, apiUrl, ApiClientError } from '../../services/apiClient.ts';
 import type {
   AcademicYearItem,
   ClassItem,
@@ -45,7 +45,7 @@ async function downloadReportCardPdfFile(
   const user = auth.currentUser;
   if (!user) throw new Error('Session expirée.');
   const token = await user.getIdToken();
-  const res = await fetch(`/api/v1/report-cards/${cardId}/pdf`, {
+  const res = await fetch(apiUrl(`/report-cards/${cardId}/pdf`), {
     headers: { Authorization: `Bearer ${token}` },
   });
   if (!res.ok) {

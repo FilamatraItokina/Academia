@@ -1,5 +1,6 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
+import { pool } from '../db/index.ts';
 import { errorHandler } from './middleware/errorHandler.ts';
 import { academicYearsRouter } from './modules/academic-years/academic-year.routes.ts';
 import { attendanceRouter } from './modules/attendance/attendance.routes.ts';
@@ -41,11 +42,39 @@ function noStoreCacheMiddleware(_req: Request, res: Response, next: NextFunction
 
 export function createApiApp() {
   const app = express();
+  const allowedOrigins = new Set(
+    (process.env.CORS_ALLOWED_ORIGINS ?? '')
+      .split(',')
+      .map((origin) => origin.trim().replace(/\/+$/, ''))
+      .filter(Boolean)
+  );
 
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
   app.use(securityHeadersMiddleware);
+  app.use((req, res, next) => {
+    const origin = req.get('Origin');
+    if (!origin || !allowedOrigins.has(origin)) {
+      next();
+      return;
+    }
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+    next();
+  });
   app.use(express.json({ limit: '2mb' }));
+
+  app.get('/healthz', (_req, res) => {
+    void pool.query('SELECT 1')
+      .then(() => res.status(200).json({ status: 'ok', database: 'ok' }))
+      .catch(() => res.status(503).json({ status: 'error', database: 'unavailable' }));
+  });
 
   const rateLimitMessage = {
     error: {
@@ -78,7 +107,7 @@ export function createApiApp() {
     message: rateLimitMessage,
   });
 
-  app.use('/api/v1', apiLimiter);
+  app.use('/api/v1', noStoreCacheMiddleware, apiLimiter);
 
   app.use('/api/v1/docs', noStoreCacheMiddleware, docsRouter);
   app.use('/api/v1/auth', sensitiveLimiter, noStoreCacheMiddleware, authRouter);

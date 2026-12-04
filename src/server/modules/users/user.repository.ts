@@ -136,8 +136,9 @@ export async function syncFirebaseUser(params: {
 }): Promise<{ user: UserWithRoles; isNewBootstrapAdmin: boolean }> {
   try {
     await ensureFoundationSeeded();
-    const openTestAccess = process.env.OPEN_TEST_ACCESS !== 'false';
+    const openTestAccess = process.env.OPEN_TEST_ACCESS === 'true';
     const normalizedEmail = params.email.trim().toLowerCase();
+    const bootstrapAdminEmail = process.env.BOOTSTRAP_ADMIN_EMAIL?.trim().toLowerCase();
     const nameParts = (params.displayName ?? normalizedEmail.split('@')[0] ?? 'Utilisateur')
       .trim()
       .split(/\s+/);
@@ -154,6 +155,15 @@ export async function syncFirebaseUser(params: {
         .from(roles)
         .where(eq(roles.code, ROLE_CODES.ADMIN))
         .limit(1);
+
+      const existingAdminCount =
+        adminRoleRow.length > 0
+          ? await tx
+              .select({ value: count() })
+              .from(userRoles)
+              .where(eq(userRoles.roleId, adminRoleRow[0].id))
+          : [{ value: 0 }];
+      const hasAnyAdmin = Number(existingAdminCount[0]?.value ?? 0) > 0;
 
       const byUid = await tx
         .select()
@@ -191,19 +201,24 @@ export async function syncFirebaseUser(params: {
           }
         }
 
+        const bootstrapAdmin =
+          !hasAnyAdmin &&
+          adminRoleRow.length > 0 &&
+          Boolean(bootstrapAdminEmail) &&
+          normalizedEmail === bootstrapAdminEmail;
         const updated = await tx
           .update(users)
           .set({
             uid: params.uid,
             avatarUrl: safeAvatarUrl ?? existing.avatarUrl,
-            ...(reactivateForOpenTest ? { isActive: true } : {}),
+            ...(reactivateForOpenTest || bootstrapAdmin ? { isActive: true } : {}),
             lastLoginAt: new Date(),
             updatedAt: new Date(),
           })
           .where(eq(users.id, existing.id))
           .returning();
 
-        if (reactivateForOpenTest && adminRoleRow.length > 0) {
+        if (bootstrapAdmin) {
           await tx
             .insert(userRoles)
             .values({
@@ -213,19 +228,10 @@ export async function syncFirebaseUser(params: {
             .onConflictDoNothing();
         }
 
-        return { userRecord: updated[0], isNewBootstrapAdmin: false };
+        return { userRecord: updated[0], isNewBootstrapAdmin: bootstrapAdmin };
       }
-
-      const existingAdminCount =
-        adminRoleRow.length > 0
-          ? await tx
-              .select({ value: count() })
-              .from(userRoles)
-              .where(eq(userRoles.roleId, adminRoleRow[0].id))
-          : [{ value: 0 }];
-
-      const hasAnyAdmin = Number(existingAdminCount[0]?.value ?? 0) > 0;
-      const bootstrapAdmin = !hasAnyAdmin;
+      const bootstrapAdmin = !hasAnyAdmin && Boolean(bootstrapAdminEmail) &&
+        normalizedEmail === bootstrapAdminEmail;
       const shouldActivate = bootstrapAdmin || openTestAccess;
 
       const inserted = await tx
@@ -243,7 +249,7 @@ export async function syncFirebaseUser(params: {
 
       const newRecord = inserted[0];
 
-      if (shouldActivate && adminRoleRow.length > 0) {
+      if (bootstrapAdmin && adminRoleRow.length > 0) {
         await tx
           .insert(userRoles)
           .values({
