@@ -8,13 +8,14 @@ declare global {
 
 export const createPool = (): Pool => {
   if (!global._postgresPool) {
-    const sslConfig =
-      process.env.SQL_SSL === 'true'
-        ? { rejectUnauthorized: process.env.SQL_SSL_REJECT_UNAUTHORIZED !== 'false' }
-        : undefined;
+    const sslEnabled = process.env.SQL_SSL === 'true' || process.env.NODE_ENV === 'production';
+    const sslConfig = sslEnabled
+      ? { rejectUnauthorized: process.env.SQL_SSL_REJECT_UNAUTHORIZED !== 'false' }
+      : undefined;
 
     global._postgresPool = new Pool({
       host: process.env.SQL_HOST,
+      port: Number(process.env.SQL_PORT) || 5432,
       user: process.env.SQL_USER,
       password: process.env.SQL_PASSWORD,
       database: process.env.SQL_DB_NAME,
@@ -30,6 +31,6 @@ export const createPool = (): Pool => {
   return global._postgresPool;
 };
 
-const pool = createPool();
+export const pool = createPool();
 
 export const db = drizzle(pool, { schema });

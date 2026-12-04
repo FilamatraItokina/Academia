@@ -1,5 +1,12 @@
 import { auth } from '../../lib/firebase.ts';
 
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '');
+
+export function apiUrl(path: string): string {
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  return `${API_BASE_URL}/api/v1${normalizedPath}`;
+}
+
 export class ApiClientError extends Error {
   public readonly status: number;
   public readonly code: string;
@@ -29,11 +36,11 @@ export async function apiFetch<T>(
       const token = await currentUser.getIdToken();
       headers.set('Authorization', `Bearer ${token}`);
     } catch {
-      // Offline: allow fetch to fall back to service worker cache
+      // Continue; the API will reject the request if the session is not valid.
     }
   }
 
-  const response = await fetch(`/api/v1${path}`, {
+  const response = await fetch(apiUrl(path), {
     ...options,
     headers,
   });
@@ -64,7 +71,7 @@ export async function apiFetchBlob(path: string): Promise<Blob> {
     headers.set('Authorization', `Bearer ${token}`);
   }
 
-  const response = await fetch(`/api/v1${path}`, { headers });
+  const response = await fetch(apiUrl(path), { headers });
   if (!response.ok) {
     const payload = await response.json().catch(() => null);
     throw new ApiClientError(
@@ -75,4 +82,3 @@ export async function apiFetchBlob(path: string): Promise<Blob> {
   }
   return response.blob();
 }
-

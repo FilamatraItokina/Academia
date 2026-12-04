@@ -13,7 +13,7 @@ import { Link } from 'react-router-dom';
 import { auth } from '../../../lib/firebase.ts';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { useToast } from '../../context/ToastContext.tsx';
-import { apiFetch, ApiClientError } from '../../services/apiClient.ts';
+import { apiFetch, apiUrl, ApiClientError } from '../../services/apiClient.ts';
 import type {
   AttendanceStatus,
   ClassItem,
@@ -101,7 +101,7 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
         const user = auth.currentUser;
         if (!user) return;
         const token = await user.getIdToken();
-        const response = await fetch('/api/v1/attendance/stream', {
+        const response = await fetch(apiUrl('/attendance/stream'), {
           headers: { Authorization: `Bearer ${token}` },
           signal: controller.signal,
         });

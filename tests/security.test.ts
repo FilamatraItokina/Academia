@@ -120,8 +120,10 @@ describe('Security Hardening & Access Control', () => {
   describe('Express API middleware & route protections', () => {
     let server: http.Server;
     let baseUrl: string;
+    const previousCorsAllowedOrigins = process.env.CORS_ALLOWED_ORIGINS;
 
     beforeAll(async () => {
+      process.env.CORS_ALLOWED_ORIGINS = 'https://filamatraitokina.github.io';
       const app = createApiApp();
       server = http.createServer(app);
       await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
@@ -136,6 +138,37 @@ describe('Security Hardening & Access Control', () => {
       await new Promise<void>((resolve, reject) =>
         server.close((err) => (err ? reject(err) : resolve()))
       );
+      if (previousCorsAllowedOrigins === undefined) {
+        delete process.env.CORS_ALLOWED_ORIGINS;
+      } else {
+        process.env.CORS_ALLOWED_ORIGINS = previousCorsAllowedOrigins;
+      }
+    });
+
+    it('allows the exact GitHub Pages origin to preflight a bearer-token request', async () => {
+      const res = await fetch(`${baseUrl}/api/v1/auth/session-audit`, {
+        method: 'OPTIONS',
+        headers: {
+          Origin: 'https://filamatraitokina.github.io',
+          'Access-Control-Request-Method': 'POST',
+          'Access-Control-Request-Headers': 'authorization,content-type',
+        },
+      });
+      expect(res.status).toBe(204);
+      expect(res.headers.get('access-control-allow-origin')).toBe(
+        'https://filamatraitokina.github.io'
+      );
+      expect(res.headers.get('access-control-allow-headers')).toBe('Authorization, Content-Type');
+      expect(res.headers.get('access-control-allow-credentials')).toBeNull();
+    });
+
+    it('does not grant CORS access to other origins and disables HTTP caching for every API route', async () => {
+      const res = await fetch(`${baseUrl}/api/v1/academic-years`, {
+        headers: { Origin: 'https://attacker.example' },
+      });
+      expect(res.status).toBe(401);
+      expect(res.headers.get('access-control-allow-origin')).toBeNull();
+      expect(res.headers.get('cache-control')).toContain('no-store');
     });
 
     it('rejects unauthenticated requests to OpenAPI docs and sets security headers', async () => {
