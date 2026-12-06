@@ -29,6 +29,20 @@ bash ./scripts/install-local.sh
 
 L’installateur vérifie Docker et Compose, crée `.env` à partir du modèle s’il n’existe pas, te demande l’adresse Google autorisée pour le compte Secrétaire, génère un mot de passe SQL aléatoire si le modèle est encore utilisé, puis construit et démarre l’application. Il attend la réponse de l’API avant d’indiquer que l’installation est prête. Ouvre <http://localhost:3000> sur ce PC. La première construction peut prendre quelques minutes.
 
+L’installation crée aussi les raccourcis **Académia** (démarrer et ouvrir le navigateur) et **Arrêter Académia** (arrêt sans suppression des données). Sous Linux, ils sont placés dans le menu Applications et sur le Bureau si celui-ci est détecté. Sous Windows, ils apparaissent sur le Bureau et dans le menu Démarrer.
+
+Si Academia a déjà été installé avant cette mise à jour, crée les raccourcis sans reconstruire les conteneurs :
+
+**Linux**
+```bash
+bash ./scripts/create-launchers-linux.sh
+```
+
+**Windows PowerShell**
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\create-launchers-windows.ps1
+```
+
 Si Docker n’est pas installé ou démarré, le script s’arrête avec l’instruction correspondante; il ne demande pas de privilèges administrateur et n’installe rien en arrière-plan.
 
 ## Installation manuelle (alternative)

@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 Set-Location $RepoRoot
 
@@ -88,5 +88,11 @@ if (-not $Ready) {
 Write-Host ''
 Write-Host 'Académia est prêt : http://localhost:3000' -ForegroundColor Green
 Write-Host 'Santé de l’API : http://localhost:3000/healthz'
+try {
+    & (Join-Path $PSScriptRoot 'create-launchers-windows.ps1')
+} catch {
+    Write-Warning 'Les raccourcis du Bureau n’ont pas pu être créés. Tu peux relancer scripts\create-launchers-windows.ps1.'
+}
+Start-Process 'http://localhost:3000'
 Write-Host 'Pour arrêter sans supprimer les données : docker compose --env-file .env -f compose.yaml down'
 Write-Host 'Les données sont conservées dans le volume Docker academia_postgres.'

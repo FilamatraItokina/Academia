@@ -94,5 +94,13 @@ fi
 
 printf '\nAcadémia est prêt : http://localhost:3000\n'
 printf 'Santé de l’API : http://localhost:3000/healthz\n'
+if [[ -x "$SCRIPT_DIR/create-launchers-linux.sh" ]]; then
+  if ! bash "$SCRIPT_DIR/create-launchers-linux.sh"; then
+    printf 'Avertissement : les raccourcis du Bureau n’ont pas pu être créés. Tu peux relancer scripts/create-launchers-linux.sh.\n' >&2
+  fi
+fi
+if command -v xdg-open >/dev/null 2>&1; then
+  xdg-open 'http://localhost:3000' >/dev/null 2>&1 &
+fi
 printf 'Pour arrêter sans supprimer les données : docker compose --env-file .env -f compose.yaml down\n'
 printf 'Les données sont conservées dans le volume Docker academia_postgres.\n'

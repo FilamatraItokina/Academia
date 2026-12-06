@@ -24,11 +24,15 @@ Application de gestion scolaire avec une configuration locale de démonstration,
 
 L’installateur vérifie que Docker est disponible, prépare le fichier local `.env`, demande l’adresse Google autorisée pour le compte Secrétaire, génère un mot de passe SQL aléatoire si nécessaire, construit les conteneurs et attend que l’application soit prête. Il ne modifie pas l’installation de Docker et ne requiert pas de saisir une clé de service Firebase.
 
+À la fin, il crée une icône **Académia** pour démarrer l’application et une icône **Arrêter Académia** pour l’arrêter sans effacer les données. Sous Linux, elles apparaissent dans le menu Applications et, si le bureau le permet, sur le Bureau. Sous Windows, elles apparaissent sur le Bureau et dans le menu Démarrer.
+
 Ouvrir ensuite <http://localhost:3000> sur le même PC et se connecter avec le compte Google dont l’adresse a été indiquée. Firebase Authentication nécessite une connexion Internet.
 
 ## Gestion et documentation
 
 Le guide complet, notamment l’arrêt/redémarrage, la sauvegarde locale, les mises à jour et les limites de sécurité, se trouve dans [`docs/local-install.md`](docs/local-install.md).
+
+Si Academia était déjà installé avant l’ajout des icônes, lance une seule fois `bash ./scripts/create-launchers-linux.sh` sous Linux, ou `powershell -ExecutionPolicy Bypass -File .\scripts\create-launchers-windows.ps1` sous Windows.
 
 Pour arrêter l’application sans effacer sa base locale :
 
