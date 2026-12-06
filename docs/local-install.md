@@ -6,13 +6,32 @@ Cette installation lance l’interface, l’API et PostgreSQL dans Docker sur le
 
 ## Prérequis
 
-- Docker Desktop avec Docker Compose, ou Docker Engine et le plugin Compose.
+- **Windows :** Docker Desktop démarré, configuré avec le moteur Linux/WSL 2 et Docker Compose v2.
+- **Linux :** Docker Engine démarré et le plugin Docker Compose v2; l’utilisateur courant doit pouvoir exécuter `docker`.
 - Accès Internet lors de la connexion Google/Firebase.
 - Un projet Firebase correspondant au fichier `firebase-applet-config.json` du dépôt, avec Firebase Authentication et le fournisseur Google activés. Vérifier que `localhost` figure dans les domaines autorisés Firebase.
 
 Le mode local n’exige pas de clé privée Firebase Admin : le serveur vérifie les Firebase ID tokens avec le projet Firebase configuré. Ne collez pas de clé privée dans le dépôt ou dans le chat.
 
-## Installation
+## Installation rapide (recommandée)
+
+Installe Docker selon le système (le script ne modifie pas l’installation du moteur Docker) et démarre-le. Depuis la racine du dépôt, lance la commande correspondant à ton système :
+
+**Windows PowerShell** (le contournement de stratégie ne vaut que pour cette commande) :
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\install-local.ps1
+```
+
+**Linux :**
+```bash
+bash ./scripts/install-local.sh
+```
+
+L’installateur vérifie Docker et Compose, crée `.env` à partir du modèle s’il n’existe pas, te demande l’adresse Google autorisée pour le compte Secrétaire, génère un mot de passe SQL aléatoire si le modèle est encore utilisé, puis construit et démarre l’application. Il attend la réponse de l’API avant d’indiquer que l’installation est prête. Ouvre <http://localhost:3000> sur ce PC. La première construction peut prendre quelques minutes.
+
+Si Docker n’est pas installé ou démarré, le script s’arrête avec l’instruction correspondante; il ne demande pas de privilèges administrateur et n’installe rien en arrière-plan.
+
+## Installation manuelle (alternative)
 
 1. Depuis la racine du dépôt, créer le fichier local ignoré par Git :
 
@@ -21,15 +40,23 @@ Le mode local n’exige pas de clé privée Firebase Admin : le serveur vérifie
    Copy-Item compose.env.example .env
    ```
 
-   **Linux/macOS**
+   **Linux**
    ```bash
    cp compose.env.example .env
    ```
 
-2. Dans `.env`, vérifier l’adresse `BOOTSTRAP_ADMIN_EMAIL` (elle détermine le compte Google autorisé à créer le premier compte) et remplacer `SQL_PASSWORD` par un secret aléatoire d’au moins 32 caractères. Exemple pour le générer dans un terminal :
+2. Dans `.env`, vérifier l’adresse `BOOTSTRAP_ADMIN_EMAIL` (elle détermine le compte Google autorisé à créer le premier compte) et remplacer `SQL_PASSWORD` par un secret aléatoire d’au moins 32 caractères. Générer un secret dans un terminal :
+
+   **Linux**
    ```bash
    openssl rand -hex 32
    ```
+
+   **Windows PowerShell**
+   ```powershell
+   $bytes = New-Object byte[] 32; $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create(); $rng.GetBytes($bytes); $rng.Dispose(); [BitConverter]::ToString($bytes).Replace('-', '').ToLowerInvariant()
+   ```
+
    Ne pas partager ce mot de passe ni le commettre dans Git.
 
 3. Construire et démarrer les conteneurs :
