@@ -214,6 +214,17 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleCode, string[]> = {
   ],
 };
 
+export function resolveDefaultRolePermissions(
+  localSinglePcMode = process.env.LOCAL_SINGLE_PC_MODE === 'true'
+): Record<RoleCode, string[]> {
+  return {
+    ...DEFAULT_ROLE_PERMISSIONS,
+    SECRETARY: localSinglePcMode
+      ? SYSTEM_PERMISSIONS.map((permission) => permission.code)
+      : DEFAULT_ROLE_PERMISSIONS.SECRETARY,
+  };
+}
+
 let seedPromise: Promise<void> | null = null;
 let seeded = false;
 
@@ -260,7 +271,7 @@ export async function ensureFoundationSeeded(): Promise<void> {
           const permByCode = new Map(allPerms.map((p) => [p.code, p.id]));
 
           const pairs: Array<{ roleId: number; permissionId: number }> = [];
-          for (const [roleCode, permCodes] of Object.entries(DEFAULT_ROLE_PERMISSIONS)) {
+          for (const [roleCode, permCodes] of Object.entries(resolveDefaultRolePermissions())) {
             const roleId = roleByCode.get(roleCode);
             if (!roleId) continue;
             for (const pCode of permCodes) {
@@ -275,6 +286,40 @@ export async function ensureFoundationSeeded(): Promise<void> {
           }
           if (pairs.length > 0) {
             await db.insert(rolePermissions).values(pairs).onConflictDoNothing();
+          }
+        }
+
+        if (process.env.LOCAL_SINGLE_PC_MODE === 'true') {
+          const [secretaryRole] = await db
+            .select({ id: roles.id })
+            .from(roles)
+            .where(eq(roles.code, ROLE_CODES.SECRETARY))
+            .limit(1);
+          const secretaryPermissions = await db
+            .select({ id: permissions.id })
+            .from(permissions)
+            .where(inArray(permissions.code, SYSTEM_PERMISSIONS.map((permission) => permission.code)));
+
+          if (secretaryRole && secretaryPermissions.length === SYSTEM_PERMISSIONS.length) {
+            const expectedPermissionIds = new Set(secretaryPermissions.map((permission) => permission.id));
+            const assignedPermissions = await db
+              .select({ permissionId: rolePermissions.permissionId })
+              .from(rolePermissions)
+              .where(eq(rolePermissions.roleId, secretaryRole.id));
+            const assignedPermissionIds = new Set(assignedPermissions.map((row) => row.permissionId));
+            const hasCompleteSecretaryPermissions =
+              assignedPermissionIds.size === expectedPermissionIds.size &&
+              Array.from(expectedPermissionIds).every((id) => assignedPermissionIds.has(id));
+
+            if (!hasCompleteSecretaryPermissions) {
+              await db.delete(rolePermissions).where(eq(rolePermissions.roleId, secretaryRole.id));
+              await db.insert(rolePermissions).values(
+                Array.from(expectedPermissionIds, (permissionId) => ({
+                  roleId: secretaryRole.id,
+                  permissionId,
+                }))
+              );
+            }
           }
         }
 

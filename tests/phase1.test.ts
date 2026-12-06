@@ -4,6 +4,7 @@ import {
   ROLE_CODES,
   SYSTEM_PERMISSIONS,
   SYSTEM_ROLES,
+  resolveDefaultRolePermissions,
 } from '../src/server/config/rbac.ts';
 import { updateSettingsSchema } from '../src/server/modules/settings/settings.schema.ts';
 import {
@@ -31,9 +32,15 @@ describe('Phase 1 — RBAC & Fondations techniques', () => {
     );
   });
 
-  it('attribue toutes les permissions système au rôle ADMIN et uniquement des permissions valides aux autres rôles', () => {
+  it('garde le rôle Secrétaire restreint par défaut et lui donne toutes les permissions uniquement en mode mono-PC', () => {
     const validCodes = new Set(SYSTEM_PERMISSIONS.map((p) => p.code));
     expect(DEFAULT_ROLE_PERMISSIONS.ADMIN.length).toBe(SYSTEM_PERMISSIONS.length);
+    expect(resolveDefaultRolePermissions(false).SECRETARY).toEqual(
+      DEFAULT_ROLE_PERMISSIONS.SECRETARY
+    );
+    expect(resolveDefaultRolePermissions(true).SECRETARY).toEqual(
+      SYSTEM_PERMISSIONS.map((permission) => permission.code)
+    );
 
     for (const [roleCode, perms] of Object.entries(DEFAULT_ROLE_PERMISSIONS)) {
       expect(perms.length, `Le rôle ${roleCode} doit avoir au moins une permission`).toBeGreaterThan(0);

@@ -48,21 +48,21 @@ export async function requireAuth(
     const safeAvatarUrl =
       decoded.picture && isSafeHttpsImageUrl(decoded.picture) ? decoded.picture : undefined;
 
-    const { user, isNewBootstrapAdmin } = await userRepo.syncFirebaseUser({
+    const { user, isNewBootstrapUser } = await userRepo.syncFirebaseUser({
       uid: decoded.uid,
       email: decoded.email,
       displayName: decoded.name,
       avatarUrl: safeAvatarUrl,
     });
 
-    if (isNewBootstrapAdmin) {
+    if (isNewBootstrapUser) {
       await recordAuditEvent({
         actorUserId: user.id,
         actorEmail: user.email,
-        action: 'BOOTSTRAP_ADMIN_ASSIGNED',
+        action: 'BOOTSTRAP_ROLE_ASSIGNED',
         entityType: 'user',
         entityId: user.id,
-        details: { email: user.email },
+        details: { email: user.email, roleCodes: user.roles.map((role) => role.code) },
         ipAddress: req.ip,
       });
     }

@@ -8,6 +8,7 @@ import type { AuditLogItem, PaginatedResponse } from '../../types/api.ts';
 
 const AUDIT_ACTIONS = [
   'BOOTSTRAP_ADMIN_ASSIGNED',
+  'BOOTSTRAP_ROLE_ASSIGNED',
   'AUTH_LOGIN',
   'AUTH_LOGOUT',
   'PROFILE_UPDATED',

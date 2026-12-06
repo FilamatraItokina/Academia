@@ -21,7 +21,12 @@ if (serviceAccountJson) {
   }
 }
 
-if (process.env.NODE_ENV === 'production' && !serviceAccount) {
+// The single-PC mode only verifies Firebase ID tokens; it never calls privileged Admin APIs.
+if (
+  process.env.NODE_ENV === 'production' &&
+  process.env.LOCAL_SINGLE_PC_MODE !== 'true' &&
+  !serviceAccount
+) {
   throw new Error('FIREBASE_SERVICE_ACCOUNT_JSON is required in production.');
 }
 

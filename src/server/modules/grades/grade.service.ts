@@ -49,6 +49,16 @@ const STAFF_ANALYTICS_ROLES = new Set([
   'SUPERVISOR',
 ]);
 
+export function isPrivilegedGradeStaffRole(
+  roleCodes: string[],
+  localSinglePcMode = process.env.LOCAL_SINGLE_PC_MODE === 'true'
+): boolean {
+  return (
+    roleCodes.some((code) => ADMIN_OR_DIRECTION.has(code)) ||
+    (localSinglePcMode && roleCodes.includes('SECRETARY'))
+  );
+}
+
 export function assertCanViewClassTermSummary(params: {
   isStaffPrivileged: boolean;
   teacherId: number | null;
@@ -142,7 +152,7 @@ async function resolveTeacherRestriction(actor: ActorContext): Promise<{
   isStaffPrivileged: boolean;
   teacherId: number | null;
 }> {
-  const isStaffPrivileged = actor.roleCodes.some((c) => ADMIN_OR_DIRECTION.has(c));
+  const isStaffPrivileged = isPrivilegedGradeStaffRole(actor.roleCodes);
   if (isStaffPrivileged) {
     return { isStaffPrivileged: true, teacherId: null };
   }
@@ -944,4 +954,3 @@ export async function getClassesGradeAnalytics(
     classes: computed.classes,
   };
 }
-

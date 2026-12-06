@@ -1,4 +1,4 @@
-import { ROLE_CODES } from '../../config/rbac.ts';
+import { ROLE_CODES, resolveDefaultRolePermissions } from '../../config/rbac.ts';
 import {
   ConflictError,
   ForbiddenError,
@@ -167,6 +167,15 @@ export async function updateRolePermissions(
   const permByCode = new Map(allPerms.map((p) => [p.code, p.id]));
 
   const requestedCodes = Array.from(new Set(input.permissionCodes));
+  if (
+    process.env.LOCAL_SINGLE_PC_MODE === 'true' &&
+    role.code === ROLE_CODES.SECRETARY &&
+    !resolveDefaultRolePermissions(true).SECRETARY.every((code) => requestedCodes.includes(code))
+  ) {
+    throw new ForbiddenError(
+      'En mode mono-PC, le rôle Secrétaire doit conserver toutes les permissions système.'
+    );
+  }
   if (role.code === ROLE_CODES.ADMIN && !requestedCodes.includes('roles:manage')) {
     throw new ForbiddenError(
       'Le rôle Administrateur doit conserver la permission roles:manage.'

@@ -80,9 +80,9 @@ type AssessmentFormValues = z.infer<typeof assessmentFormSchema>;
 export function GradesPage() {
   const { profile } = useAuth();
   const roleCodes = profile?.roles.map((r) => r.code) ?? [];
-  const isStaffOrTeacher = roleCodes.some((c) =>
-    ['ADMIN', 'PRINCIPAL', 'TEACHER'].includes(c)
-  );
+  const isStaffOrTeacher =
+    roleCodes.some((c) => ['ADMIN', 'PRINCIPAL', 'TEACHER'].includes(c)) ||
+    (roleCodes.includes('SECRETARY') && Boolean(profile?.permissions.includes('grades:read')));
 
   if (!isStaffOrTeacher) {
     return <StudentParentGradesView />;
@@ -96,9 +96,9 @@ function StaffGradesView() {
   const queryClient = useQueryClient();
 
   const roleCodes = profile?.roles.map((r) => r.code) ?? [];
-  const isStaffOrTeacher = roleCodes.some((c) =>
-    ['ADMIN', 'PRINCIPAL', 'TEACHER'].includes(c)
-  );
+  const isStaffOrTeacher =
+    roleCodes.some((c) => ['ADMIN', 'PRINCIPAL', 'TEACHER'].includes(c)) ||
+    (roleCodes.includes('SECRETARY') && Boolean(profile?.permissions.includes('grades:read')));
   const canWrite = hasPermission('grades:write') && isStaffOrTeacher;
 
   const canReadYears = hasPermission('academic_years:read');
