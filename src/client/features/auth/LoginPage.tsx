@@ -1,14 +1,43 @@
 import { Building2, LogIn, Moon, ShieldCheck, Sun } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { useTheme } from '../../context/ThemeContext.tsx';
 import { PWAInstallButton } from '../../components/pwa/PWAInstallButton.tsx';
 import { ErrorBanner } from '../../components/ui/States.tsx';
+import { apiFetch } from '../../services/apiClient.ts';
+
+interface AuthModeResponse {
+  openTestAccess: boolean;
+  localSinglePcMode: boolean;
+}
 
 export function LoginPage() {
   const { signInWithGoogle, loading, authError, firebaseUser, signOut } = useAuth();
   const { isDark, toggleTheme } = useTheme();
   const [imageError, setImageError] = useState(false);
+  const [authMode, setAuthMode] = useState<AuthModeResponse>({
+    openTestAccess: false,
+    localSinglePcMode: false,
+  });
+
+  useEffect(() => {
+    let active = true;
+    apiFetch<AuthModeResponse>('/auth/mode')
+      .then((mode) => {
+        if (active && typeof mode?.openTestAccess === 'boolean') {
+          setAuthMode({
+            openTestAccess: mode.openTestAccess,
+            localSinglePcMode: Boolean(mode.localSinglePcMode),
+          });
+        }
+      })
+      .catch(() => {
+        // Safe default remains restricted production copy.
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   return (
     <div className="min-h-[100dvh] grid lg:grid-cols-2 bg-white dark:bg-slate-950">
@@ -85,15 +114,20 @@ export function LoginPage() {
             <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 sm:p-8 shadow-sm">
               <div className="flex items-center gap-2 text-xs font-medium text-indigo-700 dark:text-indigo-300">
                 <ShieldCheck className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
-                <span>Accès test ouvert · Démonstration complète</span>
+                <span>
+                  {authMode.openTestAccess
+                    ? 'Accès test ouvert · Démonstration complète'
+                    : 'Authentification sécurisée · Accès contrôlé'}
+                </span>
               </div>
 
               <h2 className="mt-3 text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 leading-snug">
                 Connexion à l’espace établissement
               </h2>
               <p className="mt-2 text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                Connectez-vous avec n’importe quel compte Google pour accéder immédiatement à
-                l’application et tester l’ensemble des fonctionnalités.
+                {authMode.openTestAccess
+                  ? 'Connectez-vous avec n’importe quel compte Google pour accéder immédiatement à l’application et tester l’ensemble des fonctionnalités.'
+                  : 'Connectez-vous avec votre compte Google autorisé par l’établissement pour accéder à votre espace de travail.'}
               </p>
 
               {authError && (
@@ -126,8 +160,9 @@ export function LoginPage() {
 
               <div className="mt-6 pt-5 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 space-y-1.5 leading-relaxed">
                 <p>
-                  Mode test ouvert activé : chaque compte Google connecté est automatiquement activé
-                  avec un accès complet pour évaluer l’interface et les modules scolaires.
+                  {authMode.openTestAccess
+                    ? 'Mode test ouvert activé : chaque compte Google connecté est automatiquement activé avec un accès complet pour évaluer l’interface et les modules scolaires.'
+                    : 'Accès sur invitation ou validation : tout nouveau compte reste en attente jusqu’à activation et attribution d’un rôle par un administrateur.'}
                 </p>
               </div>
             </div>

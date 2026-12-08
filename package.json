@@ -16,7 +16,8 @@
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "seed": "tsx src/db/seedDemoData.ts"
+    "seed": "tsx src/db/seedDemoData.ts",
+    "preflight:prod": "node scripts/preflight-prod.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

@@ -199,5 +199,75 @@ describe('Security Hardening & Access Control', () => {
       const body = (await res.json()) as { error?: { code?: string } };
       expect(body.error?.code).toBe('INVALID_JSON');
     });
+
+    it('exposes only non-sensitive boolean flags at GET /api/v1/auth/mode', async () => {
+      const previousOpenTest = process.env.OPEN_TEST_ACCESS;
+      const previousLocalMode = process.env.LOCAL_SINGLE_PC_MODE;
+      try {
+        process.env.OPEN_TEST_ACCESS = 'false';
+        process.env.LOCAL_SINGLE_PC_MODE = 'false';
+        const res = await fetch(`${baseUrl}/api/v1/auth/mode`);
+        expect(res.status).toBe(200);
+        const body = (await res.json()) as Record<string, unknown>;
+        expect(body).toEqual({
+          openTestAccess: false,
+          localSinglePcMode: false,
+        });
+      } finally {
+        if (previousOpenTest === undefined) {
+          delete process.env.OPEN_TEST_ACCESS;
+        } else {
+          process.env.OPEN_TEST_ACCESS = previousOpenTest;
+        }
+        if (previousLocalMode === undefined) {
+          delete process.env.LOCAL_SINGLE_PC_MODE;
+        } else {
+          process.env.LOCAL_SINGLE_PC_MODE = previousLocalMode;
+        }
+      }
+    });
+  });
+
+  it('validates production environment variables strictly in preflight checks', async () => {
+    const { validateProductionEnv } = await import('../scripts/preflight-prod.mjs');
+
+    const invalidResult = validateProductionEnv(
+      {
+        NODE_ENV: 'production',
+        OPEN_TEST_ACCESS: 'true',
+        LOCAL_SINGLE_PC_MODE: 'true',
+        BOOTSTRAP_ADMIN_EMAIL: 'invalid-email',
+        CORS_ALLOWED_ORIGINS: '*',
+        SQL_HOST: 'postgres',
+        SQL_USER: 'academia',
+        SQL_DB_NAME: 'academia',
+        SQL_PASSWORD: 'short',
+        FIREBASE_SERVICE_ACCOUNT_JSON: '{"project_id":"wrong-project","private_key":"k","client_email":"e"}',
+      },
+      'collective-trail-lxctm'
+    );
+    expect(invalidResult.errors.length).toBeGreaterThanOrEqual(6);
+
+    const validResult = validateProductionEnv(
+      {
+        NODE_ENV: 'production',
+        OPEN_TEST_ACCESS: 'false',
+        LOCAL_SINGLE_PC_MODE: 'false',
+        BOOTSTRAP_ADMIN_EMAIL: 'admin@lycee-jean-moulin.fr',
+        CORS_ALLOWED_ORIGINS: 'https://academia.lycee-jean-moulin.fr',
+        APP_DOMAIN: 'academia.lycee-jean-moulin.fr',
+        SQL_HOST: 'postgres',
+        SQL_USER: 'academia_prod',
+        SQL_DB_NAME: 'academia_prod',
+        SQL_PASSWORD: 'a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6',
+        FIREBASE_SERVICE_ACCOUNT_JSON: JSON.stringify({
+          project_id: 'collective-trail-lxctm',
+          private_key: '-----BEGIN PRIVATE KEY-----\nTEST\n-----END PRIVATE KEY-----\n',
+          client_email: 'firebase-adminsdk@collective-trail-lxctm.iam.gserviceaccount.com',
+        }),
+      },
+      'collective-trail-lxctm'
+    );
+    expect(validResult.errors).toEqual([]);
   });
 });

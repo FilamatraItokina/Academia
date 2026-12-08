@@ -1,0 +1,93 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${SQL_DB_NAME:?Définir SQL_DB_NAME dans .env.prod}
+      POSTGRES_USER: ${SQL_USER:?Définir SQL_USER dans .env.prod}
+      POSTGRES_PASSWORD: ${SQL_PASSWORD:?Définir un mot de passe SQL_PASSWORD fort dans .env.prod}
+    volumes:
+      - academia_prod_postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks:
+      - academia_prod_private
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-}
+    restart: unless-stopped
+    init: true
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      LOCAL_SINGLE_PC_MODE: "false"
+      OPEN_TEST_ACCESS: "false"
+      BOOTSTRAP_ROLE_CODE: ${BOOTSTRAP_ROLE_CODE:-ADMIN}
+      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:?Définir BOOTSTRAP_ADMIN_EMAIL dans .env.prod}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:?Définir CORS_ALLOWED_ORIGINS (ex: https://academia.ecole.fr) dans .env.prod}
+      FIREBASE_SERVICE_ACCOUNT_JSON: ${FIREBASE_SERVICE_ACCOUNT_JSON:?Définir FIREBASE_SERVICE_ACCOUNT_JSON dans .env.prod}
+      SQL_HOST: postgres
+      SQL_PORT: 5432
+      SQL_USER: ${SQL_USER:?Définir SQL_USER dans .env.prod}
+      SQL_PASSWORD: ${SQL_PASSWORD:?Définir SQL_PASSWORD dans .env.prod}
+      SQL_DB_NAME: ${SQL_DB_NAME:?Définir SQL_DB_NAME dans .env.prod}
+      SQL_SSL: ${SQL_SSL:-false}
+      SQL_SSL_REJECT_UNAUTHORIZED: ${SQL_SSL_REJECT_UNAUTHORIZED:-false}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    expose:
+      - "3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/healthz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - academia_prod_private
+
+  caddy:
+    image: caddy:2.9-alpine
+    restart: unless-stopped
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?Définir APP_DOMAIN (ex: academia.ecole.fr) dans .env.prod}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - academia_caddy_data:/data
+      - academia_caddy_config:/config
+    depends_on:
+      app:
+        condition: service_healthy
+    networks:
+      - academia_prod_private
+
+volumes:
+  academia_prod_postgres:
+    name: academia_prod_postgres
+  academia_caddy_data:
+    name: academia_caddy_data
+  academia_caddy_config:
+    name: academia_caddy_config
+
+networks:
+  academia_prod_private:
+    name: academia_prod_private
+    driver: bridge

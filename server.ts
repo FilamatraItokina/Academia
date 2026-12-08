@@ -1,22 +1,37 @@
 import 'dotenv/config';
 import express from 'express';
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
-import { db } from './src/db/index.ts';
+import { db, pool } from './src/db/index.ts';
 import { createApiApp } from './src/server/app.ts';
+import { ensureFoundationSeeded } from './src/server/config/rbac.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
 
 async function startServer() {
-  const app = createApiApp();
+  const isProduction = process.env.NODE_ENV === 'production';
 
-  if (process.env.NODE_ENV !== 'production') {
+  if (isProduction && process.env.OPEN_TEST_ACCESS === 'true') {
+    console.warn(
+      '[SECURITY WARNING] OPEN_TEST_ACCESS=true is active in production. Disable it before exposing real school data.'
+    );
+  }
+
+  const app = createApiApp();
+  const server = http.createServer(app);
+
+  if (!isProduction) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: process.env.DISABLE_HMR !== 'true',
+        ws: process.env.DISABLE_HMR === 'true' ? false : { server },
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);
@@ -26,15 +41,38 @@ async function startServer() {
       (name) => !process.env[name]
     );
     if (missingDatabaseVariables.length > 0) {
-      throw new Error(`Missing required database configuration: ${missingDatabaseVariables.join(', ')}`);
+      throw new Error(
+        `Missing required database configuration: ${missingDatabaseVariables.join(', ')}`
+      );
     }
+
     await migrate(db, { migrationsFolder: path.resolve(__dirname, 'drizzle') });
+    await ensureFoundationSeeded();
 
     const distDir = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
+    const noCacheFiles = new Set(['index.html', 'sw.js', 'registerSW.js', 'manifest.webmanifest']);
+    app.use(
+      express.static(distDir, {
+        setHeaders(res, filePath) {
+          const baseName = path.basename(filePath);
+          if (noCacheFiles.has(baseName)) {
+            res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+          } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          } else {
+            res.setHeader('Cache-Control', 'public, max-age=3600');
+          }
+        },
+      })
+    );
+    app.get('*', (req, res, next) => {
+      if (req.path.startsWith('/api/')) {
+        next();
+        return;
+      }
       const indexPath = path.join(distDir, 'index.html');
       if (fs.existsSync(indexPath)) {
+        res.setHeader('Cache-Control', 'no-cache, must-revalidate');
         res.sendFile(indexPath);
       } else {
         res.status(404).send('Build introuvable.');
@@ -42,9 +80,42 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  server.listen(PORT, '0.0.0.0', () => {
     console.log(`Académia server listening on http://0.0.0.0:${PORT}`);
   });
+
+  let shuttingDown = false;
+  const shutdown = (signal: string) => {
+    if (shuttingDown) {
+      return;
+    }
+    shuttingDown = true;
+    console.log(`Received ${signal}. Closing HTTP server and database connections...`);
+
+    const forceTimer = setTimeout(() => {
+      console.error('Forced shutdown after timeout.');
+      process.exit(1);
+    }, 10_000);
+    forceTimer.unref();
+
+    server.close(async (closeError) => {
+      if (closeError) {
+        console.error('Error while closing HTTP server:', closeError);
+      }
+      try {
+        await pool.end();
+      } catch (poolError) {
+        console.error('Error while closing database pool:', poolError);
+      }
+      process.exit(closeError ? 1 : 0);
+    });
+  };
+
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
 }
 
-startServer();
+startServer().catch((error) => {
+  console.error('Failed to start Académia server:', error);
+  process.exit(1);
+});

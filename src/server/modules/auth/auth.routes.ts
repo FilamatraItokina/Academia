@@ -6,6 +6,13 @@ import * as authService from './auth.service.ts';
 
 export const authRouter = Router();
 
+authRouter.get('/mode', (_req, res) => {
+  res.json({
+    openTestAccess: process.env.OPEN_TEST_ACCESS === 'true',
+    localSinglePcMode: process.env.LOCAL_SINGLE_PC_MODE === 'true',
+  });
+});
+
 authRouter.get('/me', requireAuth, async (req, res) => {
   res.json({ user: req.currentUser });
 });
