@@ -46,7 +46,26 @@ async function startServer() {
       );
     }
 
-    await migrate(db, { migrationsFolder: path.resolve(__dirname, 'drizzle') });
+    const schemaState = await pool.query<{
+      users_reg: string | null;
+      roles_reg: string | null;
+      settings_reg: string | null;
+      migrations_reg: string | null;
+    }>(`
+      SELECT
+        to_regclass('public.users')::text AS users_reg,
+        to_regclass('public.roles')::text AS roles_reg,
+        to_regclass('public.school_settings')::text AS settings_reg,
+        to_regclass('drizzle.__drizzle_migrations')::text AS migrations_reg
+    `);
+    const state = schemaState.rows[0];
+    const coreTablesExist = Boolean(state?.users_reg && state?.roles_reg && state?.settings_reg);
+
+    if (!coreTablesExist || state?.migrations_reg) {
+      await migrate(db, { migrationsFolder: path.resolve(__dirname, 'drizzle') });
+    } else {
+      console.log('Core database schema already provisioned; skipping Drizzle schema bootstrap.');
+    }
     await ensureFoundationSeeded();
 
     const distDir = path.resolve(__dirname, 'dist');

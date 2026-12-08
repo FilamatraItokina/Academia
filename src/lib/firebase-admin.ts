@@ -21,10 +21,13 @@ if (serviceAccountJson) {
   }
 }
 
-// The single-PC mode only verifies Firebase ID tokens; it never calls privileged Admin APIs.
+// Cloud Run (managed GCP runtime) and single-PC mode only verify Firebase ID tokens
+// against the configured projectId and do not require a static service account JSON secret.
+const isManagedCloudRun = Boolean(process.env.K_SERVICE);
 if (
   process.env.NODE_ENV === 'production' &&
   process.env.LOCAL_SINGLE_PC_MODE !== 'true' &&
+  !isManagedCloudRun &&
   !serviceAccount
 ) {
   throw new Error('FIREBASE_SERVICE_ACCOUNT_JSON is required in production.');

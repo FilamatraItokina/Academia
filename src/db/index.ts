@@ -8,10 +8,20 @@ declare global {
 
 export const createPool = (): Pool => {
   if (!global._postgresPool) {
+    const sqlHost = process.env.SQL_HOST ?? '';
+    const isLocalOrSocketHost =
+      sqlHost.startsWith('/') ||
+      sqlHost === 'localhost' ||
+      sqlHost === '127.0.0.1' ||
+      sqlHost === 'postgres';
     const sslEnabled =
-      process.env.LOCAL_SINGLE_PC_MODE === 'true'
-        ? process.env.SQL_SSL === 'true'
-        : process.env.SQL_SSL === 'true' || process.env.NODE_ENV === 'production';
+      process.env.SQL_SSL === 'true'
+        ? true
+        : process.env.SQL_SSL === 'false' ||
+            process.env.LOCAL_SINGLE_PC_MODE === 'true' ||
+            isLocalOrSocketHost
+          ? false
+          : process.env.NODE_ENV === 'production';
     const sslConfig = sslEnabled
       ? { rejectUnauthorized: process.env.SQL_SSL_REJECT_UNAUTHORIZED !== 'false' }
       : undefined;
