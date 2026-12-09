@@ -99,7 +99,7 @@ const BREADCRUMB_MAP: Record<string, string> = {
   '/guardians': 'Scolarité / Parents & Responsables légaux',
   '/subjects': 'Pédagogie / Matières, Coefficients & Programmes',
   '/grades': 'Pédagogie / Évaluations, Notes & Moyennes',
-  '/report-cards': 'Pédagogie / Bulletins scolaires & PDF',
+  '/report-cards': 'Pédagogie / Bulletins scolaires (PDF & Word)',
   '/users': 'Administration / Utilisateurs',
   '/roles': 'Administration / Rôles & Permissions',
   '/audit': 'Sécurité / Journal d’audit',

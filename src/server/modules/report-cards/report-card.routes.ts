@@ -226,3 +226,34 @@ reportCardsRouter.get(
     }
   }
 );
+
+reportCardsRouter.get(
+  '/:id/docx',
+  requireAuth,
+  requirePermission('report_cards:read'),
+  async (req, res, next) => {
+    try {
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id <= 0) {
+        throw new ValidationError('Identifiant de bulletin invalide.');
+      }
+      const { buffer, filename } = await service.generateReportCardDocx(id, {
+        id: req.currentUser!.id,
+        email: req.currentUser!.email,
+        roleCodes: req.currentUser!.roles.map((r) => r.code),
+        permissions: req.currentUser!.permissions,
+      });
+      res.setHeader(
+        'Content-Type',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+      );
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      res.setHeader('Content-Length', String(buffer.length));
+      res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+      res.setHeader('Pragma', 'no-cache');
+      res.send(buffer);
+    } catch (error) {
+      next(error);
+    }
+  }
+);

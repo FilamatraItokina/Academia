@@ -8,6 +8,7 @@ import { recordAuditEvent } from '../audit/audit.service.ts';
 import * as classRepo from '../classes/class.repository.ts';
 import * as gradeRepo from '../grades/grade.repository.ts';
 import * as gradeService from '../grades/grade.service.ts';
+import { buildReportCardDocxBuffer } from './report-card.docx.ts';
 import { buildReportCardPdfBuffer } from './report-card.pdf.ts';
 import * as repo from './report-card.repository.ts';
 import type {
@@ -369,6 +370,16 @@ export async function listMyValidatedReportCards(
   };
 }
 
+function buildReportCardFilename(detail: ReportCardDetail, extension: 'pdf' | 'docx'): string {
+  const safeMatricule = detail.studentMatricule.replace(/[^A-Za-z0-9_-]/g, '');
+  const safeTerm = detail.termName
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^A-Za-z0-9_-]/g, '_');
+
+  return `bulletin-${safeMatricule}-${safeTerm}.${extension}`;
+}
+
 export async function generateReportCardPdf(
   id: number,
   actor: ActorContext
@@ -380,14 +391,25 @@ export async function generateReportCardPdf(
   const school = await repo.getSchoolHeaderSettings();
   const buffer = await buildReportCardPdfBuffer(detail, school);
 
-  const safeMatricule = detail.studentMatricule.replace(/[^A-Za-z0-9_-]/g, '');
-  const safeTerm = detail.termName
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^A-Za-z0-9_-]/g, '_');
+  return {
+    buffer,
+    filename: buildReportCardFilename(detail, 'pdf'),
+  };
+}
+
+export async function generateReportCardDocx(
+  id: number,
+  actor: ActorContext
+): Promise<{ buffer: Buffer; filename: string }> {
+  const detail = await repo.findReportCardDetailById(id);
+  if (!detail) throw new NotFoundError('Bulletin introuvable.');
+  await assertCanAccessReportCard(detail, actor);
+
+  const school = await repo.getSchoolHeaderSettings();
+  const buffer = await buildReportCardDocxBuffer(detail, school);
 
   return {
     buffer,
-    filename: `bulletin-${safeMatricule}-${safeTerm}.pdf`,
+    filename: buildReportCardFilename(detail, 'docx'),
   };
 }

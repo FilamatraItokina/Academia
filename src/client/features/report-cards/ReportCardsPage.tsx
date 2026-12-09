@@ -38,18 +38,23 @@ const HONOR_MENTIONS = [
   'Mise en garde comportement',
 ] as const;
 
-async function downloadReportCardPdfFile(
+async function downloadReportCardFile(
   cardId: number,
+  format: 'pdf' | 'docx',
   fallbackFilename: string
 ): Promise<void> {
   const user = auth.currentUser;
   if (!user) throw new Error('Session expirée.');
   const token = await user.getIdToken();
-  const res = await fetch(apiUrl(`/report-cards/${cardId}/pdf`), {
+  const res = await fetch(apiUrl(`/report-cards/${cardId}/${format}`), {
     headers: { Authorization: `Bearer ${token}` },
   });
   if (!res.ok) {
-    throw new Error('Impossible de générer le document PDF.');
+    throw new Error(
+      format === 'docx'
+        ? 'Impossible de générer le document Word.'
+        : 'Impossible de générer le document PDF.'
+    );
   }
   const blob = await res.blob();
   const url = URL.createObjectURL(blob);
@@ -88,7 +93,7 @@ function StaffReportCardsView() {
   const [selectedTermId, setSelectedTermId] = useState<number>(0);
   const [selectedClassId, setSelectedClassId] = useState<number>(0);
   const [selectedCardId, setSelectedCardId] = useState<number | null>(null);
-  const [downloadingId, setDownloadingId] = useState<number | null>(null);
+  const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
 
   // Drawer editable state
   const [honorMention, setHonorMention] = useState('');
@@ -265,17 +270,27 @@ function StaffReportCardsView() {
     },
   });
 
-  const handleDownloadPdf = async (cardId: number, matricule: string, termName: string) => {
-    setDownloadingId(cardId);
+  const handleDownloadFile = async (
+    cardId: number,
+    format: 'pdf' | 'docx',
+    matricule: string,
+    termName: string
+  ) => {
+    setDownloadingKey(`${cardId}-${format}`);
     try {
-      await downloadReportCardPdfFile(
+      await downloadReportCardFile(
         cardId,
-        `bulletin-${matricule}-${termName}.pdf`.replace(/\s+/g, '_')
+        format,
+        `bulletin-${matricule}-${termName}.${format}`.replace(/\s+/g, '_')
       );
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Téléchargement PDF impossible.');
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : `Téléchargement ${format.toUpperCase()} impossible.`
+      );
     } finally {
-      setDownloadingId(null);
+      setDownloadingKey(null);
     }
   };
 
@@ -304,10 +319,10 @@ function StaffReportCardsView() {
       <div className="space-y-6">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">
-            Bulletins scolaires & Export PDF
+            Bulletins scolaires · Export PDF & Word
           </h1>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            Consolidez les moyennes et absences par trimestre, rédigez les appréciations du conseil de classe, validez les bulletins et générez les PDF officiels.
+            Consolidez les moyennes et absences par trimestre, rédigez les appréciations du conseil de classe, validez les bulletins et exportez-les au format PDF ou Word (.docx).
           </p>
         </div>
 
@@ -509,28 +524,45 @@ function StaffReportCardsView() {
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2 pt-1">
+                    <div className="grid grid-cols-3 gap-2 pt-1">
                       <button
                         type="button"
                         onClick={() => setSelectedCardId(card.id)}
-                        className="px-3 py-2 min-h-[40px] text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-md cursor-pointer"
+                        className="px-2.5 py-2 min-h-[40px] text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-md cursor-pointer"
                       >
                         Appréciations
                       </button>
                       <button
                         type="button"
-                        disabled={downloadingId === card.id}
+                        disabled={downloadingKey === `${card.id}-pdf`}
                         onClick={() =>
-                          handleDownloadPdf(
+                          handleDownloadFile(
                             card.id,
+                            'pdf',
                             card.studentMatricule,
                             card.termName
                           )
                         }
-                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[40px] text-xs font-medium text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/70 hover:bg-indigo-100 dark:hover:bg-indigo-950/80 rounded-md cursor-pointer disabled:opacity-50"
+                        className="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 min-h-[40px] text-xs font-medium text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/70 hover:bg-indigo-100 dark:hover:bg-indigo-950/80 rounded-md cursor-pointer disabled:opacity-50"
                       >
                         <Download className="w-3.5 h-3.5" />
-                        Télécharger PDF
+                        PDF
+                      </button>
+                      <button
+                        type="button"
+                        disabled={downloadingKey === `${card.id}-docx`}
+                        onClick={() =>
+                          handleDownloadFile(
+                            card.id,
+                            'docx',
+                            card.studentMatricule,
+                            card.termName
+                          )
+                        }
+                        className="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 min-h-[40px] text-xs font-medium text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800/70 hover:bg-sky-100 dark:hover:bg-sky-950/80 rounded-md cursor-pointer disabled:opacity-50"
+                      >
+                        <FileText className="w-3.5 h-3.5" />
+                        Word
                       </button>
                     </div>
                   </div>
@@ -605,10 +637,11 @@ function StaffReportCardsView() {
                             </button>
                             <button
                               type="button"
-                              disabled={downloadingId === card.id}
+                              disabled={downloadingKey === `${card.id}-pdf`}
                               onClick={() =>
-                                handleDownloadPdf(
+                                handleDownloadFile(
                                   card.id,
+                                  'pdf',
                                   card.studentMatricule,
                                   card.termName
                                 )
@@ -617,6 +650,22 @@ function StaffReportCardsView() {
                             >
                               <Download className="w-3.5 h-3.5" />
                               PDF
+                            </button>
+                            <button
+                              type="button"
+                              disabled={downloadingKey === `${card.id}-docx`}
+                              onClick={() =>
+                                handleDownloadFile(
+                                  card.id,
+                                  'docx',
+                                  card.studentMatricule,
+                                  card.termName
+                                )
+                              }
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800/70 hover:bg-sky-100 dark:hover:bg-sky-950/80 rounded cursor-pointer disabled:opacity-50"
+                            >
+                              <FileText className="w-3.5 h-3.5" />
+                              Word
                             </button>
                           </div>
                         </td>
@@ -651,13 +700,25 @@ function StaffReportCardsView() {
             <>
               <button
                 type="button"
+                disabled={downloadingKey === `${detail.id}-pdf`}
                 onClick={() =>
-                  handleDownloadPdf(detail.id, detail.studentMatricule, detail.termName)
+                  handleDownloadFile(detail.id, 'pdf', detail.studentMatricule, detail.termName)
                 }
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-xs font-medium text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/70 hover:bg-indigo-100 dark:hover:bg-indigo-950/80 rounded-md cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-xs font-medium text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/70 hover:bg-indigo-100 dark:hover:bg-indigo-950/80 rounded-md cursor-pointer disabled:opacity-50"
               >
                 <Download className="w-3.5 h-3.5" />
-                Télécharger PDF
+                PDF
+              </button>
+              <button
+                type="button"
+                disabled={downloadingKey === `${detail.id}-docx`}
+                onClick={() =>
+                  handleDownloadFile(detail.id, 'docx', detail.studentMatricule, detail.termName)
+                }
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-xs font-medium text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800/70 hover:bg-sky-100 dark:hover:bg-sky-950/80 rounded-md cursor-pointer disabled:opacity-50"
+              >
+                <FileText className="w-3.5 h-3.5" />
+                Word (.docx)
               </button>
 
               {canManage && !isClosedYear && (
@@ -803,24 +864,30 @@ function StaffReportCardsView() {
 
 function StudentParentReportCardsView() {
   const toast = useToast();
-  const [downloadingId, setDownloadingId] = useState<number | null>(null);
+  const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
 
   const query = useQuery({
     queryKey: ['my-report-cards'],
     queryFn: () => apiFetch<MyReportCardsResponse>('/report-cards/my-cards'),
   });
 
-  const handleDownload = async (id: number, matricule: string, termName: string) => {
-    setDownloadingId(id);
+  const handleDownload = async (
+    id: number,
+    format: 'pdf' | 'docx',
+    matricule: string,
+    termName: string
+  ) => {
+    setDownloadingKey(`${id}-${format}`);
     try {
-      await downloadReportCardPdfFile(
+      await downloadReportCardFile(
         id,
-        `bulletin-${matricule}-${termName}.pdf`.replace(/\s+/g, '_')
+        format,
+        `bulletin-${matricule}-${termName}.${format}`.replace(/\s+/g, '_')
       );
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Téléchargement impossible.');
     } finally {
-      setDownloadingId(null);
+      setDownloadingKey(null);
     }
   };
 
@@ -833,7 +900,7 @@ function StudentParentReportCardsView() {
             Bulletins scolaires officiels
           </h1>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            Consultez et téléchargez au format PDF les bulletins validés par le conseil de classe.
+            Consultez et téléchargez au format PDF ou Word (.docx) les bulletins validés par le conseil de classe.
           </p>
         </div>
 
@@ -882,17 +949,30 @@ function StudentParentReportCardsView() {
                   )}
                 </div>
 
-                <button
-                  type="button"
-                  disabled={downloadingId === card.id}
-                  onClick={() =>
-                    handleDownload(card.id, card.studentMatricule, card.termName)
-                  }
-                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 w-full sm:w-auto text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
-                >
-                  <Download className="w-3.5 h-3.5 shrink-0" />
-                  Télécharger PDF
-                </button>
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    disabled={downloadingKey === `${card.id}-pdf`}
+                    onClick={() =>
+                      handleDownload(card.id, 'pdf', card.studentMatricule, card.termName)
+                    }
+                    className="inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md whitespace-nowrap cursor-pointer disabled:opacity-50"
+                  >
+                    <Download className="w-3.5 h-3.5 shrink-0" />
+                    Télécharger PDF
+                  </button>
+                  <button
+                    type="button"
+                    disabled={downloadingKey === `${card.id}-docx`}
+                    onClick={() =>
+                      handleDownload(card.id, 'docx', card.studentMatricule, card.termName)
+                    }
+                    className="inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-xs font-medium text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800/70 hover:bg-sky-100 dark:hover:bg-sky-950/80 rounded-md whitespace-nowrap cursor-pointer disabled:opacity-50"
+                  >
+                    <FileText className="w-3.5 h-3.5 shrink-0" />
+                    Télécharger Word
+                  </button>
+                </div>
               </div>
             ))}
           </div>

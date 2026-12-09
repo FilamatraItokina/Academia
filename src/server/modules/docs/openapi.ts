@@ -220,6 +220,9 @@ export const openApiSpec = {
     '/report-cards/{id}/pdf': {
       get: { summary: 'Générer et télécharger le bulletin scolaire officiel au format PDF', tags: ['Bulletins PDF'] },
     },
+    '/report-cards/{id}/docx': {
+      get: { summary: 'Générer et télécharger le bulletin scolaire au format Word (.docx)', tags: ['Bulletins PDF'] },
+    },
   },
 };
 
