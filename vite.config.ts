@@ -8,12 +8,17 @@ import { VitePWA } from 'vite-plugin-pwa';
 const appBase = process.env.GITHUB_PAGES === 'true' ? '/Academia/' : '/';
 
 export default defineConfig(() => {
+  const isDesktopBuild =
+    process.env.ACADEMIA_DESKTOP_TAURI === 'true' || Boolean(process.env.TAURI_ENV_PLATFORM);
+
   return {
     base: appBase,
+    clearScreen: false,
     plugins: [
       react(),
       tailwindcss(),
       VitePWA({
+        disable: isDesktopBuild,
         base: appBase,
         registerType: 'autoUpdate',
         includeAssets: [

@@ -67,15 +67,11 @@ export function validateProductionEnv(env, expectedProjectId) {
     }
   }
 
-  for (const key of ['SQL_HOST', 'SQL_USER', 'SQL_DB_NAME']) {
-    if (!env[key] || !env[key].trim()) {
-      errors.push(`${key} est requis.`);
-    }
-  }
-
-  const sqlPassword = env.SQL_PASSWORD ?? '';
-  if (!sqlPassword || sqlPassword.length < 24 || sqlPassword.includes('REMPLACER')) {
-    errors.push('SQL_PASSWORD doit contenir un secret aléatoire d’au moins 24 caractères.');
+  const sqliteDbPath = (env.SQLITE_DB_PATH ?? '').trim();
+  if (!sqliteDbPath) {
+    errors.push('SQLITE_DB_PATH est requis en production (ex: /var/lib/academia/academia.db).');
+  } else if (sqliteDbPath === ':memory:' || sqliteDbPath === 'file::memory:') {
+    errors.push('SQLITE_DB_PATH ne peut pas utiliser une base en mémoire (:memory:) en production.');
   }
 
   const serviceAccountRaw = (env.FIREBASE_SERVICE_ACCOUNT_JSON ?? '').trim();

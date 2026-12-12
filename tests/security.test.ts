@@ -238,10 +238,7 @@ describe('Security Hardening & Access Control', () => {
         LOCAL_SINGLE_PC_MODE: 'true',
         BOOTSTRAP_ADMIN_EMAIL: 'invalid-email',
         CORS_ALLOWED_ORIGINS: '*',
-        SQL_HOST: 'postgres',
-        SQL_USER: 'academia',
-        SQL_DB_NAME: 'academia',
-        SQL_PASSWORD: 'short',
+        SQLITE_DB_PATH: ':memory:',
         FIREBASE_SERVICE_ACCOUNT_JSON: '{"project_id":"wrong-project","private_key":"k","client_email":"e"}',
       },
       'collective-trail-lxctm'
@@ -256,10 +253,7 @@ describe('Security Hardening & Access Control', () => {
         BOOTSTRAP_ADMIN_EMAIL: 'admin@lycee-jean-moulin.fr',
         CORS_ALLOWED_ORIGINS: 'https://academia.lycee-jean-moulin.fr',
         APP_DOMAIN: 'academia.lycee-jean-moulin.fr',
-        SQL_HOST: 'postgres',
-        SQL_USER: 'academia_prod',
-        SQL_DB_NAME: 'academia_prod',
-        SQL_PASSWORD: 'a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6',
+        SQLITE_DB_PATH: '/var/lib/academia/academia.db',
         FIREBASE_SERVICE_ACCOUNT_JSON: JSON.stringify({
           project_id: 'collective-trail-lxctm',
           private_key: '-----BEGIN PRIVATE KEY-----\nTEST\n-----END PRIVATE KEY-----\n',

@@ -1,7 +1,7 @@
-import { and, count, desc, eq, ilike, or } from 'drizzle-orm';
+import { and, count, desc, eq, or } from 'drizzle-orm';
 import { db } from '../../../db/index.ts';
 import { auditLogs } from '../../../db/schema.ts';
-import { escapeLikePattern } from '../../shared/sanitize.ts';
+import { ciLike, escapeLikePattern } from '../../shared/sanitize.ts';
 import type { ListAuditLogsQuery } from './audit.schema.ts';
 import type { AuditLogInput, AuditLogItem } from './audit.types.ts';
 
@@ -37,9 +37,9 @@ export async function findAuditLogs(
       const pattern = `%${escapeLikePattern(query.search)}%`;
       conditions.push(
         or(
-          ilike(auditLogs.actorEmail, pattern),
-          ilike(auditLogs.action, pattern),
-          ilike(auditLogs.entityType, pattern)
+          ciLike(auditLogs.actorEmail, pattern),
+          ciLike(auditLogs.action, pattern),
+          ciLike(auditLogs.entityType, pattern)
         )
       );
     }

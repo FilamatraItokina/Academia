@@ -1,10 +1,35 @@
 import { auth } from '../../lib/firebase.ts';
+import { getResolvedApiBaseUrl, initBackendBaseUrl, isTauri } from '../lib/tauri.ts';
 
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '');
+let localAccessToken: string | null = null;
+
+export function setLocalAccessToken(token: string | null): void {
+  localAccessToken = token;
+}
+
+export function getLocalAccessToken(): string | null {
+  return localAccessToken;
+}
+
+export async function getAccessToken(): Promise<string | null> {
+  if (localAccessToken) {
+    return localAccessToken;
+  }
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    return null;
+  }
+  try {
+    return await currentUser.getIdToken();
+  } catch {
+    return null;
+  }
+}
 
 export function apiUrl(path: string): string {
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
-  return `${API_BASE_URL}/api/v1${normalizedPath}`;
+  const baseUrl = getResolvedApiBaseUrl();
+  return `${baseUrl}/api/v1${normalizedPath}`;
 }
 
 export class ApiClientError extends Error {
@@ -24,20 +49,19 @@ export async function apiFetch<T>(
   path: string,
   options: RequestInit = {}
 ): Promise<T> {
-  const currentUser = auth.currentUser;
+  if (isTauri()) {
+    await initBackendBaseUrl();
+  }
+
   const headers = new Headers(options.headers);
 
   if (options.body && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
 
-  if (currentUser) {
-    try {
-      const token = await currentUser.getIdToken();
-      headers.set('Authorization', `Bearer ${token}`);
-    } catch {
-      // Continue; the API will reject the request if the session is not valid.
-    }
+  const token = await getAccessToken();
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`);
   }
 
   const response = await fetch(apiUrl(path), {
@@ -63,11 +87,13 @@ export async function apiFetch<T>(
 }
 
 export async function apiFetchBlob(path: string): Promise<Blob> {
-  const currentUser = auth.currentUser;
-  const headers = new Headers();
+  if (isTauri()) {
+    await initBackendBaseUrl();
+  }
 
-  if (currentUser) {
-    const token = await currentUser.getIdToken();
+  const headers = new Headers();
+  const token = await getAccessToken();
+  if (token) {
     headers.set('Authorization', `Bearer ${token}`);
   }
 

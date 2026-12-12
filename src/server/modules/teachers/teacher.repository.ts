@@ -1,7 +1,7 @@
-import { and, count, desc, eq, ilike, or } from 'drizzle-orm';
+import { and, count, desc, eq, or } from 'drizzle-orm';
 import { db } from '../../../db/index.ts';
 import { classSubjects, teachers } from '../../../db/schema.ts';
-import { escapeLikePattern } from '../../shared/sanitize.ts';
+import { ciLike, escapeLikePattern } from '../../shared/sanitize.ts';
 import type {
   CreateTeacherInput,
   ListTeachersQuery,
@@ -36,7 +36,7 @@ export async function generateNextEmployeeCode(
     const rows = await db
       .select({ employeeCode: teachers.employeeCode })
       .from(teachers)
-      .where(ilike(teachers.employeeCode, `${prefix}%`))
+      .where(ciLike(teachers.employeeCode, `${prefix}%`))
       .orderBy(desc(teachers.id))
       .limit(50);
 
@@ -61,17 +61,17 @@ export async function findTeachers(
       conditions.push(eq(teachers.isActive, query.isActive));
     }
     if (query.specialty) {
-      conditions.push(ilike(teachers.specialty, `%${escapeLikePattern(query.specialty)}%`));
+      conditions.push(ciLike(teachers.specialty, `%${escapeLikePattern(query.specialty)}%`));
     }
     if (query.search) {
       const p = `%${escapeLikePattern(query.search)}%`;
       conditions.push(
         or(
-          ilike(teachers.employeeCode, p),
-          ilike(teachers.firstName, p),
-          ilike(teachers.lastName, p),
-          ilike(teachers.email, p),
-          ilike(teachers.specialty, p)
+          ciLike(teachers.employeeCode, p),
+          ciLike(teachers.firstName, p),
+          ciLike(teachers.lastName, p),
+          ciLike(teachers.email, p),
+          ciLike(teachers.specialty, p)
         )
       );
     }

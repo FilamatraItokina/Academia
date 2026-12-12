@@ -2,15 +2,17 @@ import 'dotenv/config';
 import express from 'express';
 import fs from 'node:fs';
 import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { migrate } from 'drizzle-orm/node-postgres/migrator';
-import { db, pool } from './src/db/index.ts';
+import { closeDatabase, initializeSqliteDatabase } from './src/db/index.ts';
 import { createApiApp } from './src/server/app.ts';
 import { ensureFoundationSeeded } from './src/server/config/rbac.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const PORT = Number(process.env.PORT) || 3000;
+const parsedPort = process.env.PORT !== undefined ? Number(process.env.PORT) : 3000;
+const PORT = Number.isFinite(parsedPort) && parsedPort >= 0 ? parsedPort : 3000;
+const isTauriSidecar = process.env.ACADEMIA_TAURI_SIDECAR === 'true';
 
 async function startServer() {
   const isProduction = process.env.NODE_ENV === 'production';
@@ -21,10 +23,13 @@ async function startServer() {
     );
   }
 
+  await initializeSqliteDatabase();
+  await ensureFoundationSeeded();
+
   const app = createApiApp();
   const server = http.createServer(app);
 
-  if (!isProduction) {
+  if (!isProduction && !isTauriSidecar) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: {
@@ -55,39 +60,7 @@ async function startServer() {
       });
     }
     app.use(vite.middlewares);
-  } else {
-    const requiredDatabaseVariables = ['SQL_HOST', 'SQL_USER', 'SQL_PASSWORD', 'SQL_DB_NAME'];
-    const missingDatabaseVariables = requiredDatabaseVariables.filter(
-      (name) => !process.env[name]
-    );
-    if (missingDatabaseVariables.length > 0) {
-      throw new Error(
-        `Missing required database configuration: ${missingDatabaseVariables.join(', ')}`
-      );
-    }
-
-    const schemaState = await pool.query<{
-      users_reg: string | null;
-      roles_reg: string | null;
-      settings_reg: string | null;
-      migrations_reg: string | null;
-    }>(`
-      SELECT
-        to_regclass('public.users')::text AS users_reg,
-        to_regclass('public.roles')::text AS roles_reg,
-        to_regclass('public.school_settings')::text AS settings_reg,
-        to_regclass('drizzle.__drizzle_migrations')::text AS migrations_reg
-    `);
-    const state = schemaState.rows[0];
-    const coreTablesExist = Boolean(state?.users_reg && state?.roles_reg && state?.settings_reg);
-
-    if (!coreTablesExist || state?.migrations_reg) {
-      await migrate(db, { migrationsFolder: path.resolve(__dirname, 'drizzle') });
-    } else {
-      console.log('Core database schema already provisioned; skipping Drizzle schema bootstrap.');
-    }
-    await ensureFoundationSeeded();
-
+  } else if (!isTauriSidecar) {
     const distDir = path.resolve(__dirname, 'dist');
     const noCacheFiles = new Set(['index.html', 'sw.js', 'registerSW.js', 'manifest.webmanifest']);
     app.use(
@@ -119,8 +92,14 @@ async function startServer() {
     });
   }
 
-  server.listen(PORT, '0.0.0.0', () => {
-    console.log(`Académia server listening on http://0.0.0.0:${PORT}`);
+  const host = isTauriSidecar ? '127.0.0.1' : '0.0.0.0';
+  server.listen(PORT, host, () => {
+    const addr = server.address() as AddressInfo | null;
+    const actualPort = addr ? addr.port : PORT;
+    if (isTauriSidecar) {
+      console.log(`ACADEMIA_SERVER_READY=http://127.0.0.1:${actualPort}`);
+    }
+    console.log(`Académia server listening on http://${host}:${actualPort}`);
   });
 
   let shuttingDown = false;
@@ -129,7 +108,7 @@ async function startServer() {
       return;
     }
     shuttingDown = true;
-    console.log(`Received ${signal}. Closing HTTP server and database connections...`);
+    console.log(`Received ${signal}. Closing HTTP server and SQLite database...`);
 
     const forceTimer = setTimeout(() => {
       console.error('Forced shutdown after timeout.');
@@ -142,9 +121,9 @@ async function startServer() {
         console.error('Error while closing HTTP server:', closeError);
       }
       try {
-        await pool.end();
-      } catch (poolError) {
-        console.error('Error while closing database pool:', poolError);
+        await closeDatabase();
+      } catch (dbError) {
+        console.error('Error while closing SQLite database:', dbError);
       }
       process.exit(closeError ? 1 : 0);
     });

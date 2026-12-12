@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation } from '@tanstack/react-query';
-import { Moon, Save, Sun } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { KeyRound, Moon, Save, Sun } from 'lucide-react';
+import { type FormEvent, useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { AppLayout } from '../../components/layout/AppLayout.tsx';
@@ -19,9 +19,12 @@ const profileSchema = z.object({
 type ProfileFormValues = z.infer<typeof profileSchema>;
 
 export function ProfilePage() {
-  const { profile, refreshProfile } = useAuth();
+  const { profile, refreshProfile, authMode } = useAuth();
   const { theme, setTheme } = useTheme();
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
 
   const form = useForm<ProfileFormValues>({
     resolver: zodResolver(profileSchema),
@@ -63,6 +66,42 @@ export function ProfilePage() {
       });
     },
   });
+
+  const passwordMutation = useMutation({
+    mutationFn: () =>
+      apiFetch<void>('/auth/local-password', {
+        method: 'POST',
+        body: JSON.stringify({
+          currentPassword: currentPassword || undefined,
+          newPassword,
+        }),
+      }),
+    onSuccess: () => {
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmNewPassword('');
+      setFeedback({ type: 'success', text: 'Mot de passe local mis à jour avec succès.' });
+    },
+    onError: (err) => {
+      setFeedback({
+        type: 'error',
+        text: err instanceof ApiClientError ? err.message : 'Impossible de modifier le mot de passe.',
+      });
+    },
+  });
+
+  const handlePasswordSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (newPassword.length < 8) {
+      setFeedback({ type: 'error', text: 'Le nouveau mot de passe doit contenir au moins 8 caractères.' });
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      setFeedback({ type: 'error', text: 'La confirmation du mot de passe ne correspond pas.' });
+      return;
+    }
+    passwordMutation.mutate();
+  };
 
   return (
     <AppLayout>
@@ -184,6 +223,72 @@ export function ProfilePage() {
             </button>
           </div>
         </div>
+
+        {authMode.localSinglePcMode && (
+          <form
+            onSubmit={handlePasswordSubmit}
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 sm:p-6 space-y-4"
+          >
+            <div className="flex items-center gap-2">
+              <KeyRound className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                Mot de passe local du logiciel
+              </h2>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Modifiez le mot de passe utilisé pour vous connecter hors ligne sur ce poste.
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Mot de passe actuel
+                </label>
+                <input
+                  type="password"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Nouveau mot de passe (8+ car.)
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={8}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Confirmer
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={8}
+                  value={confirmNewPassword}
+                  onChange={(e) => setConfirmNewPassword(e.target.value)}
+                  className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                disabled={passwordMutation.isPending}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md cursor-pointer disabled:opacity-60"
+              >
+                <KeyRound className="w-4 h-4 shrink-0" />
+                {passwordMutation.isPending ? 'Mise à jour...' : 'Mettre à jour le mot de passe'}
+              </button>
+            </div>
+          </form>
+        )}
 
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 sm:p-6">
           <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">Rôles & Permissions actives</h2>

@@ -4,6 +4,7 @@ import { ValidationError } from '../../shared/errors.ts';
 import {
   createUserSchema,
   listUsersQuerySchema,
+  setUserLocalPasswordSchema,
   updateRolePermissionsSchema,
   updateUserSchema,
 } from './user.schema.ts';
@@ -107,6 +108,32 @@ usersRouter.delete(
         throw new ValidationError('Identifiant utilisateur invalide.');
       }
       await userService.deleteUser(id, {
+        id: req.currentUser!.id,
+        email: req.currentUser!.email,
+        ipAddress: req.ip,
+      });
+      res.status(204).send();
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+usersRouter.put(
+  '/:id/local-password',
+  requireAuth,
+  requirePermission('users:write'),
+  async (req, res, next) => {
+    try {
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id <= 0) {
+        throw new ValidationError('Identifiant utilisateur invalide.');
+      }
+      const parsed = setUserLocalPasswordSchema.safeParse(req.body);
+      if (!parsed.success) {
+        throw new ValidationError('Mot de passe local invalide.', parsed.error.flatten());
+      }
+      await userService.setUserLocalPassword(id, parsed.data.password, {
         id: req.currentUser!.id,
         email: req.currentUser!.email,
         ipAddress: req.ip,

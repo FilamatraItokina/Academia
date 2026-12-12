@@ -1,33 +1,36 @@
-import { relations } from 'drizzle-orm';
+import { relations, sql } from 'drizzle-orm';
 import {
-  boolean,
-  date,
   index,
   integer,
-  jsonb,
-  numeric,
-  pgTable,
   primaryKey,
-  serial,
+  sqliteTable,
   text,
-  timestamp,
   uniqueIndex,
-} from 'drizzle-orm/pg-core';
+} from 'drizzle-orm/sqlite-core';
 
-export const users = pgTable(
+const nowMsSql = sql`(unixepoch() * 1000)`;
+
+export const users = sqliteTable(
   'users',
   {
-    id: serial('id').primaryKey(),
+    id: integer('id').primaryKey({ autoIncrement: true }),
     uid: text('uid').unique(),
     email: text('email').notNull().unique(),
     firstName: text('first_name').notNull(),
     lastName: text('last_name').notNull(),
     phone: text('phone'),
     avatarUrl: text('avatar_url'),
-    isActive: boolean('is_active').notNull().default(true),
-    lastLoginAt: timestamp('last_login_at'),
-    createdAt: timestamp('created_at').defaultNow().notNull(),
-    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+    isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
+    lastLoginAt: integer('last_login_at', { mode: 'timestamp_ms' }),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .$onUpdate(() => new Date())
+      .notNull(),
   },
   (table) => [
     index('users_email_idx').on(table.email),
@@ -35,23 +38,38 @@ export const users = pgTable(
   ]
 );
 
-export const roles = pgTable('roles', {
-  id: serial('id').primaryKey(),
+export const localCredentials = sqliteTable('local_credentials', {
+  userId: integer('user_id')
+    .references(() => users.id, { onDelete: 'cascade' })
+    .primaryKey(),
+  passwordHash: text('password_hash').notNull(),
+  updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+    .default(nowMsSql)
+    .$defaultFn(() => new Date())
+    .$onUpdate(() => new Date())
+    .notNull(),
+});
+
+export const roles = sqliteTable('roles', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
   code: text('code').notNull().unique(),
   name: text('name').notNull(),
   description: text('description').notNull(),
-  isSystem: boolean('is_system').notNull().default(true),
-  createdAt: timestamp('created_at').defaultNow().notNull(),
+  isSystem: integer('is_system', { mode: 'boolean' }).notNull().default(true),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' })
+    .default(nowMsSql)
+    .$defaultFn(() => new Date())
+    .notNull(),
 });
 
-export const permissions = pgTable('permissions', {
-  id: serial('id').primaryKey(),
+export const permissions = sqliteTable('permissions', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
   code: text('code').notNull().unique(),
   module: text('module').notNull(),
   description: text('description').notNull(),
 });
 
-export const rolePermissions = pgTable(
+export const rolePermissions = sqliteTable(
   'role_permissions',
   {
     roleId: integer('role_id')
@@ -64,7 +82,7 @@ export const rolePermissions = pgTable(
   (table) => [primaryKey({ columns: [table.roleId, table.permissionId] })]
 );
 
-export const userRoles = pgTable(
+export const userRoles = sqliteTable(
   'user_roles',
   {
     userId: integer('user_id')
@@ -73,13 +91,16 @@ export const userRoles = pgTable(
     roleId: integer('role_id')
       .references(() => roles.id, { onDelete: 'cascade' })
       .notNull(),
-    assignedAt: timestamp('assigned_at').defaultNow().notNull(),
+    assignedAt: integer('assigned_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .notNull(),
   },
   (table) => [primaryKey({ columns: [table.userId, table.roleId] })]
 );
 
-export const schoolSettings = pgTable('school_settings', {
-  id: serial('id').primaryKey(),
+export const schoolSettings = sqliteTable('school_settings', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
   schoolName: text('school_name').notNull().default('Lycée Académia'),
   schoolType: text('school_type').notNull().default('LYCEE_COLLEGE'),
   academicSystem: text('academic_system').notNull().default('TRIMESTER'),
@@ -88,13 +109,17 @@ export const schoolSettings = pgTable('school_settings', {
   address: text('address').notNull().default(''),
   phone: text('phone').notNull().default(''),
   email: text('email').notNull().default(''),
-  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+    .default(nowMsSql)
+    .$defaultFn(() => new Date())
+    .$onUpdate(() => new Date())
+    .notNull(),
 });
 
-export const auditLogs = pgTable(
+export const auditLogs = sqliteTable(
   'audit_logs',
   {
-    id: serial('id').primaryKey(),
+    id: integer('id').primaryKey({ autoIncrement: true }),
     actorUserId: integer('actor_user_id').references(() => users.id, {
       onDelete: 'set null',
     }),
@@ -102,9 +127,12 @@ export const auditLogs = pgTable(
     action: text('action').notNull(),
     entityType: text('entity_type').notNull(),
     entityId: text('entity_id'),
-    details: jsonb('details'),
+    details: text('details', { mode: 'json' }).$type<Record<string, unknown> | null>(),
     ipAddress: text('ip_address'),
-    createdAt: timestamp('created_at').defaultNow().notNull(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .notNull(),
   },
   (table) => [
     index('audit_logs_actor_idx').on(table.actorUserId),
@@ -117,36 +145,50 @@ export const auditLogs = pgTable(
 // MODULE 2 : ANNÉES SCOLAIRES & PÉRIODES
 // ==========================================
 
-export const academicYears = pgTable(
+export const academicYears = sqliteTable(
   'academic_years',
   {
-    id: serial('id').primaryKey(),
+    id: integer('id').primaryKey({ autoIncrement: true }),
     name: text('name').notNull().unique(),
-    startDate: date('start_date').notNull(),
-    endDate: date('end_date').notNull(),
+    startDate: text('start_date').notNull(),
+    endDate: text('end_date').notNull(),
     status: text('status').notNull().default('DRAFT'), // DRAFT | ACTIVE | CLOSED
-    closedAt: timestamp('closed_at'),
-    createdAt: timestamp('created_at').defaultNow().notNull(),
-    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+    closedAt: integer('closed_at', { mode: 'timestamp_ms' }),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .$onUpdate(() => new Date())
+      .notNull(),
   },
   (table) => [index('academic_years_status_idx').on(table.status)]
 );
 
-export const terms = pgTable(
+export const terms = sqliteTable(
   'terms',
   {
-    id: serial('id').primaryKey(),
+    id: integer('id').primaryKey({ autoIncrement: true }),
     academicYearId: integer('academic_year_id')
       .references(() => academicYears.id, { onDelete: 'cascade' })
       .notNull(),
     name: text('name').notNull(),
     termType: text('term_type').notNull().default('TRIMESTER'), // TRIMESTER | SEMESTER
     orderIndex: integer('order_index').notNull(),
-    startDate: date('start_date').notNull(),
-    endDate: date('end_date').notNull(),
-    isCurrent: boolean('is_current').notNull().default(false),
-    createdAt: timestamp('created_at').defaultNow().notNull(),
-    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+    startDate: text('start_date').notNull(),
+    endDate: text('end_date').notNull(),
+    isCurrent: integer('is_current', { mode: 'boolean' }).notNull().default(false),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .$onUpdate(() => new Date())
+      .notNull(),
   },
   (table) => [
     uniqueIndex('terms_year_order_uidx').on(table.academicYearId, table.orderIndex),
@@ -157,45 +199,66 @@ export const terms = pgTable(
 // MODULE 3 : NIVEAUX, SÉRIES, SALLES & CLASSES
 // ==========================================
 
-export const levels = pgTable(
+export const levels = sqliteTable(
   'levels',
   {
-    id: serial('id').primaryKey(),
+    id: integer('id').primaryKey({ autoIncrement: true }),
     code: text('code').notNull().unique(),
     name: text('name').notNull(),
     cycle: text('cycle').notNull().default('COLLEGE'), // COLLEGE | LYCEE
     orderIndex: integer('order_index').notNull(),
-    createdAt: timestamp('created_at').defaultNow().notNull(),
-    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .$onUpdate(() => new Date())
+      .notNull(),
   },
   (table) => [index('levels_order_idx').on(table.orderIndex)]
 );
 
-export const series = pgTable('series', {
-  id: serial('id').primaryKey(),
+export const series = sqliteTable('series', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
   code: text('code').notNull().unique(),
   name: text('name').notNull(),
   description: text('description').notNull().default(''),
-  createdAt: timestamp('created_at').defaultNow().notNull(),
-  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' })
+    .default(nowMsSql)
+    .$defaultFn(() => new Date())
+    .notNull(),
+  updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+    .default(nowMsSql)
+    .$defaultFn(() => new Date())
+    .$onUpdate(() => new Date())
+    .notNull(),
 });
 
-export const classrooms = pgTable('classrooms', {
-  id: serial('id').primaryKey(),
+export const classrooms = sqliteTable('classrooms', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
   code: text('code').notNull().unique(),
   name: text('name').notNull(),
   building: text('building').notNull().default('Bâtiment principal'),
   capacity: integer('capacity').notNull().default(35),
   roomType: text('room_type').notNull().default('CLASSROOM'), // CLASSROOM | LAB | IT_ROOM | EXAM_HALL
-  isActive: boolean('is_active').notNull().default(true),
-  createdAt: timestamp('created_at').defaultNow().notNull(),
-  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' })
+    .default(nowMsSql)
+    .$defaultFn(() => new Date())
+    .notNull(),
+  updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+    .default(nowMsSql)
+    .$defaultFn(() => new Date())
+    .$onUpdate(() => new Date())
+    .notNull(),
 });
 
-export const classes = pgTable(
+export const classes = sqliteTable(
   'classes',
   {
-    id: serial('id').primaryKey(),
+    id: integer('id').primaryKey({ autoIncrement: true }),
     name: text('name').notNull(),
     academicYearId: integer('academic_year_id')
       .references(() => academicYears.id, { onDelete: 'restrict' })
@@ -210,9 +273,16 @@ export const classes = pgTable(
       onDelete: 'set null',
     }),
     capacity: integer('capacity').notNull().default(35),
-    isArchived: boolean('is_archived').notNull().default(false),
-    createdAt: timestamp('created_at').defaultNow().notNull(),
-    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+    isArchived: integer('is_archived', { mode: 'boolean' }).notNull().default(false),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .$onUpdate(() => new Date())
+      .notNull(),
   },
   (table) => [
     uniqueIndex('classes_year_name_uidx').on(table.academicYearId, table.name),
@@ -221,9 +291,20 @@ export const classes = pgTable(
   ]
 );
 
-export const usersRelations = relations(users, ({ many }) => ({
+export const usersRelations = relations(users, ({ one, many }) => ({
+  localCredential: one(localCredentials, {
+    fields: [users.id],
+    references: [localCredentials.userId],
+  }),
   userRoles: many(userRoles),
   auditLogs: many(auditLogs),
+}));
+
+export const localCredentialsRelations = relations(localCredentials, ({ one }) => ({
+  user: one(users, {
+    fields: [localCredentials.userId],
+    references: [users.id],
+  }),
 }));
 
 export const rolesRelations = relations(roles, ({ many }) => ({
@@ -313,16 +394,16 @@ export const classesRelations = relations(classes, ({ one, many }) => ({
 // MODULE 4 : ÉLÈVES & INSCRIPTIONS ANNUELLES
 // ==========================================
 
-export const students = pgTable(
+export const students = sqliteTable(
   'students',
   {
-    id: serial('id').primaryKey(),
+    id: integer('id').primaryKey({ autoIncrement: true }),
     matricule: text('matricule').notNull().unique(),
     userId: integer('user_id').references(() => users.id, { onDelete: 'set null' }),
     firstName: text('first_name').notNull(),
     lastName: text('last_name').notNull(),
     gender: text('gender').notNull(), // M | F
-    dateOfBirth: date('date_of_birth').notNull(),
+    dateOfBirth: text('date_of_birth').notNull(),
     placeOfBirth: text('place_of_birth').notNull().default(''),
     nationality: text('nationality').notNull().default(''),
     address: text('address').notNull().default(''),
@@ -330,10 +411,17 @@ export const students = pgTable(
     email: text('email').notNull().default(''),
     photoUrl: text('photo_url'),
     medicalNotes: text('medical_notes').notNull().default(''),
-    isArchived: boolean('is_archived').notNull().default(false),
-    archivedAt: timestamp('archived_at'),
-    createdAt: timestamp('created_at').defaultNow().notNull(),
-    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+    isArchived: integer('is_archived', { mode: 'boolean' }).notNull().default(false),
+    archivedAt: integer('archived_at', { mode: 'timestamp_ms' }),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .$onUpdate(() => new Date())
+      .notNull(),
   },
   (table) => [
     index('students_name_idx').on(table.lastName, table.firstName),
@@ -341,10 +429,10 @@ export const students = pgTable(
   ]
 );
 
-export const enrollments = pgTable(
+export const enrollments = sqliteTable(
   'enrollments',
   {
-    id: serial('id').primaryKey(),
+    id: integer('id').primaryKey({ autoIncrement: true }),
     studentId: integer('student_id')
       .references(() => students.id, { onDelete: 'cascade' })
       .notNull(),
@@ -354,11 +442,18 @@ export const enrollments = pgTable(
     classId: integer('class_id')
       .references(() => classes.id, { onDelete: 'restrict' })
       .notNull(),
-    enrollmentDate: date('enrollment_date').notNull(),
+    enrollmentDate: text('enrollment_date').notNull(),
     status: text('status').notNull().default('ACTIVE'), // ACTIVE | TRANSFERRED | WITHDRAWN | COMPLETED
     notes: text('notes').notNull().default(''),
-    createdAt: timestamp('created_at').defaultNow().notNull(),
-    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .$onUpdate(() => new Date())
+      .notNull(),
   },
   (table) => [
     uniqueIndex('enrollments_student_year_uidx').on(table.studentId, table.academicYearId),
@@ -371,10 +466,10 @@ export const enrollments = pgTable(
 // MODULE 5 : ENSEIGNANTS
 // ==========================================
 
-export const teachers = pgTable(
+export const teachers = sqliteTable(
   'teachers',
   {
-    id: serial('id').primaryKey(),
+    id: integer('id').primaryKey({ autoIncrement: true }),
     employeeCode: text('employee_code').notNull().unique(),
     userId: integer('user_id').references(() => users.id, { onDelete: 'set null' }),
     firstName: text('first_name').notNull(),
@@ -384,10 +479,17 @@ export const teachers = pgTable(
     specialty: text('specialty').notNull(),
     qualification: text('qualification').notNull().default(''),
     contractType: text('contract_type').notNull().default('PERMANENT'), // PERMANENT | CONTRACT | PART_TIME
-    hireDate: date('hire_date'),
-    isActive: boolean('is_active').notNull().default(true),
-    createdAt: timestamp('created_at').defaultNow().notNull(),
-    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+    hireDate: text('hire_date'),
+    isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .$onUpdate(() => new Date())
+      .notNull(),
   },
   (table) => [
     index('teachers_name_idx').on(table.lastName, table.firstName),
@@ -399,10 +501,10 @@ export const teachers = pgTable(
 // MODULE 6 : PARENTS & RESPONSABLES LÉGAUX
 // ==========================================
 
-export const guardians = pgTable(
+export const guardians = sqliteTable(
   'guardians',
   {
-    id: serial('id').primaryKey(),
+    id: integer('id').primaryKey({ autoIncrement: true }),
     userId: integer('user_id').references(() => users.id, { onDelete: 'set null' }),
     firstName: text('first_name').notNull(),
     lastName: text('last_name').notNull(),
@@ -411,13 +513,20 @@ export const guardians = pgTable(
     secondaryPhone: text('secondary_phone').notNull().default(''),
     address: text('address').notNull().default(''),
     profession: text('profession').notNull().default(''),
-    createdAt: timestamp('created_at').defaultNow().notNull(),
-    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .$onUpdate(() => new Date())
+      .notNull(),
   },
   (table) => [index('guardians_name_idx').on(table.lastName, table.firstName)]
 );
 
-export const studentGuardians = pgTable(
+export const studentGuardians = sqliteTable(
   'student_guardians',
   {
     studentId: integer('student_id')
@@ -427,10 +536,13 @@ export const studentGuardians = pgTable(
       .references(() => guardians.id, { onDelete: 'cascade' })
       .notNull(),
     relationship: text('relationship').notNull().default('LEGAL_GUARDIAN'), // FATHER | MOTHER | LEGAL_GUARDIAN | OTHER
-    isPrimaryContact: boolean('is_primary_contact').notNull().default(false),
-    hasLegalCustody: boolean('has_legal_custody').notNull().default(true),
-    canPickup: boolean('can_pickup').notNull().default(true),
-    createdAt: timestamp('created_at').defaultNow().notNull(),
+    isPrimaryContact: integer('is_primary_contact', { mode: 'boolean' }).notNull().default(false),
+    hasLegalCustody: integer('has_legal_custody', { mode: 'boolean' }).notNull().default(true),
+    canPickup: integer('can_pickup', { mode: 'boolean' }).notNull().default(true),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .notNull(),
   },
   (table) => [primaryKey({ columns: [table.studentId, table.guardianId] })]
 );
@@ -480,10 +592,10 @@ export const studentGuardiansRelations = relations(studentGuardians, ({ one }) =
 // MODULE 8 (SOCLE TEMPS RÉEL) : PRÉSENCES & ABSENCES
 // ==========================================
 
-export const studentAttendances = pgTable(
+export const studentAttendances = sqliteTable(
   'student_attendances',
   {
-    id: serial('id').primaryKey(),
+    id: integer('id').primaryKey({ autoIncrement: true }),
     studentId: integer('student_id')
       .references(() => students.id, { onDelete: 'cascade' })
       .notNull(),
@@ -493,15 +605,22 @@ export const studentAttendances = pgTable(
     academicYearId: integer('academic_year_id')
       .references(() => academicYears.id, { onDelete: 'restrict' })
       .notNull(),
-    attendanceDate: date('attendance_date').notNull(),
+    attendanceDate: text('attendance_date').notNull(),
     status: text('status').notNull().default('PRESENT'), // PRESENT | ABSENT | LATE | EXCUSED
     reason: text('reason').notNull().default(''),
-    isJustified: boolean('is_justified').notNull().default(false),
+    isJustified: integer('is_justified', { mode: 'boolean' }).notNull().default(false),
     recordedByUserId: integer('recorded_by_user_id').references(() => users.id, {
       onDelete: 'set null',
     }),
-    createdAt: timestamp('created_at').defaultNow().notNull(),
-    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .$onUpdate(() => new Date())
+      .notNull(),
   },
   (table) => [
     uniqueIndex('student_attendances_student_date_uidx').on(
@@ -542,15 +661,15 @@ export const studentAttendancesRelations = relations(studentAttendances, ({ one 
 // NOTIFICATIONS & ÉVÉNEMENTS SCOLAIRES À VENIR
 // ==========================================
 
-export const schoolEvents = pgTable(
+export const schoolEvents = sqliteTable(
   'school_events',
   {
-    id: serial('id').primaryKey(),
+    id: integer('id').primaryKey({ autoIncrement: true }),
     title: text('title').notNull(),
     category: text('category').notNull().default('OTHER'), // EXAM | MEETING | HOLIDAY | OTHER
     description: text('description').notNull().default(''),
-    startDate: date('start_date').notNull(),
-    endDate: date('end_date'),
+    startDate: text('start_date').notNull(),
+    endDate: text('end_date'),
     startTime: text('start_time').notNull().default(''),
     location: text('location').notNull().default(''),
     targetAudience: text('target_audience').notNull().default('ALL'), // ALL | STAFF | TEACHERS | STUDENTS_PARENTS
@@ -560,8 +679,15 @@ export const schoolEvents = pgTable(
     createdByUserId: integer('created_by_user_id').references(() => users.id, {
       onDelete: 'set null',
     }),
-    createdAt: timestamp('created_at').defaultNow().notNull(),
-    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .$onUpdate(() => new Date())
+      .notNull(),
   },
   (table) => [
     index('school_events_start_date_idx').on(table.startDate),
@@ -584,20 +710,25 @@ export const schoolEventsRelations = relations(schoolEvents, ({ one }) => ({
 // PHASE 2 — MODULE 7 : MATIÈRES, COEFFICIENTS & AFFECTATIONS
 // ==========================================
 
-export const subjects = pgTable(
+export const subjects = sqliteTable(
   'subjects',
   {
-    id: serial('id').primaryKey(),
+    id: integer('id').primaryKey({ autoIncrement: true }),
     code: text('code').notNull().unique(),
     name: text('name').notNull(),
     department: text('department').notNull().default('Général'),
-    defaultCoefficient: numeric('default_coefficient', { precision: 4, scale: 1 })
-      .notNull()
-      .default('1.0'),
+    defaultCoefficient: text('default_coefficient').notNull().default('1.0'),
     description: text('description').notNull().default(''),
-    isActive: boolean('is_active').notNull().default(true),
-    createdAt: timestamp('created_at').defaultNow().notNull(),
-    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+    isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .$onUpdate(() => new Date())
+      .notNull(),
   },
   (table) => [
     index('subjects_name_idx').on(table.name),
@@ -605,10 +736,10 @@ export const subjects = pgTable(
   ]
 );
 
-export const classSubjects = pgTable(
+export const classSubjects = sqliteTable(
   'class_subjects',
   {
-    id: serial('id').primaryKey(),
+    id: integer('id').primaryKey({ autoIncrement: true }),
     classId: integer('class_id')
       .references(() => classes.id, { onDelete: 'cascade' })
       .notNull(),
@@ -618,11 +749,18 @@ export const classSubjects = pgTable(
     teacherId: integer('teacher_id').references(() => teachers.id, {
       onDelete: 'set null',
     }),
-    coefficient: numeric('coefficient', { precision: 4, scale: 1 }).notNull().default('1.0'),
-    weeklyHours: numeric('weekly_hours', { precision: 4, scale: 1 }).notNull().default('2.0'),
-    isOptional: boolean('is_optional').notNull().default(false),
-    createdAt: timestamp('created_at').defaultNow().notNull(),
-    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+    coefficient: text('coefficient').notNull().default('1.0'),
+    weeklyHours: text('weekly_hours').notNull().default('2.0'),
+    isOptional: integer('is_optional', { mode: 'boolean' }).notNull().default(false),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .$onUpdate(() => new Date())
+      .notNull(),
   },
   (table) => [
     uniqueIndex('class_subjects_class_subject_uidx').on(table.classId, table.subjectId),
@@ -657,10 +795,10 @@ export const classSubjectsRelations = relations(classSubjects, ({ one, many }) =
 // PHASE 2 — MODULE 8 : ÉVALUATIONS & NOTES
 // ==========================================
 
-export const assessments = pgTable(
+export const assessments = sqliteTable(
   'assessments',
   {
-    id: serial('id').primaryKey(),
+    id: integer('id').primaryKey({ autoIncrement: true }),
     classSubjectId: integer('class_subject_id')
       .references(() => classSubjects.id, { onDelete: 'cascade' })
       .notNull(),
@@ -669,16 +807,23 @@ export const assessments = pgTable(
       .notNull(),
     title: text('title').notNull(),
     assessmentType: text('assessment_type').notNull().default('TEST'), // QUIZ | TEST | EXAM | ORAL | PRACTICAL
-    assessmentDate: date('assessment_date').notNull(),
-    maxScore: numeric('max_score', { precision: 5, scale: 2 }).notNull().default('20.00'),
-    weight: numeric('weight', { precision: 4, scale: 2 }).notNull().default('1.00'),
+    assessmentDate: text('assessment_date').notNull(),
+    maxScore: text('max_score').notNull().default('20.00'),
+    weight: text('weight').notNull().default('1.00'),
     description: text('description').notNull().default(''),
-    isPublished: boolean('is_published').notNull().default(false),
+    isPublished: integer('is_published', { mode: 'boolean' }).notNull().default(false),
     createdByUserId: integer('created_by_user_id').references(() => users.id, {
       onDelete: 'set null',
     }),
-    createdAt: timestamp('created_at').defaultNow().notNull(),
-    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .$onUpdate(() => new Date())
+      .notNull(),
   },
   (table) => [
     index('assessments_class_subject_idx').on(table.classSubjectId),
@@ -687,24 +832,31 @@ export const assessments = pgTable(
   ]
 );
 
-export const grades = pgTable(
+export const grades = sqliteTable(
   'grades',
   {
-    id: serial('id').primaryKey(),
+    id: integer('id').primaryKey({ autoIncrement: true }),
     assessmentId: integer('assessment_id')
       .references(() => assessments.id, { onDelete: 'cascade' })
       .notNull(),
     studentId: integer('student_id')
       .references(() => students.id, { onDelete: 'cascade' })
       .notNull(),
-    score: numeric('score', { precision: 6, scale: 2 }),
-    isAbsent: boolean('is_absent').notNull().default(false),
+    score: text('score'),
+    isAbsent: integer('is_absent', { mode: 'boolean' }).notNull().default(false),
     comment: text('comment').notNull().default(''),
     gradedByUserId: integer('graded_by_user_id').references(() => users.id, {
       onDelete: 'set null',
     }),
-    createdAt: timestamp('created_at').defaultNow().notNull(),
-    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .$onUpdate(() => new Date())
+      .notNull(),
   },
   (table) => [
     uniqueIndex('grades_assessment_student_uidx').on(table.assessmentId, table.studentId),
@@ -747,10 +899,10 @@ export const gradesRelations = relations(grades, ({ one }) => ({
 // PHASE 2 — MODULE 9 : BULLETINS SCOLAIRES & PDF
 // ==========================================
 
-export const reportCards = pgTable(
+export const reportCards = sqliteTable(
   'report_cards',
   {
-    id: serial('id').primaryKey(),
+    id: integer('id').primaryKey({ autoIncrement: true }),
     studentId: integer('student_id')
       .references(() => students.id, { onDelete: 'cascade' })
       .notNull(),
@@ -760,8 +912,8 @@ export const reportCards = pgTable(
     termId: integer('term_id')
       .references(() => terms.id, { onDelete: 'restrict' })
       .notNull(),
-    generalAverage: numeric('general_average', { precision: 5, scale: 2 }),
-    classAverage: numeric('class_average', { precision: 5, scale: 2 }),
+    generalAverage: text('general_average'),
+    classAverage: text('class_average'),
     rank: integer('rank'),
     totalStudents: integer('total_students').notNull().default(0),
     absencesCount: integer('absences_count').notNull().default(0),
@@ -772,9 +924,16 @@ export const reportCards = pgTable(
     validatedByUserId: integer('validated_by_user_id').references(() => users.id, {
       onDelete: 'set null',
     }),
-    validatedAt: timestamp('validated_at'),
-    createdAt: timestamp('created_at').defaultNow().notNull(),
-    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+    validatedAt: integer('validated_at', { mode: 'timestamp_ms' }),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .$onUpdate(() => new Date())
+      .notNull(),
   },
   (table) => [
     uniqueIndex('report_cards_student_term_uidx').on(table.studentId, table.termId),
@@ -782,21 +941,25 @@ export const reportCards = pgTable(
   ]
 );
 
-export const reportCardSubjectRemarks = pgTable(
+export const reportCardSubjectRemarks = sqliteTable(
   'report_card_subject_remarks',
   {
-    id: serial('id').primaryKey(),
+    id: integer('id').primaryKey({ autoIncrement: true }),
     reportCardId: integer('report_card_id')
       .references(() => reportCards.id, { onDelete: 'cascade' })
       .notNull(),
     classSubjectId: integer('class_subject_id')
       .references(() => classSubjects.id, { onDelete: 'cascade' })
       .notNull(),
-    subjectAverage: numeric('subject_average', { precision: 5, scale: 2 }),
-    classSubjectAverage: numeric('class_subject_average', { precision: 5, scale: 2 }),
-    coefficient: numeric('coefficient', { precision: 4, scale: 1 }).notNull().default('1.0'),
+    subjectAverage: text('subject_average'),
+    classSubjectAverage: text('class_subject_average'),
+    coefficient: text('coefficient').notNull().default('1.0'),
     teacherRemark: text('teacher_remark').notNull().default(''),
-    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .$onUpdate(() => new Date())
+      .notNull(),
   },
   (table) => [
     uniqueIndex('report_card_remarks_card_cs_uidx').on(
@@ -844,10 +1007,10 @@ export const reportCardSubjectRemarksRelations = relations(
 // PHASE 3 : EMPLOIS DU TEMPS HEBDOMADAIRES
 // ==========================================
 
-export const timetableSlots = pgTable(
+export const timetableSlots = sqliteTable(
   'timetable_slots',
   {
-    id: serial('id').primaryKey(),
+    id: integer('id').primaryKey({ autoIncrement: true }),
     classSubjectId: integer('class_subject_id')
       .references(() => classSubjects.id, { onDelete: 'cascade' })
       .notNull(),
@@ -862,8 +1025,15 @@ export const timetableSlots = pgTable(
     createdByUserId: integer('created_by_user_id').references(() => users.id, {
       onDelete: 'set null',
     }),
-    createdAt: timestamp('created_at').defaultNow().notNull(),
-    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .$onUpdate(() => new Date())
+      .notNull(),
   },
   (table) => [
     index('timetable_slots_class_subject_idx').on(table.classSubjectId),
@@ -886,8 +1056,3 @@ export const timetableSlotsRelations = relations(timetableSlots, ({ one }) => ({
     references: [users.id],
   }),
 }));
-
-
-
-
-

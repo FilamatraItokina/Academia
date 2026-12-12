@@ -1,12 +1,13 @@
 import { Download, Share, Smartphone, X } from 'lucide-react';
 import { useState } from 'react';
 import { usePWAInstall } from '../../hooks/usePWAInstall.ts';
+import { isTauri } from '../../lib/tauri.ts';
 
 export function PWAInstallButton({ compact = false }: { compact?: boolean }) {
   const { canInstallNatively, isIOS, isInstalled, promptInstall } = usePWAInstall();
   const [showGuideModal, setShowGuideModal] = useState(false);
 
-  if (isInstalled) {
+  if (isInstalled || isTauri()) {
     return null;
   }
 

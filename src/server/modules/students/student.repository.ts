@@ -1,4 +1,4 @@
-import { and, count, desc, eq, ilike, inArray, or } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, or } from 'drizzle-orm';
 import { db } from '../../../db/index.ts';
 import {
   academicYears,
@@ -13,7 +13,7 @@ import {
   studentGuardians,
   students,
 } from '../../../db/schema.ts';
-import { escapeLikePattern } from '../../shared/sanitize.ts';
+import { ciLike, escapeLikePattern } from '../../shared/sanitize.ts';
 import type { CreateStudentInput, ListStudentsQuery, UpdateStudentInput } from './student.schema.ts';
 import type {
   EnrollmentItem,
@@ -112,7 +112,7 @@ export async function generateNextMatricule(prefixYear = new Date().getFullYear(
     const rows = await db
       .select({ matricule: students.matricule })
       .from(students)
-      .where(ilike(students.matricule, `${prefix}%`))
+      .where(ciLike(students.matricule, `${prefix}%`))
       .orderBy(desc(students.id))
       .limit(50);
 
@@ -144,10 +144,10 @@ export async function findStudents(
       const pattern = `%${escapeLikePattern(query.search)}%`;
       conditions.push(
         or(
-          ilike(students.matricule, pattern),
-          ilike(students.firstName, pattern),
-          ilike(students.lastName, pattern),
-          ilike(students.email, pattern)
+          ciLike(students.matricule, pattern),
+          ciLike(students.firstName, pattern),
+          ciLike(students.lastName, pattern),
+          ciLike(students.email, pattern)
         )
       );
     }

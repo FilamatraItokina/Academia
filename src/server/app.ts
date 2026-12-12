@@ -1,6 +1,6 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
-import { pool } from '../db/index.ts';
+import { checkDatabaseHealth } from '../db/index.ts';
 import { errorHandler } from './middleware/errorHandler.ts';
 import { academicYearsRouter } from './modules/academic-years/academic-year.routes.ts';
 import { attendanceRouter } from './modules/attendance/attendance.routes.ts';
@@ -49,6 +49,17 @@ export function createApiApp() {
       .map((origin) => origin.trim().replace(/\/+$/, ''))
       .filter(Boolean)
   );
+  if (process.env.ACADEMIA_DESKTOP_TAURI === 'true') {
+    for (const tauriOrigin of [
+      'http://tauri.localhost',
+      'https://tauri.localhost',
+      'tauri://localhost',
+      'http://localhost:3000',
+      'http://127.0.0.1:3000',
+    ]) {
+      allowedOrigins.add(tauriOrigin);
+    }
+  }
 
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
@@ -72,9 +83,9 @@ export function createApiApp() {
   app.use(express.json({ limit: '2mb' }));
 
   app.get('/healthz', (_req, res) => {
-    void pool.query('SELECT 1')
-      .then(() => res.status(200).json({ status: 'ok', database: 'ok' }))
-      .catch(() => res.status(503).json({ status: 'error', database: 'unavailable' }));
+    void checkDatabaseHealth()
+      .then(() => res.status(200).json({ status: 'ok', database: 'ok', engine: 'sqlite' }))
+      .catch(() => res.status(503).json({ status: 'error', database: 'unavailable', engine: 'sqlite' }));
   });
 
   const rateLimitMessage = {

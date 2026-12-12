@@ -10,7 +10,6 @@ import {
   Unlock,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { auth } from '../../../lib/firebase.ts';
 import { AppLayout } from '../../components/layout/AppLayout.tsx';
 import { DetailDrawer } from '../../components/ui/DetailDrawer.tsx';
 import {
@@ -21,7 +20,8 @@ import {
 } from '../../components/ui/States.tsx';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { useToast } from '../../context/ToastContext.tsx';
-import { apiFetch, apiUrl, ApiClientError } from '../../services/apiClient.ts';
+import { initBackendBaseUrl, isTauri, saveBinaryFile } from '../../lib/tauri.ts';
+import { apiFetch, apiUrl, ApiClientError, getAccessToken } from '../../services/apiClient.ts';
 import type {
   AcademicYearItem,
   ClassItem,
@@ -45,9 +45,11 @@ async function downloadReportCardFile(
   format: 'pdf' | 'docx',
   fallbackFilename: string
 ): Promise<void> {
-  const user = auth.currentUser;
-  if (!user) throw new Error('Session expirée.');
-  const token = await user.getIdToken();
+  if (isTauri()) {
+    await initBackendBaseUrl();
+  }
+  const token = await getAccessToken();
+  if (!token) throw new Error('Session expirée.');
   const res = await fetch(apiUrl(`/report-cards/${cardId}/${format}`), {
     headers: { Authorization: `Bearer ${token}` },
   });
@@ -59,14 +61,7 @@ async function downloadReportCardFile(
     );
   }
   const blob = await res.blob();
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = fallbackFilename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
+  await saveBinaryFile(blob, fallbackFilename);
 }
 
 export function ReportCardsPage() {

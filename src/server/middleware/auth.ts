@@ -2,6 +2,10 @@ import type { NextFunction, Request, Response } from 'express';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { adminAuth } from '../../lib/firebase-admin.ts';
 import { recordAuditEvent } from '../modules/audit/audit.service.ts';
+import {
+  isLocalSessionToken,
+  verifyLocalSessionToken,
+} from '../modules/auth/local-auth.ts';
 import * as userRepo from '../modules/users/user.repository.ts';
 import type { UserWithRoles } from '../modules/users/user.types.ts';
 import { ForbiddenError, UnauthorizedError } from '../shared/errors.ts';
@@ -30,6 +34,31 @@ export async function requireAuth(
     const token = authHeader.slice('Bearer '.length).trim();
     if (!token) {
       throw new UnauthorizedError('Jeton d’authentification invalide.');
+    }
+
+    if (process.env.LOCAL_SINGLE_PC_MODE === 'true' && isLocalSessionToken(token)) {
+      const localPayload = verifyLocalSessionToken(token);
+      if (!localPayload) {
+        throw new UnauthorizedError('Session locale expirée ou jeton invalide.');
+      }
+
+      const localUser = await userRepo.findUserById(localPayload.userId);
+      if (!localUser || localUser.email.toLowerCase() !== localPayload.email) {
+        throw new UnauthorizedError('Compte local introuvable ou invalide.');
+      }
+      if (!localUser.isActive) {
+        throw new ForbiddenError(
+          'Ce compte est désactivé ou en attente d’activation par un administrateur.'
+        );
+      }
+
+      req.currentUser = localUser;
+      next();
+      return;
+    }
+
+    if (!adminAuth) {
+      throw new UnauthorizedError('Authentification distante indisponible en mode hors ligne.');
     }
 
     let decoded: DecodedIdToken;

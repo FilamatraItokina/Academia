@@ -1,49 +1,100 @@
-import { drizzle } from 'drizzle-orm/node-postgres';
-import { Pool } from 'pg';
+import { createClient, type Client } from '@libsql/client';
+import { drizzle } from 'drizzle-orm/libsql';
+import { migrate } from 'drizzle-orm/libsql/migrator';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as schema from './schema.ts';
 
 declare global {
-  var _postgresPool: Pool | undefined;
+  var _sqliteClient: Client | undefined;
+  var _sqliteInitPromise: Promise<void> | undefined;
 }
 
-export const createPool = (): Pool => {
-  if (!global._postgresPool) {
-    const sqlHost = process.env.SQL_HOST ?? '';
-    const isLocalOrSocketHost =
-      sqlHost.startsWith('/') ||
-      sqlHost === 'localhost' ||
-      sqlHost === '127.0.0.1' ||
-      sqlHost === 'postgres';
-    const sslEnabled =
-      process.env.SQL_SSL === 'true'
-        ? true
-        : process.env.SQL_SSL === 'false' ||
-            process.env.LOCAL_SINGLE_PC_MODE === 'true' ||
-            isLocalOrSocketHost
-          ? false
-          : process.env.NODE_ENV === 'production';
-    const sslConfig = sslEnabled
-      ? { rejectUnauthorized: process.env.SQL_SSL_REJECT_UNAUTHORIZED !== 'false' }
-      : undefined;
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const projectRoot = path.resolve(__dirname, '../..');
 
-    global._postgresPool = new Pool({
-      host: process.env.SQL_HOST,
-      port: Number(process.env.SQL_PORT) || 5432,
-      user: process.env.SQL_USER,
-      password: process.env.SQL_PASSWORD,
-      database: process.env.SQL_DB_NAME,
-      max: 10,
-      connectionTimeoutMillis: 15000,
-      ...(sslConfig ? { ssl: sslConfig } : {}),
-    });
+export function resolveSqliteDatabasePath(): string {
+  const raw =
+    process.env.SQLITE_DB_PATH?.trim() ||
+    process.env.DATABASE_URL?.trim() ||
+    path.join(projectRoot, 'data', 'academia.db');
 
-    global._postgresPool.on('error', (err) => {
-      console.error('Unexpected error on idle SQL pool client:', err);
-    });
+  if (raw === ':memory:' || raw === 'file::memory:') {
+    return ':memory:';
   }
-  return global._postgresPool;
+
+  if (raw.startsWith('file://')) {
+    return fileURLToPath(raw);
+  }
+  if (raw.startsWith('file:')) {
+    const stripped = raw.slice('file:'.length);
+    return path.isAbsolute(stripped) ? stripped : path.resolve(projectRoot, stripped);
+  }
+
+  return path.isAbsolute(raw) ? raw : path.resolve(projectRoot, raw);
+}
+
+export function resolveSqliteConnectionUrl(): string {
+  const dbPath = resolveSqliteDatabasePath();
+  if (dbPath === ':memory:') {
+    return ':memory:';
+  }
+  fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+  return pathToFileURL(dbPath).href;
+}
+
+export const createSqliteClient = (): Client => {
+  if (!global._sqliteClient) {
+    const url = resolveSqliteConnectionUrl();
+    global._sqliteClient = createClient({ url });
+  }
+  return global._sqliteClient;
 };
 
-export const pool = createPool();
+export const sqliteClient = createSqliteClient();
 
-export const db = drizzle(pool, { schema });
+export const db = drizzle(sqliteClient, { schema });
+
+export async function initializeSqliteDatabase(): Promise<void> {
+  if (!global._sqliteInitPromise) {
+    global._sqliteInitPromise = (async () => {
+      await sqliteClient.execute('PRAGMA foreign_keys = ON');
+      await sqliteClient.execute('PRAGMA journal_mode = WAL');
+      await sqliteClient.execute('PRAGMA busy_timeout = 5000');
+
+      const candidates = [
+        path.resolve(projectRoot, 'drizzle'),
+        path.resolve(process.cwd(), 'drizzle'),
+      ];
+      const migrationsFolder = candidates.find((dir) =>
+        fs.existsSync(path.join(dir, 'meta', '_journal.json'))
+      );
+
+      if (!migrationsFolder) {
+        throw new Error(
+          `Dossier de migrations SQLite introuvable (${candidates.join(', ')}).`
+        );
+      }
+
+      await migrate(db, { migrationsFolder });
+      await sqliteClient.execute('PRAGMA foreign_keys = ON');
+    })().catch((err) => {
+      global._sqliteInitPromise = undefined;
+      throw err;
+    });
+  }
+  return global._sqliteInitPromise;
+}
+
+export async function checkDatabaseHealth(): Promise<void> {
+  await sqliteClient.execute('SELECT 1');
+}
+
+export async function closeDatabase(): Promise<void> {
+  if (global._sqliteClient) {
+    global._sqliteClient.close();
+    global._sqliteClient = undefined;
+    global._sqliteInitPromise = undefined;
+  }
+}

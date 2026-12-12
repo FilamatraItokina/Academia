@@ -15,7 +15,13 @@ import {
   type ReactNode,
 } from 'react';
 import { auth, googleAuthProvider } from '../../lib/firebase.ts';
-import { apiFetch, ApiClientError } from '../services/apiClient.ts';
+import { initBackendBaseUrl, isTauri } from '../lib/tauri.ts';
+import {
+  apiFetch,
+  ApiClientError,
+  getLocalAccessToken,
+  setLocalAccessToken,
+} from '../services/apiClient.ts';
 import {
   clearUserOfflineCaches,
   hydrateUserQueryCache,
@@ -24,12 +30,28 @@ import {
 } from '../services/offlineCache.ts';
 import type { UserProfile } from '../types/api.ts';
 
+export interface AuthModeState {
+  openTestAccess: boolean;
+  localSinglePcMode: boolean;
+  needsLocalSetup: boolean;
+  ready: boolean;
+}
+
 interface AuthContextValue {
   firebaseUser: FirebaseUser | null;
   profile: UserProfile | null;
   loading: boolean;
   authError: string | null;
+  authMode: AuthModeState;
+  isLocalSession: boolean;
   signInWithGoogle: () => Promise<void>;
+  signInWithLocalPassword: (email: string, password: string) => Promise<void>;
+  setupLocalAdmin: (payload: {
+    email: string;
+    firstName: string;
+    lastName: string;
+    password: string;
+  }) => Promise<void>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
   hasPermission: (code: string) => boolean;
@@ -43,14 +65,48 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [isLocalSession, setIsLocalSession] = useState(false);
+  const [authMode, setAuthMode] = useState<AuthModeState>({
+    openTestAccess: false,
+    localSinglePcMode: isTauri(),
+    needsLocalSetup: false,
+    ready: false,
+  });
   const activeUidRef = useRef<string | null>(null);
+
+  const refreshAuthMode = useCallback(async () => {
+    try {
+      if (isTauri()) {
+        await initBackendBaseUrl();
+      }
+      const [modeRes, localRes] = await Promise.all([
+        apiFetch<{ openTestAccess: boolean; localSinglePcMode: boolean }>('/auth/mode'),
+        apiFetch<{ localSinglePcMode: boolean; needsSetup: boolean }>('/auth/local-status').catch(
+          () => ({ localSinglePcMode: false, needsSetup: false })
+        ),
+      ]);
+      setAuthMode({
+        openTestAccess: Boolean(modeRes.openTestAccess),
+        localSinglePcMode: Boolean(modeRes.localSinglePcMode || localRes.localSinglePcMode),
+        needsLocalSetup: Boolean(localRes.needsSetup),
+        ready: true,
+      });
+    } catch {
+      setAuthMode((prev) => ({
+        ...prev,
+        localSinglePcMode: prev.localSinglePcMode || isTauri(),
+        ready: true,
+      }));
+    }
+  }, []);
 
   const loadBackendProfile = useCallback(async (uid?: string | null) => {
     try {
       setAuthError(null);
       const data = await apiFetch<{ user: UserProfile }>('/auth/me');
       setProfile(data.user);
-      const cacheUid = uid ?? auth.currentUser?.uid;
+      const cacheUid =
+        uid ?? (getLocalAccessToken() ? `local:${data.user.id}` : auth.currentUser?.uid);
       if (cacheUid) {
         writeCachedProfile(cacheUid, data.user);
       }
@@ -73,9 +129,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    void refreshAuthMode();
+  }, [refreshAuthMode]);
+
+  useEffect(() => {
+    if (isTauri()) {
+      setLoading(false);
+      return;
+    }
+
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       setFirebaseUser(user);
       if (user) {
+        setLocalAccessToken(null);
+        setIsLocalSession(false);
         if (activeUidRef.current && activeUidRef.current !== user.uid) {
           await clearUserOfflineCaches(queryClient, activeUidRef.current);
         }
@@ -84,7 +151,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           activeUidRef.current = user.uid;
         }
         await loadBackendProfile(user.uid);
-      } else {
+      } else if (!getLocalAccessToken()) {
         await clearUserOfflineCaches(queryClient, activeUidRef.current);
         activeUidRef.current = null;
         setProfile(null);
@@ -95,11 +162,91 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => unsubscribe();
   }, [loadBackendProfile, queryClient]);
 
+  const establishLocalSession = useCallback(
+    async (token: string, user: UserProfile) => {
+      setLocalAccessToken(token);
+      setIsLocalSession(true);
+      const localUid = `local:${user.id}`;
+      if (activeUidRef.current && activeUidRef.current !== localUid) {
+        await clearUserOfflineCaches(queryClient, activeUidRef.current);
+      }
+      if (activeUidRef.current !== localUid) {
+        hydrateUserQueryCache(queryClient, localUid);
+        activeUidRef.current = localUid;
+      }
+      writeCachedProfile(localUid, user);
+      setProfile(user);
+      setAuthError(null);
+      setAuthMode((prev) => ({
+        ...prev,
+        localSinglePcMode: true,
+        needsLocalSetup: false,
+        ready: true,
+      }));
+    },
+    [queryClient]
+  );
+
+  const setupLocalAdmin = useCallback(
+    async (payload: {
+      email: string;
+      firstName: string;
+      lastName: string;
+      password: string;
+    }) => {
+      setAuthError(null);
+      setLoading(true);
+      try {
+        const res = await apiFetch<{ token: string; user: UserProfile }>('/auth/local-setup', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+        await establishLocalSession(res.token, res.user);
+      } catch (err) {
+        setAuthError(
+          err instanceof ApiClientError
+            ? err.message
+            : 'Impossible de créer le compte administrateur local.'
+        );
+        throw err;
+      } finally {
+        setLoading(false);
+      }
+    },
+    [establishLocalSession]
+  );
+
+  const signInWithLocalPassword = useCallback(
+    async (email: string, password: string) => {
+      setAuthError(null);
+      setLoading(true);
+      try {
+        const res = await apiFetch<{ token: string; user: UserProfile }>('/auth/local-login', {
+          method: 'POST',
+          body: JSON.stringify({ email, password }),
+        });
+        await establishLocalSession(res.token, res.user);
+      } catch (err) {
+        setAuthError(
+          err instanceof ApiClientError
+            ? err.message
+            : 'Connexion locale impossible. Vérifiez vos identifiants.'
+        );
+        throw err;
+      } finally {
+        setLoading(false);
+      }
+    },
+    [establishLocalSession]
+  );
+
   const signInWithGoogle = useCallback(async () => {
     setAuthError(null);
     setLoading(true);
     try {
       const cred = await signInWithPopup(auth, googleAuthProvider);
+      setLocalAccessToken(null);
+      setIsLocalSession(false);
       if (activeUidRef.current && activeUidRef.current !== cred.user.uid) {
         await clearUserOfflineCaches(queryClient, activeUidRef.current);
       }
@@ -126,19 +273,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [loadBackendProfile, queryClient]);
 
   const signOut = useCallback(async () => {
-    const currentUid = auth.currentUser?.uid ?? activeUidRef.current;
-    if (profile && navigator.onLine) {
+    const currentUid = activeUidRef.current ?? auth.currentUser?.uid ?? null;
+    if (profile && (getLocalAccessToken() || navigator.onLine)) {
       await apiFetch('/auth/session-audit', {
         method: 'POST',
         body: JSON.stringify({ event: 'AUTH_LOGOUT' }),
       }).catch(() => undefined);
     }
+    setLocalAccessToken(null);
+    setIsLocalSession(false);
     await clearUserOfflineCaches(queryClient, currentUid);
     activeUidRef.current = null;
-    await firebaseSignOut(auth);
+    if (!isTauri()) {
+      await firebaseSignOut(auth).catch(() => undefined);
+    }
     setProfile(null);
     setAuthError(null);
-  }, [profile, queryClient]);
+    await refreshAuthMode();
+  }, [profile, queryClient, refreshAuthMode]);
 
   const hasPermission = useCallback(
     (code: string) => {
@@ -154,7 +306,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         profile,
         loading,
         authError,
+        authMode,
+        isLocalSession,
         signInWithGoogle,
+        signInWithLocalPassword,
+        setupLocalAdmin,
         signOut,
         refreshProfile: loadBackendProfile,
         hasPermission,

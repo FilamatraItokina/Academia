@@ -1,7 +1,7 @@
-import { and, count, desc, eq, ilike, inArray, or } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, or } from 'drizzle-orm';
 import { db } from '../../../db/index.ts';
 import { guardians, studentGuardians, students } from '../../../db/schema.ts';
-import { escapeLikePattern } from '../../shared/sanitize.ts';
+import { ciLike, escapeLikePattern } from '../../shared/sanitize.ts';
 import type {
   CreateGuardianInput,
   LinkStudentInput,
@@ -77,10 +77,10 @@ export async function findGuardians(
       const p = `%${escapeLikePattern(query.search)}%`;
       conditions.push(
         or(
-          ilike(guardians.firstName, p),
-          ilike(guardians.lastName, p),
-          ilike(guardians.phone, p),
-          ilike(guardians.email, p)
+          ciLike(guardians.firstName, p),
+          ciLike(guardians.lastName, p),
+          ciLike(guardians.phone, p),
+          ciLike(guardians.email, p)
         )
       );
     }

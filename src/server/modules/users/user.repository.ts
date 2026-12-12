@@ -1,6 +1,7 @@
-import { and, count, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, or, sql } from 'drizzle-orm';
 import { db } from '../../../db/index.ts';
 import {
+  localCredentials,
   permissions,
   rolePermissions,
   roles,
@@ -12,8 +13,8 @@ import {
   getPermissionsForRoleIds,
   ROLE_CODES,
 } from '../../config/rbac.ts';
-import { ForbiddenError } from '../../shared/errors.ts';
-import { escapeLikePattern, isSafeHttpsImageUrl } from '../../shared/sanitize.ts';
+import { ConflictError, ForbiddenError } from '../../shared/errors.ts';
+import { ciLike, escapeLikePattern, isSafeHttpsImageUrl } from '../../shared/sanitize.ts';
 import type { ListUsersQuery } from './user.schema.ts';
 import type {
   PermissionItem,
@@ -156,7 +157,6 @@ export async function syncFirebaseUser(params: {
       params.avatarUrl && isSafeHttpsImageUrl(params.avatarUrl) ? params.avatarUrl : undefined;
 
     const { userRecord, isNewBootstrapUser } = await db.transaction(async (tx) => {
-      await tx.execute(sql`SELECT pg_advisory_xact_lock(78451203)`);
 
       const bootstrapRoleRow = await tx
         .select({ id: roles.id })
@@ -298,9 +298,9 @@ export async function findUsers(
       const pattern = `%${escapeLikePattern(query.search)}%`;
       conditions.push(
         or(
-          ilike(users.email, pattern),
-          ilike(users.firstName, pattern),
-          ilike(users.lastName, pattern)
+          ciLike(users.email, pattern),
+          ciLike(users.firstName, pattern),
+          ciLike(users.lastName, pattern)
         )
       );
     }
@@ -551,3 +551,138 @@ export async function replaceRolePermissions(
     throw new Error('Échec de la mise à jour des permissions du rôle.', { cause: error });
   }
 }
+
+export async function countLocalCredentials(): Promise<number> {
+  try {
+    const rows = await db.select({ value: count() }).from(localCredentials);
+    return Number(rows[0]?.value ?? 0);
+  } catch (error) {
+    console.error('Database query failed in countLocalCredentials:', error);
+    throw new Error('Impossible de vérifier la configuration locale.', { cause: error });
+  }
+}
+
+export async function findLocalCredentialByEmail(email: string): Promise<{
+  user: UserWithRoles;
+  passwordHash: string;
+} | null> {
+  try {
+    const normalized = email.trim().toLowerCase();
+    const rows = await db
+      .select({
+        user: users,
+        passwordHash: localCredentials.passwordHash,
+      })
+      .from(users)
+      .innerJoin(localCredentials, eq(localCredentials.userId, users.id))
+      .where(eq(users.email, normalized))
+      .limit(1);
+
+    if (rows.length === 0) return null;
+    const hydrated = await hydrateUsers([rows[0].user]);
+    return {
+      user: hydrated[0],
+      passwordHash: rows[0].passwordHash,
+    };
+  } catch (error) {
+    console.error('Database query failed in findLocalCredentialByEmail:', error);
+    throw new Error('Impossible de vérifier les identifiants locaux.', { cause: error });
+  }
+}
+
+export async function recordUserLoginTimestamp(userId: number): Promise<void> {
+  await db
+    .update(users)
+    .set({ lastLoginAt: new Date(), updatedAt: new Date() })
+    .where(eq(users.id, userId));
+}
+
+export async function upsertLocalCredential(userId: number, passwordHash: string): Promise<void> {
+  await db
+    .insert(localCredentials)
+    .values({ userId, passwordHash, updatedAt: new Date() })
+    .onConflictDoUpdate({
+      target: localCredentials.userId,
+      set: { passwordHash, updatedAt: new Date() },
+    });
+}
+
+export async function createLocalAdminWithCredentials(params: {
+  email: string;
+  firstName: string;
+  lastName: string;
+  passwordHash: string;
+}): Promise<UserWithRoles> {
+  await ensureFoundationSeeded();
+  const normalizedEmail = params.email.trim().toLowerCase();
+
+  const userId = await db.transaction(async (tx) => {
+    const existingCreds = await tx.select({ value: count() }).from(localCredentials);
+    if (Number(existingCreds[0]?.value ?? 0) > 0) {
+      throw new ConflictError('Un compte administrateur local est déjà configuré.');
+    }
+
+    const adminRoleRows = await tx
+      .select({ id: roles.id })
+      .from(roles)
+      .where(eq(roles.code, ROLE_CODES.ADMIN))
+      .limit(1);
+    if (adminRoleRows.length === 0) {
+      throw new Error('Rôle ADMIN introuvable.');
+    }
+    const adminRoleId = adminRoleRows[0].id;
+
+    const existingUsers = await tx
+      .select()
+      .from(users)
+      .where(eq(users.email, normalizedEmail))
+      .limit(1);
+
+    let targetUserId: number;
+    if (existingUsers.length > 0) {
+      targetUserId = existingUsers[0].id;
+      await tx
+        .update(users)
+        .set({
+          firstName: params.firstName,
+          lastName: params.lastName,
+          isActive: true,
+          lastLoginAt: new Date(),
+          updatedAt: new Date(),
+        })
+        .where(eq(users.id, targetUserId));
+    } else {
+      const inserted = await tx
+        .insert(users)
+        .values({
+          email: normalizedEmail,
+          firstName: params.firstName,
+          lastName: params.lastName,
+          isActive: true,
+          lastLoginAt: new Date(),
+        })
+        .returning({ id: users.id });
+      targetUserId = inserted[0].id;
+    }
+
+    await tx
+      .insert(userRoles)
+      .values({ userId: targetUserId, roleId: adminRoleId })
+      .onConflictDoNothing();
+
+    await tx
+      .insert(localCredentials)
+      .values({ userId: targetUserId, passwordHash: params.passwordHash })
+      .onConflictDoUpdate({
+        target: localCredentials.userId,
+        set: { passwordHash: params.passwordHash, updatedAt: new Date() },
+      });
+
+    return targetUserId;
+  });
+
+  const created = await findUserById(userId);
+  if (!created) throw new Error('Compte administrateur local introuvable.');
+  return created;
+}
+

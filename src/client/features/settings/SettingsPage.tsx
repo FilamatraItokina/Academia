@@ -1,12 +1,13 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Download, FileCode2, Save } from 'lucide-react';
+import { Database, Download, FileCode2, HardDrive, Save } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { AppLayout } from '../../components/layout/AppLayout.tsx';
 import { ErrorBanner, TableSkeleton } from '../../components/ui/States.tsx';
 import { useAuth } from '../../context/AuthContext.tsx';
+import { getDesktopInfo, saveBinaryFile, type DesktopInfo } from '../../lib/tauri.ts';
 import { apiFetch, apiFetchBlob, ApiClientError } from '../../services/apiClient.ts';
 import type { SchoolSettings } from '../../types/api.ts';
 
@@ -35,11 +36,27 @@ export function SettingsPage() {
 
   const [activeTab, setActiveTab] = useState<'general' | 'openapi'>('general');
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [backingUp, setBackingUp] = useState(false);
+  const [desktopInfo, setDesktopInfo] = useState<DesktopInfo | null>(null);
 
   const settingsQuery = useQuery({
     queryKey: ['settings'],
     queryFn: () => apiFetch<SchoolSettings>('/settings'),
   });
+
+  const runtimeInfoQuery = useQuery({
+    queryKey: ['settings-runtime-info'],
+    queryFn: () =>
+      apiFetch<{ engine: string; isDesktopTauri: boolean; localSinglePcMode: boolean }>(
+        '/settings/runtime-info'
+      ),
+  });
+
+  useEffect(() => {
+    void getDesktopInfo().then((info) => {
+      if (info) setDesktopInfo(info);
+    });
+  }, []);
 
   const openApiQuery = useQuery({
     queryKey: ['openapi-spec'],
@@ -146,7 +163,7 @@ export function SettingsPage() {
           </div>
         )}
 
-        {activeTab === 'general' ? (
+        {activeTab === 'general' && (
           settingsQuery.isLoading ? (
             <TableSkeleton rows={4} cols={2} />
           ) : settingsQuery.isError ? (
@@ -288,7 +305,76 @@ export function SettingsPage() {
               )}
             </form>
           )
-        ) : (
+        )}
+
+        {activeTab === 'general' && !settingsQuery.isLoading && !settingsQuery.isError && (
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="p-2.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 shrink-0">
+                {desktopInfo ? (
+                  <HardDrive className="w-5 h-5" />
+                ) : (
+                  <Database className="w-5 h-5" />
+                )}
+              </div>
+              <div className="space-y-1">
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  Base de données SQLite &amp; Sauvegarde locale
+                </h2>
+                <p className="text-xs text-slate-600 dark:text-slate-400">
+                  Moteur actif :{' '}
+                  <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">
+                    {runtimeInfoQuery.data?.engine?.toUpperCase() || 'SQLITE'} (WAL)
+                  </span>
+                  {desktopInfo ? ` · Logiciel bureau v${desktopInfo.version}` : ''}
+                </p>
+                {desktopInfo?.dbPath && (
+                  <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400 break-all">
+                    Fichier local : {desktopInfo.dbPath}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {canManage && (
+              <button
+                type="button"
+                disabled={backingUp}
+                onClick={async () => {
+                  setBackingUp(true);
+                  setFeedback(null);
+                  try {
+                    const blob = await apiFetchBlob('/settings/database-backup');
+                    const filename = `academia-backup-${new Date().toISOString().slice(0, 10)}.db`;
+                    const saved = await saveBinaryFile(blob, filename);
+                    if (saved) {
+                      setFeedback({
+                        type: 'success',
+                        text: 'Sauvegarde SQLite exportée avec succès.',
+                      });
+                    }
+                  } catch (err) {
+                    setFeedback({
+                      type: 'error',
+                      text:
+                        err instanceof ApiClientError
+                          ? err.message
+                          : 'Impossible d’exporter la sauvegarde SQLite.',
+                    });
+                  } finally {
+                    setBackingUp(false);
+                  }
+                }}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-xs font-semibold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/70 hover:bg-indigo-100 dark:hover:bg-indigo-950/80 rounded-md whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
+              >
+                <Download className="w-3.5 h-3.5 shrink-0" />
+                {backingUp ? 'Export en cours...' : 'Exporter sauvegarde (.db)'}
+              </button>
+            )}
+          </div>
+        )}
+
+        {activeTab !== 'general' && (
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg p-4 sm:p-6 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
               <div className="flex items-start sm:items-center gap-2.5">
@@ -307,14 +393,7 @@ export function SettingsPage() {
                 onClick={async () => {
                   try {
                     const blob = await apiFetchBlob('/docs/openapi.json');
-                    const url = URL.createObjectURL(blob);
-                    const a = document.createElement('a');
-                    a.href = url;
-                    a.download = 'academia-openapi.json';
-                    document.body.appendChild(a);
-                    a.click();
-                    a.remove();
-                    URL.revokeObjectURL(url);
+                    await saveBinaryFile(blob, 'academia-openapi.json');
                   } catch {
                     setFeedback({
                       type: 'error',

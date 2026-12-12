@@ -7,6 +7,7 @@ import {
 } from '../../shared/errors.ts';
 import { buildPaginatedResult, type PaginatedResult } from '../../shared/pagination.ts';
 import { recordAuditEvent } from '../audit/audit.service.ts';
+import { hashLocalPassword } from '../auth/local-auth.ts';
 import * as userRepo from './user.repository.ts';
 import type {
   CreateUserInput,
@@ -58,6 +59,10 @@ export async function createUser(
     roleIds: matchedRoles.map((r) => r.id),
   });
 
+  if (process.env.LOCAL_SINGLE_PC_MODE === 'true' && input.localPassword) {
+    await userRepo.upsertLocalCredential(created.id, hashLocalPassword(input.localPassword));
+  }
+
   await recordAuditEvent({
     actorUserId: actor.id,
     actorEmail: actor.email,
@@ -73,6 +78,30 @@ export async function createUser(
   });
 
   return created;
+}
+
+export async function setUserLocalPassword(
+  targetUserId: number,
+  password: string,
+  actor: { id: number; email: string; ipAddress?: string | null }
+): Promise<void> {
+  if (process.env.LOCAL_SINGLE_PC_MODE !== 'true') {
+    throw new ForbiddenError('Les mots de passe locaux ne sont actifs qu’en mode poste local.');
+  }
+  const target = await userRepo.findUserById(targetUserId);
+  if (!target) {
+    throw new NotFoundError('Utilisateur introuvable.');
+  }
+  await userRepo.upsertLocalCredential(targetUserId, hashLocalPassword(password));
+  await recordAuditEvent({
+    actorUserId: actor.id,
+    actorEmail: actor.email,
+    action: 'USER_LOCAL_PASSWORD_SET',
+    entityType: 'user',
+    entityId: targetUserId,
+    details: { email: target.email },
+    ipAddress: actor.ipAddress,
+  });
 }
 
 export async function updateUser(

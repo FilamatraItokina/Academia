@@ -28,6 +28,7 @@ import {
 } from '../../components/ui/States.tsx';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { useToast } from '../../context/ToastContext.tsx';
+import { saveBinaryFile } from '../../lib/tauri.ts';
 import { apiFetch, apiFetchBlob, ApiClientError } from '../../services/apiClient.ts';
 import { sanitizeImageSrc } from '../../utils/safeUrl.ts';
 import type {
@@ -443,15 +444,13 @@ export function StudentsPage() {
       exportParams.delete('page');
       exportParams.delete('limit');
       const blob = await apiFetchBlob(`/students/export?${exportParams.toString()}`);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `eleves-academia-${new Date().toISOString().slice(0, 10)}.csv`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-      toast.success('Export CSV téléchargé.');
+      const saved = await saveBinaryFile(
+        blob,
+        `eleves-academia-${new Date().toISOString().slice(0, 10)}.csv`
+      );
+      if (saved) {
+        toast.success('Export CSV téléchargé.');
+      }
     } catch {
       toast.error('Impossible d’exporter la liste des élèves.');
     } finally {

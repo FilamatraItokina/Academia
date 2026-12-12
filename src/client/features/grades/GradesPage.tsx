@@ -25,6 +25,7 @@ import {
 } from '../../components/ui/States.tsx';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { useToast } from '../../context/ToastContext.tsx';
+import { saveBinaryFile } from '../../lib/tauri.ts';
 import { apiFetch, ApiClientError } from '../../services/apiClient.ts';
 import type {
   AcademicYearItem,
@@ -469,12 +470,11 @@ function StaffGradesView() {
       )
       .join('\n');
     const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `moyennes-${data.classInfo.name}-${data.termInfo.name}.csv`.replace(/\s+/g, '_');
-    link.click();
-    URL.revokeObjectURL(url);
+    const filename = `moyennes-${data.classInfo.name}-${data.termInfo.name}.csv`.replace(
+      /\s+/g,
+      '_'
+    );
+    void saveBinaryFile(blob, filename);
   };
 
   const assessmentsList = assessmentsQuery.data?.items ?? [];

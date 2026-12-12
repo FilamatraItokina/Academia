@@ -10,4 +10,9 @@ backups/
 *.sql.gz
 .env*
 !.env.example
-
+data/
+*.db
+*.db-wal
+*.db-shm
+src-tauri/target/
+src-tauri/resources/

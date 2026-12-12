@@ -1,3 +1,5 @@
+import { sql, type AnyColumn, type SQL } from 'drizzle-orm';
+
 const PRIVATE_IPV4_REGEX = /^(127\.|10\.|0\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/;
 
 export const SAFE_BASE64_IMAGE_REGEX =
@@ -8,6 +10,13 @@ export const SAFE_BASE64_IMAGE_REGEX =
  */
 export function escapeLikePattern(value: string): string {
   return value.replace(/[\\%_]/g, '\\$&');
+}
+
+/**
+ * Case-insensitive SQLite LIKE expression using explicit backslash escape.
+ */
+export function ciLike(column: AnyColumn, pattern: string): SQL {
+  return sql`LOWER(${column}) LIKE LOWER(${pattern}) ESCAPE '\\'`;
 }
 
 function isPrivateOrLoopbackHostname(hostname: string): boolean {

@@ -11,10 +11,10 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { auth } from '../../../lib/firebase.ts';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { useToast } from '../../context/ToastContext.tsx';
-import { apiFetch, apiUrl, ApiClientError } from '../../services/apiClient.ts';
+import { initBackendBaseUrl, isTauri } from '../../lib/tauri.ts';
+import { apiFetch, apiUrl, ApiClientError, getAccessToken } from '../../services/apiClient.ts';
 import type {
   AttendanceStatus,
   ClassItem,
@@ -57,7 +57,7 @@ const STATUS_BUTTONS: Array<{
 ];
 
 export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
-  const { hasPermission } = useAuth();
+  const { hasPermission, profile } = useAuth();
   const toast = useToast();
   const queryClient = useQueryClient();
 
@@ -100,9 +100,11 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
 
     async function connectStream() {
       try {
-        const user = auth.currentUser;
-        if (!user) return;
-        const token = await user.getIdToken();
+        if (isTauri()) {
+          await initBackendBaseUrl();
+        }
+        const token = await getAccessToken();
+        if (!token) return;
         const response = await fetch(apiUrl('/attendance/stream'), {
           headers: { Authorization: `Bearer ${token}` },
           signal: controller.signal,
@@ -150,7 +152,7 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
       setStreamConnected(false);
       controller.abort();
     };
-  }, [canRead, queryClient]);
+  }, [canRead, profile?.id, queryClient]);
 
   // Roll call query when drawer opens
   const openClasses = classes.filter((c) => !c.isArchived && c.academicYearStatus !== 'CLOSED');

@@ -19,6 +19,11 @@ export const createUserSchema = z.object({
   roleCodes: z
     .array(z.string().trim().min(1))
     .min(1, 'Au moins un rôle doit être attribué.'),
+  localPassword: z
+    .string()
+    .min(8, 'Le mot de passe local doit contenir au moins 8 caractères.')
+    .max(128)
+    .optional(),
 });
 
 export const updateUserSchema = z.object({
@@ -29,6 +34,13 @@ export const updateUserSchema = z.object({
   roleCodes: z.array(z.string().trim().min(1)).min(1).optional(),
 });
 
+export const setUserLocalPasswordSchema = z.object({
+  password: z
+    .string()
+    .min(8, 'Le mot de passe doit contenir au moins 8 caractères.')
+    .max(128, 'Le mot de passe ne doit pas dépasser 128 caractères.'),
+});
+
 export const updateRolePermissionsSchema = z.object({
   permissionCodes: z.array(z.string().trim().min(1)),
 });
@@ -36,4 +48,5 @@ export const updateRolePermissionsSchema = z.object({
 export type ListUsersQuery = z.infer<typeof listUsersQuerySchema>;
 export type CreateUserInput = z.infer<typeof createUserSchema>;
 export type UpdateUserInput = z.infer<typeof updateUserSchema>;
+export type SetUserLocalPasswordInput = z.infer<typeof setUserLocalPasswordSchema>;
 export type UpdateRolePermissionsInput = z.infer<typeof updateRolePermissionsSchema>;
