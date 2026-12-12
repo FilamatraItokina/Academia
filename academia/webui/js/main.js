@@ -42,7 +42,7 @@ async function boot() {
   const root = document.getElementById('app-root');
   try {
     const bootstrap = await apiFetch('/api/bootstrap');
-    const mode = bootstrap.preferences?.appearance_mode === 'Dark' ? 'dark' : 'light';
+    const mode = String(bootstrap.preferences?.appearance_mode || '').toLowerCase() === 'dark' ? 'dark' : 'light';
     document.documentElement.setAttribute('data-theme', mode);
 
     const mountWorkspace = (actor) => {

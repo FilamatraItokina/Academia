@@ -47,7 +47,7 @@ export function createShell(root, { actor, school, preferences, views, onLogout 
   let currentRoute = 'dashboard';
   let routeContext = {};
   let collapsed = Boolean(preferences?.sidebar_collapsed);
-  let theme = preferences?.appearance_mode === 'Dark' ? 'dark' : 'light';
+  let theme = String(preferences?.appearance_mode || '').toLowerCase() === 'dark' ? 'dark' : 'light';
   document.documentElement.setAttribute('data-theme', theme);
 
   const visibleItems = [];
@@ -84,7 +84,7 @@ export function createShell(root, { actor, school, preferences, views, onLogout 
     try {
       await apiFetch('/api/preferences', {
         method: 'POST',
-        body: { appearance_mode: theme === 'dark' ? 'Dark' : 'Light' },
+        body: { appearance_mode: theme },
       });
     } catch {
       // non bloquant

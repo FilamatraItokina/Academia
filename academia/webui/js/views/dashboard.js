@@ -118,20 +118,34 @@ export async function renderDashboard(container, { actor }) {
       ),
     );
 
+    const makeKpiCard = (label, value, meta, iconName, colorClass) =>
+      el(
+        'div',
+        { className: 'kpi-card' },
+        el(
+          'div',
+          { className: 'kpi-content' },
+          el('span', { className: 'kpi-label' }, label),
+          el('span', { className: 'kpi-value' }, value),
+          el('span', { className: 'kpi-meta' }, meta),
+        ),
+        el('div', { className: `kpi-icon ${colorClass}`, 'aria-hidden': 'true' }, icon(iconName, 20)),
+      );
+
     const kpiCards = [
-      el('div', { className: 'kpi-card' }, el('span', { className: 'kpi-label' }, 'Élèves actifs'), el('span', { className: 'kpi-value' }, String(kpis.students_count ?? 0)), el('span', { className: 'kpi-meta' }, `${kpis.enrolled_count ?? 0} inscrit(s) cette année`)),
-      el('div', { className: 'kpi-card' }, el('span', { className: 'kpi-label' }, 'Enseignants'), el('span', { className: 'kpi-value' }, String(kpis.teachers_count ?? 0)), el('span', { className: 'kpi-meta' }, 'Corps professoral actif')),
-      el('div', { className: 'kpi-card' }, el('span', { className: 'kpi-label' }, 'Classes ouvertes'), el('span', { className: 'kpi-value' }, String(kpis.classes_count ?? 0)), el('span', { className: 'kpi-meta' }, `${kpis.subjects_count ?? 0} matière(s) actives`)),
+      makeKpiCard('Élèves actifs', String(kpis.students_count ?? 0), `${kpis.enrolled_count ?? 0} inscrit(s) cette année`, 'students', 'is-indigo'),
+      makeKpiCard('Enseignants', String(kpis.teachers_count ?? 0), 'Corps professoral actif', 'teachers', 'is-info'),
+      makeKpiCard('Classes ouvertes', String(kpis.classes_count ?? 0), `${kpis.subjects_count ?? 0} matière(s) actives`, 'classes', 'is-warning'),
     ];
 
     if (daily && daily.stats) {
       kpiCards.push(
-        el(
-          'div',
-          { className: 'kpi-card' },
-          el('span', { className: 'kpi-label' }, 'Assiduité du jour'),
-          el('span', { className: 'kpi-value' }, `${daily.stats.attendance_rate}%`),
-          el('span', { className: 'kpi-meta' }, `${daily.stats.absent_count} absent(s), ${daily.stats.late_count} retard(s)`),
+        makeKpiCard(
+          'Assiduité du jour',
+          `${daily.stats.attendance_rate}%`,
+          `${daily.stats.absent_count} absent(s) · ${daily.stats.late_count} retard(s)`,
+          'check',
+          'is-success',
         ),
       );
     }
