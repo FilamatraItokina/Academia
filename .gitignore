@@ -1,18 +1,25 @@
-node_modules/
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+ENV/
+env/
+
+# Packaging / Build
 build/
 dist/
-dev-dist/
-coverage/
-backups/
-.DS_Store
+*.egg-info/
+*.spec.bak
+installer/output/
+
+# Local runtime databases & user data
+data/*.db
+data/*.db-shm
+data/*.db-wal
 *.log
-*.sql
-*.sql.gz
-.env*
-!.env.example
-data/
-*.db
-*.db-wal
-*.db-shm
-src-tauri/target/
-src-tauri/resources/
+.DS_Store
+Thumbs.db
