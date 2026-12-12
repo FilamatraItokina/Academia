@@ -1,6 +1,6 @@
-# Académia — Gestion Scolaire (Desktop Python + CustomTkinter + SQLite)
+# Académia — Gestion Scolaire (Desktop Python + pywebview HTML/CSS + SQLite)
 
-Logiciel bureautique autonome de gestion d’établissement scolaire, conçu pour fonctionner **100 % hors ligne** avec base SQLite locale, interface moderne **CustomTkinter** (mode Clair / Sombre), et export officiel des bulletins en **PDF** et **Microsoft Word (`.docx`)**.
+Logiciel bureautique autonome de gestion d’établissement scolaire, conçu pour fonctionner **100 % hors ligne** avec base SQLite locale, interface moderne **HTML5 / CSS3 / JS** affichée dans une fenêtre native **`pywebview`** (mode Clair / Sombre épuré type Linear/Notion), et export officiel des bulletins en **PDF** et **Microsoft Word (`.docx`)**.
 
 ## Fonctionnalités principales
 
@@ -16,10 +16,11 @@ Logiciel bureautique autonome de gestion d’établissement scolaire, conçu pou
 
 ## Prérequis (exécution depuis les sources)
 
-- **Python 3.11+** avec support **Tkinter** :
-  - **Windows / macOS** (installeur officiel `python.org`) : Tkinter est inclus par défaut.
-  - **Ubuntu / Debian** : `sudo apt install python3-tk python3-venv`
-  - **Fedora** : `sudo dnf install python3-tkinter`
+- **Python 3.10+** et moteur WebView natif du système (pour `pywebview`) :
+  - **Windows** : Microsoft Edge WebView2 (inclus par défaut sur Windows 10/11).
+  - **macOS** : WebKit système (inclus par défaut).
+  - **Ubuntu / Debian** : `sudo apt install python3-venv python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-webkit2-4.1` (ou utilisez `--browser` sans dépendance GTK).
+  - **Fedora** : `sudo dnf install python3-gobject gtk3 webkit2gtk4.1`
 
 ## Lancer l’application en développement
 
@@ -39,6 +40,9 @@ python main.py
 ```bash
 # Initialiser une base de démonstration complète et ouvrir l'application :
 python main.py --seed-demo --launch-after-seed
+
+# Ouvrir l'interface HTML/CSS dans votre navigateur local (solution de secours sans WebView) :
+python main.py --browser
 
 # Utiliser un fichier SQLite spécifique :
 python main.py --db ./data/mon_ecole.db

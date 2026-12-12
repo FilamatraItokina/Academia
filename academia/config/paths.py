@@ -24,6 +24,14 @@ def get_asset_path(*parts: str) -> Path:
     return get_resource_dir() / "assets" / Path(*parts)
 
 
+def get_webui_dir() -> Path:
+    """Retourne le dossier contenant l'interface Web (HTML/CSS/JS)."""
+    candidate = get_resource_dir() / "academia" / "webui"
+    if candidate.exists():
+        return candidate
+    return Path(__file__).resolve().parent.parent / "webui"
+
+
 def get_user_data_dir() -> Path:
     """Retourne le dossier persistant spécifique à l'OS pour stocker la base SQLite et les photos."""
     override = os.environ.get("ACADEMIA_DATA_DIR", "").strip()

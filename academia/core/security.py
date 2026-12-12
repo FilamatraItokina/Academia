@@ -106,6 +106,21 @@ def import_student_photo(source_path: str | Path, matricule: str) -> str:
     return dest_name
 
 
+def save_student_photo_bytes(raw_bytes: bytes, ext: str, matricule: str) -> str:
+    """Valide et enregistre des octets d'image envoyés depuis l'interface HTML vers AppData/photos."""
+    ext_norm = ext.lower() if ext.startswith(".") else f".{ext.lower()}"
+    if ext_norm not in ALLOWED_IMAGE_EXTS:
+        raise ValidationError("Format d'image non supporté (PNG, JPG, WEBP ou GIF uniquement).")
+    if not raw_bytes or len(raw_bytes) > MAX_IMAGE_BYTES:
+        raise ValidationError("L'image doit être non vide et ne pas dépasser 5 Mo.")
+    safe_mat = re.sub(r"[^A-Za-z0-9_-]", "", matricule) or "student"
+    token = secrets.token_hex(4)
+    dest_name = f"{safe_mat}_{token}{ext_norm}"
+    dest = get_photos_dir() / dest_name
+    dest.write_bytes(raw_bytes)
+    return dest_name
+
+
 def resolve_local_photo_path(photo_ref: str | None) -> Path | None:
     """Résout de façon confinée une référence photo stockée en base vers AppData/photos."""
     if not photo_ref:

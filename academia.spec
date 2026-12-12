@@ -11,18 +11,18 @@ ROOT = Path(SPECPATH)
 
 datas = [
     (str(ROOT / "assets"), "assets"),
+    (str(ROOT / "academia" / "webui"), "academia/webui"),
 ]
 binaries = []
 hiddenimports = [
     "sqlite3",
-    "PIL._tkinter_finder",
-    "customtkinter",
+    "webview",
     "reportlab",
     "docx",
     "lxml",
 ]
 
-for pkg in ("customtkinter", "reportlab", "docx"):
+for pkg in ("webview", "reportlab", "docx"):
     try:
         pkg_datas, pkg_bins, pkg_hidden = collect_all(pkg)
         datas += pkg_datas

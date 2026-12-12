@@ -14,6 +14,7 @@ from academia.core.security import (
     is_valid_email,
     is_valid_iso_date,
     quote_csv_cell,
+    save_student_photo_bytes,
 )
 from academia.core.session import ActorContext
 from academia.db.connection import db_session, now_ms
@@ -222,7 +223,11 @@ def create_student(data: dict[str, Any], actor: ActorContext, db_path: Path | st
             )
 
         photo_url = None
-        if photo_source:
+        if data.get("photo_bytes"):
+            photo_url = save_student_photo_bytes(
+                data["photo_bytes"], str(data.get("photo_ext", ".png")), matricule
+            )
+        elif photo_source:
             photo_url = import_student_photo(photo_source, matricule)
 
         ts = now_ms()
@@ -309,6 +314,10 @@ def update_student(student_id: int, data: dict[str, Any], actor: ActorContext, d
         photo_url = existing["photo_url"]
         if data.get("remove_photo"):
             photo_url = None
+        elif data.get("photo_bytes"):
+            photo_url = save_student_photo_bytes(
+                data["photo_bytes"], str(data.get("photo_ext", ".png")), existing["matricule"]
+            )
         elif data.get("photo_source_path"):
             photo_url = import_student_photo(data["photo_source_path"], existing["matricule"])
 

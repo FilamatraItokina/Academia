@@ -51,6 +51,7 @@ DESK
 
 chmod +x "${TARGET_DIR}/Academia" "${DESKTOP_DIR}/academia.desktop"
 echo "Académia installé dans ${TARGET_DIR} et ajouté au menu d'applications."
+echo "Note : sur Debian/Ubuntu, vérifiez que libwebkit2gtk-4.1-0 (ou python3-gi gir1.2-webkit2-4.1) est installé pour la fenêtre native, ou lancez avec --browser."
 EOF
 chmod +x "$PKG_DIR/install.sh"
 

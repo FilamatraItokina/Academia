@@ -5,11 +5,11 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "academia-desktop"
 version = "2.0.0"
-description = "Académia — Logiciel bureautique de gestion scolaire (Python, CustomTkinter & SQLite)"
+description = "Académia — Logiciel bureautique de gestion scolaire (Python, pywebview HTML/CSS & SQLite)"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
-  "customtkinter>=5.2.2",
+  "pywebview>=5.1",
   "Pillow>=10.4.0",
   "reportlab>=4.2.0",
   "python-docx>=1.1.2",
