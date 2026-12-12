@@ -114,3 +114,27 @@ export async function unlinkStudentFromGuardian(
   });
   return updated;
 }
+
+export async function deleteGuardian(
+  id: number,
+  actor: { id: number; email: string; ipAddress?: string | null }
+): Promise<void> {
+  const existing = await repo.findGuardianById(id);
+  if (!existing) throw new NotFoundError('Responsable légal introuvable.');
+
+  await repo.deleteGuardianRecord(id);
+  await recordAuditEvent({
+    actorUserId: actor.id,
+    actorEmail: actor.email,
+    action: 'GUARDIAN_DELETED',
+    entityType: 'guardian',
+    entityId: id,
+    details: {
+      fullName: `${existing.firstName} ${existing.lastName}`,
+      phone: existing.phone,
+      unlinkedStudentsCount: existing.students.length,
+    },
+    ipAddress: actor.ipAddress,
+  });
+}
+

@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Edit3, Plus, Search, UserCheck, UserX, X } from 'lucide-react';
+import { Edit3, Plus, Search, Trash2, UserCheck, UserX, X } from 'lucide-react';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
@@ -44,6 +44,7 @@ export function UsersPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<UserProfile | null>(null);
   const [toggleTarget, setToggleTarget] = useState<UserProfile | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<UserProfile | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const queryParams = new URLSearchParams({
@@ -171,6 +172,30 @@ export function UsersPage() {
       setFeedback({
         type: 'error',
         text: err instanceof ApiClientError ? err.message : 'Action refusée.',
+      });
+    },
+  });
+
+  const deleteUserMutation = useMutation({
+    mutationFn: async (user: UserProfile) =>
+      apiFetch<void>(`/users/${user.id}`, {
+        method: 'DELETE',
+      }),
+    onSuccess: (_data, user) => {
+      queryClient.invalidateQueries({ queryKey: ['users'] });
+      queryClient.invalidateQueries({ queryKey: ['roles'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard-users-count'] });
+      setDeleteTarget(null);
+      setFeedback({
+        type: 'success',
+        text: `Le compte de ${user.firstName} ${user.lastName} a été supprimé.`,
+      });
+    },
+    onError: (err) => {
+      setDeleteTarget(null);
+      setFeedback({
+        type: 'error',
+        text: err instanceof ApiClientError ? err.message : 'Suppression impossible.',
       });
     },
   });
@@ -375,27 +400,37 @@ export function UsersPage() {
                         Modifier
                       </button>
                       {currentUser?.id !== user.id && (
-                        <button
-                          type="button"
-                          onClick={() => setToggleTarget(user)}
-                          className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[40px] text-xs font-medium border rounded-md cursor-pointer ${
-                            user.isActive
-                              ? 'text-red-700 dark:text-red-400 border-red-200 dark:border-red-800/70 bg-white dark:bg-slate-900 hover:bg-red-50 dark:hover:bg-red-950/50'
-                              : 'text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/70 bg-white dark:bg-slate-900 hover:bg-emerald-50 dark:hover:bg-emerald-950/50'
-                          }`}
-                        >
-                          {user.isActive ? (
-                            <>
-                              <UserX className="w-3.5 h-3.5" />
-                              Désactiver
-                            </>
-                          ) : (
-                            <>
-                              <UserCheck className="w-3.5 h-3.5" />
-                              Activer
-                            </>
-                          )}
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setToggleTarget(user)}
+                            className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[40px] text-xs font-medium border rounded-md cursor-pointer ${
+                              user.isActive
+                                ? 'text-red-700 dark:text-red-400 border-red-200 dark:border-red-800/70 bg-white dark:bg-slate-900 hover:bg-red-50 dark:hover:bg-red-950/50'
+                                : 'text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/70 bg-white dark:bg-slate-900 hover:bg-emerald-50 dark:hover:bg-emerald-950/50'
+                            }`}
+                          >
+                            {user.isActive ? (
+                              <>
+                                <UserX className="w-3.5 h-3.5" />
+                                Désactiver
+                              </>
+                            ) : (
+                              <>
+                                <UserCheck className="w-3.5 h-3.5" />
+                                Activer
+                              </>
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget(user)}
+                            aria-label={`Supprimer ${user.firstName} ${user.lastName}`}
+                            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center px-2.5 py-2 text-xs font-medium text-red-700 dark:text-red-400 bg-white dark:bg-slate-900 border border-red-200 dark:border-red-800/70 hover:bg-red-50 dark:hover:bg-red-950/50 rounded-md cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </>
                       )}
                     </div>
                   )}
@@ -455,27 +490,38 @@ export function UsersPage() {
                               Modifier
                             </button>
                             {currentUser?.id !== user.id && (
-                              <button
-                                type="button"
-                                onClick={() => setToggleTarget(user)}
-                                className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium border rounded cursor-pointer ${
-                                  user.isActive
-                                    ? 'text-red-700 dark:text-red-400 border-red-200 dark:border-red-800/70 bg-white dark:bg-slate-900 hover:bg-red-50 dark:hover:bg-red-950/50'
-                                    : 'text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/70 bg-white dark:bg-slate-900 hover:bg-emerald-50 dark:hover:bg-emerald-950/50'
-                                }`}
-                              >
-                                {user.isActive ? (
-                                  <>
-                                    <UserX className="w-3.5 h-3.5" />
-                                    Désactiver
-                                  </>
-                                ) : (
-                                  <>
-                                    <UserCheck className="w-3.5 h-3.5" />
-                                    Activer
-                                  </>
-                                )}
-                              </button>
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => setToggleTarget(user)}
+                                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium border rounded cursor-pointer ${
+                                    user.isActive
+                                      ? 'text-red-700 dark:text-red-400 border-red-200 dark:border-red-800/70 bg-white dark:bg-slate-900 hover:bg-red-50 dark:hover:bg-red-950/50'
+                                      : 'text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/70 bg-white dark:bg-slate-900 hover:bg-emerald-50 dark:hover:bg-emerald-950/50'
+                                  }`}
+                                >
+                                  {user.isActive ? (
+                                    <>
+                                      <UserX className="w-3.5 h-3.5" />
+                                      Désactiver
+                                    </>
+                                  ) : (
+                                    <>
+                                      <UserCheck className="w-3.5 h-3.5" />
+                                      Activer
+                                    </>
+                                  )}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setDeleteTarget(user)}
+                                  aria-label={`Supprimer ${user.firstName} ${user.lastName}`}
+                                  title="Supprimer le compte"
+                                  className="inline-flex items-center justify-center p-1.5 text-red-700 dark:text-red-400 bg-white dark:bg-slate-900 border border-red-200 dark:border-red-800/70 hover:bg-red-50 dark:hover:bg-red-950/50 rounded cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </>
                             )}
                           </div>
                         </td>
@@ -688,6 +734,25 @@ export function UsersPage() {
         isPending={toggleStatusMutation.isPending}
         onConfirm={() => toggleTarget && toggleStatusMutation.mutate(toggleTarget)}
         onCancel={() => setToggleTarget(null)}
+      />
+
+      <ConfirmModal
+        open={Boolean(deleteTarget)}
+        title={
+          deleteTarget
+            ? `Supprimer définitivement le compte de ${deleteTarget.firstName} ${deleteTarget.lastName} ?`
+            : 'Supprimer le compte utilisateur ?'
+        }
+        description={
+          deleteTarget
+            ? `Le compte (${deleteTarget.email}) et ses rôles attribués seront supprimés définitivement. L’historique des actions passées reste conservé dans le journal d’audit.`
+            : ''
+        }
+        confirmLabel="Supprimer définitivement"
+        danger
+        isPending={deleteUserMutation.isPending}
+        onConfirm={() => deleteTarget && deleteUserMutation.mutate(deleteTarget)}
+        onCancel={() => setDeleteTarget(null)}
       />
     </AppLayout>
   );

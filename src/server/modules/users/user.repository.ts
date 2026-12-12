@@ -423,6 +423,15 @@ export async function updateUserWithRoles(
   }
 }
 
+export async function deleteUserRecord(userId: number): Promise<void> {
+  try {
+    await db.delete(users).where(eq(users.id, userId));
+  } catch (error) {
+    console.error('Database query failed in deleteUserRecord:', error);
+    throw new Error('Échec de la suppression du compte utilisateur.', { cause: error });
+  }
+}
+
 export async function countActiveAdmins(excludeUserId?: number): Promise<number> {
   try {
     const conditions = [eq(roles.code, ROLE_CODES.ADMIN), eq(users.isActive, true)];

@@ -145,6 +145,47 @@ export async function updateUser(
   return updated;
 }
 
+export async function deleteUser(
+  targetUserId: number,
+  actor: { id: number; email: string; ipAddress?: string | null }
+): Promise<void> {
+  if (actor.id === targetUserId) {
+    throw new ForbiddenError('Vous ne pouvez pas supprimer votre propre compte.');
+  }
+
+  const target = await userRepo.findUserById(targetUserId);
+  if (!target) {
+    throw new NotFoundError('Utilisateur introuvable.');
+  }
+
+  const isActiveAdmin =
+    target.isActive && target.roles.some((r) => r.code === ROLE_CODES.ADMIN);
+  if (isActiveAdmin) {
+    const remainingAdmins = await userRepo.countActiveAdmins(targetUserId);
+    if (remainingAdmins === 0) {
+      throw new ForbiddenError(
+        'Impossible de supprimer le dernier administrateur actif.'
+      );
+    }
+  }
+
+  await userRepo.deleteUserRecord(targetUserId);
+
+  await recordAuditEvent({
+    actorUserId: actor.id,
+    actorEmail: actor.email,
+    action: 'USER_DELETED',
+    entityType: 'user',
+    entityId: targetUserId,
+    details: {
+      email: target.email,
+      fullName: `${target.firstName} ${target.lastName}`,
+      roles: target.roles.map((r) => r.code),
+    },
+    ipAddress: actor.ipAddress,
+  });
+}
+
 export async function listRoles(): Promise<RoleWithPermissions[]> {
   return await userRepo.findAllRoles();
 }

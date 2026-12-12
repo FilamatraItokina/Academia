@@ -1,6 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  AlertTriangle,
   Archive,
   Download,
   Edit3,
@@ -137,6 +138,12 @@ export function StudentsPage() {
   const [importResult, setImportResult] = useState<CsvImportSummary | null>(null);
   const [exporting, setExporting] = useState(false);
   const [showNewEnrollForm, setShowNewEnrollForm] = useState(false);
+  const [deleteStudentTarget, setDeleteStudentTarget] = useState<StudentItem | null>(null);
+  const [forceDeleteStudentWarning, setForceDeleteStudentWarning] = useState<string | null>(null);
+  const [forceDeleteStudentConfirm, setForceDeleteStudentConfirm] = useState(false);
+  const [deleteEnrollmentTarget, setDeleteEnrollmentTarget] = useState<
+    StudentDossier['enrollments'][number] | null
+  >(null);
 
   // Deep link from Command Palette (?studentId=123)
   useEffect(() => {
@@ -349,6 +356,58 @@ export function StudentsPage() {
     },
     onError: (err) => {
       toast.error(err instanceof ApiClientError ? err.message : 'Mise à jour refusée.');
+    },
+  });
+
+  const deleteStudentMutation = useMutation({
+    mutationFn: ({ id, force }: { id: number; force: boolean }) =>
+      apiFetch<void>(`/students/${id}${force ? '?force=true' : ''}`, {
+        method: 'DELETE',
+      }),
+    onSuccess: (_data, vars) => {
+      queryClient.invalidateQueries({ queryKey: ['students'] });
+      queryClient.invalidateQueries({ queryKey: ['classes'] });
+      queryClient.invalidateQueries({ queryKey: ['classes-all'] });
+      queryClient.invalidateQueries({ queryKey: ['guardians'] });
+      queryClient.invalidateQueries({ queryKey: ['student-dossier'] });
+      if (selectedStudentId === vars.id) {
+        setSelectedStudentId(null);
+        setShowNewEnrollForm(false);
+      }
+      setDeleteStudentTarget(null);
+      setForceDeleteStudentWarning(null);
+      setForceDeleteStudentConfirm(false);
+      toast.success('Dossier élève supprimé définitivement.');
+    },
+    onError: (err) => {
+      if (err instanceof ApiClientError && err.status === 409) {
+        setForceDeleteStudentWarning(err.message);
+        setForceDeleteStudentConfirm(false);
+        return;
+      }
+      setDeleteStudentTarget(null);
+      setForceDeleteStudentWarning(null);
+      setForceDeleteStudentConfirm(false);
+      toast.error(err instanceof ApiClientError ? err.message : 'Suppression impossible.');
+    },
+  });
+
+  const deleteEnrollmentMutation = useMutation({
+    mutationFn: (enrollmentId: number) =>
+      apiFetch<void>(`/students/enrollments/${enrollmentId}`, {
+        method: 'DELETE',
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['students'] });
+      queryClient.invalidateQueries({ queryKey: ['classes'] });
+      queryClient.invalidateQueries({ queryKey: ['classes-all'] });
+      queryClient.invalidateQueries({ queryKey: ['student-dossier', selectedStudentId] });
+      setDeleteEnrollmentTarget(null);
+      toast.success('Inscription annuelle supprimée.');
+    },
+    onError: (err) => {
+      setDeleteEnrollmentTarget(null);
+      toast.error(err instanceof ApiClientError ? err.message : 'Suppression impossible.');
     },
   });
 
@@ -749,6 +808,18 @@ export function StudentsPage() {
                         >
                           <Archive className="w-3.5 h-3.5" />
                         </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeleteStudentTarget(st);
+                            setForceDeleteStudentWarning(null);
+                            setForceDeleteStudentConfirm(false);
+                          }}
+                          className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center px-2.5 py-1.5 text-xs font-medium text-red-700 dark:text-red-400 bg-white dark:bg-slate-900 border border-red-200 dark:border-red-800/70 hover:bg-red-50 dark:hover:bg-red-950/50 rounded-md cursor-pointer"
+                          aria-label={`Supprimer ${st.firstName} ${st.lastName}`}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
                       </>
                     )}
                   </div>
@@ -869,6 +940,19 @@ export function StudentsPage() {
                                 <Archive className="w-3.5 h-3.5" />
                                 {st.isArchived ? 'Restaurer' : 'Archiver'}
                               </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDeleteStudentTarget(st);
+                                  setForceDeleteStudentWarning(null);
+                                  setForceDeleteStudentConfirm(false);
+                                }}
+                                aria-label={`Supprimer ${st.firstName} ${st.lastName}`}
+                                title="Supprimer le dossier élève"
+                                className="inline-flex items-center justify-center p-1.5 text-red-700 dark:text-red-400 bg-white dark:bg-slate-900 border border-red-200 dark:border-red-800/70 hover:bg-red-50 dark:hover:bg-red-950/50 rounded cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
                             </>
                           )}
                         </div>
@@ -930,6 +1014,18 @@ export function StudentsPage() {
         footer={
           dossierQuery.data && canWrite ? (
             <>
+              <button
+                type="button"
+                onClick={() => {
+                  setDeleteStudentTarget(dossierQuery.data!);
+                  setForceDeleteStudentWarning(null);
+                  setForceDeleteStudentConfirm(false);
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-red-700 dark:text-red-400 bg-white dark:bg-slate-900 border border-red-200 dark:border-red-800/70 hover:bg-red-50 dark:hover:bg-red-950/50 rounded-md cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Supprimer
+              </button>
               <button
                 type="button"
                 onClick={() => openEditStudent(dossierQuery.data!)}
@@ -1155,6 +1251,15 @@ export function StudentsPage() {
                                 <option value="WITHDRAWN">Retiré</option>
                                 <option value="COMPLETED">Terminé</option>
                               </select>
+                              <button
+                                type="button"
+                                onClick={() => setDeleteEnrollmentTarget(enr)}
+                                aria-label={`Supprimer l’inscription ${enr.academicYearName}`}
+                                title="Supprimer cette inscription"
+                                className="p-1.5 text-red-700 dark:text-red-400 border border-red-200 dark:border-red-800/70 hover:bg-red-50 dark:hover:bg-red-950/50 rounded cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
                             </>
                           ) : (
                             <span className="font-medium text-slate-600 dark:text-slate-400">
@@ -1613,6 +1718,102 @@ export function StudentsPage() {
         isPending={archiveMutation.isPending}
         onConfirm={() => archiveTarget && archiveMutation.mutate(archiveTarget)}
         onCancel={() => setArchiveTarget(null)}
+      />
+
+      {deleteStudentTarget && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/65 backdrop-blur-[2px] p-0 sm:p-4 animate-fade-in">
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="w-full sm:max-w-md bg-white dark:bg-slate-900 border-t sm:border border-slate-200 dark:border-slate-700/80 rounded-t-2xl sm:rounded-xl shadow-2xl p-5 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-4 animate-slide-up"
+          >
+            <div className="flex items-start gap-3">
+              <div className="p-2 rounded-lg bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-400 shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                  Supprimer le dossier de {deleteStudentTarget.firstName}{' '}
+                  {deleteStudentTarget.lastName} ?
+                </h3>
+                <p className="mt-1 text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                  Matricule <span className="font-mono">{deleteStudentTarget.matricule}</span>. Cette
+                  suppression est définitive.
+                </p>
+              </div>
+            </div>
+
+            {forceDeleteStudentWarning && (
+              <div className="space-y-3">
+                <div className="p-3 bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800/70 rounded-lg text-xs text-red-900 dark:text-red-200 leading-relaxed">
+                  {forceDeleteStudentWarning}
+                </div>
+                <label className="flex items-start gap-2.5 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={forceDeleteStudentConfirm}
+                    onChange={(e) => setForceDeleteStudentConfirm(e.target.checked)}
+                    className="mt-0.5 rounded border-slate-300 dark:border-slate-700 text-red-600"
+                  />
+                  <span>
+                    Confirmer la suppression définitive du dossier ainsi que de ses inscriptions,
+                    présences, notes et bulletins associés.
+                  </span>
+                </label>
+              </div>
+            )}
+
+            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={deleteStudentMutation.isPending}
+                onClick={() => {
+                  setDeleteStudentTarget(null);
+                  setForceDeleteStudentWarning(null);
+                  setForceDeleteStudentConfirm(false);
+                }}
+                className="min-h-[44px] sm:min-h-0 px-4 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded-md cursor-pointer"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                disabled={
+                  deleteStudentMutation.isPending ||
+                  (Boolean(forceDeleteStudentWarning) && !forceDeleteStudentConfirm)
+                }
+                onClick={() =>
+                  deleteStudentMutation.mutate({
+                    id: deleteStudentTarget.id,
+                    force: Boolean(forceDeleteStudentWarning),
+                  })
+                }
+                className="min-h-[44px] sm:min-h-0 px-4 py-2 text-xs font-semibold text-white bg-red-700 hover:bg-red-800 rounded-md cursor-pointer disabled:opacity-50"
+              >
+                {deleteStudentMutation.isPending
+                  ? 'Suppression...'
+                  : 'Supprimer définitivement'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <ConfirmModal
+        open={Boolean(deleteEnrollmentTarget)}
+        title={
+          deleteEnrollmentTarget
+            ? `Supprimer l’inscription en ${deleteEnrollmentTarget.className} (${deleteEnrollmentTarget.academicYearName}) ?`
+            : 'Supprimer l’inscription ?'
+        }
+        description="Cette inscription annuelle sera retirée du dossier de l’élève et libérera une place dans la classe."
+        confirmLabel="Supprimer l’inscription"
+        danger
+        isPending={deleteEnrollmentMutation.isPending}
+        onConfirm={() =>
+          deleteEnrollmentTarget && deleteEnrollmentMutation.mutate(deleteEnrollmentTarget.id)
+        }
+        onCancel={() => setDeleteEnrollmentTarget(null)}
       />
     </AppLayout>
   );

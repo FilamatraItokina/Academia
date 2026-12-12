@@ -1,6 +1,6 @@
-import { and, asc, count, eq, ilike, or } from 'drizzle-orm';
+import { and, asc, count, eq, ilike, inArray, or } from 'drizzle-orm';
 import { db } from '../../../db/index.ts';
-import { classes, classSubjects, subjects, teachers } from '../../../db/schema.ts';
+import { assessments, classes, classSubjects, subjects, teachers } from '../../../db/schema.ts';
 import { escapeLikePattern } from '../../shared/sanitize.ts';
 import type { ListSubjectsQuery } from './subject.schema.ts';
 import type { ClassSubjectItem, SubjectItem } from './subject.types.ts';
@@ -158,6 +158,48 @@ export async function updateSubjectRecord(
   } catch (error) {
     console.error('Database query failed in updateSubjectRecord:', error);
     throw new Error('Échec de la mise à jour de la matière.', { cause: error });
+  }
+}
+
+export async function countSubjectDependencies(subjectId: number): Promise<{
+  assignedClassCount: number;
+  assessmentsCount: number;
+}> {
+  try {
+    const csRows = await db
+      .select({ id: classSubjects.id })
+      .from(classSubjects)
+      .where(eq(classSubjects.subjectId, subjectId));
+
+    const csIds = csRows.map((r) => r.id);
+    let assessmentsCount = 0;
+    if (csIds.length > 0) {
+      const assessRows = await db
+        .select({ value: count() })
+        .from(assessments)
+        .where(inArray(assessments.classSubjectId, csIds));
+      assessmentsCount = Number(assessRows[0]?.value ?? 0);
+    }
+
+    return {
+      assignedClassCount: csIds.length,
+      assessmentsCount,
+    };
+  } catch (error) {
+    console.error('Database query failed in countSubjectDependencies:', error);
+    throw new Error('Impossible de vérifier les programmes utilisant cette matière.', { cause: error });
+  }
+}
+
+export async function deleteSubjectTransaction(id: number): Promise<void> {
+  try {
+    await db.transaction(async (tx) => {
+      await tx.delete(classSubjects).where(eq(classSubjects.subjectId, id));
+      await tx.delete(subjects).where(eq(subjects.id, id));
+    });
+  } catch (error) {
+    console.error('Database query failed in deleteSubjectTransaction:', error);
+    throw new Error('Échec de la suppression de la matière.', { cause: error });
   }
 }
 

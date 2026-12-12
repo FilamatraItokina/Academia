@@ -319,6 +319,39 @@ export async function reopenReportCard(
   return updated;
 }
 
+export async function deleteReportCard(
+  id: number,
+  actor: ActorContext
+): Promise<void> {
+  const detail = await repo.findReportCardDetailById(id);
+  if (!detail) throw new NotFoundError('Bulletin introuvable.');
+  if (detail.academicYearStatus === 'CLOSED') {
+    throw new ForbiddenError('Année scolaire clôturée : suppression impossible.');
+  }
+  if (detail.status === 'VALIDATED') {
+    throw new ForbiddenError(
+      'Ce bulletin est validé. Repassez-le en brouillon avant de le supprimer.'
+    );
+  }
+
+  await repo.deleteReportCardRecord(id);
+
+  await recordAuditEvent({
+    actorUserId: actor.id,
+    actorEmail: actor.email,
+    action: 'REPORT_CARD_DELETED',
+    entityType: 'REPORT_CARD',
+    entityId: String(id),
+    details: {
+      studentMatricule: detail.studentMatricule,
+      studentName: `${detail.studentFirstName} ${detail.studentLastName}`,
+      className: detail.className,
+      termName: detail.termName,
+    },
+    ipAddress: actor.ipAddress,
+  });
+}
+
 export async function validateAllClassCards(
   input: GenerateReportCardsInput,
   actor: ActorContext

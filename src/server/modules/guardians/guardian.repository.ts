@@ -237,3 +237,13 @@ export async function deleteStudentGuardianLink(
     throw new Error('Échec de la dissociation.', { cause: error });
   }
 }
+
+export async function deleteGuardianRecord(id: number): Promise<void> {
+  try {
+    await db.delete(guardians).where(eq(guardians.id, id));
+  } catch (error) {
+    console.error('Database query failed in deleteGuardianRecord:', error);
+    throw new Error('Échec de la suppression du responsable légal.', { cause: error });
+  }
+}
+

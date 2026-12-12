@@ -119,6 +119,33 @@ export async function updateSubject(
   return updated;
 }
 
+export async function deleteSubject(
+  id: number,
+  force: boolean,
+  actor: ActorContext
+): Promise<void> {
+  const existing = await repo.findSubjectById(id);
+  if (!existing) throw new NotFoundError('Matière introuvable.');
+
+  const deps = await repo.countSubjectDependencies(id);
+  if (deps.assignedClassCount > 0 && !force) {
+    throw new ConflictError(
+      `La matière « ${existing.name} » est affectée à ${deps.assignedClassCount} classe(s) (${deps.assessmentsCount} évaluation(s)). Confirmez la suppression complète pour la retirer des programmes concernés.`
+    );
+  }
+
+  await repo.deleteSubjectTransaction(id);
+  await recordAuditEvent({
+    actorUserId: actor.id,
+    actorEmail: actor.email,
+    action: 'SUBJECT_DELETED',
+    entityType: 'SUBJECT',
+    entityId: String(id),
+    details: { code: existing.code, name: existing.name, force, deps },
+    ipAddress: actor.ipAddress,
+  });
+}
+
 export async function getClassCurriculum(classId: number): Promise<ClassCurriculumResponse> {
   const cls = await classRepo.findClassById(classId);
   if (!cls) throw new NotFoundError('Classe introuvable.');

@@ -348,6 +348,15 @@ export async function updateAttendanceRecord(
   }
 }
 
+export async function deleteAttendanceRecord(id: number): Promise<void> {
+  try {
+    await db.delete(studentAttendances).where(eq(studentAttendances.id, id));
+  } catch (error) {
+    console.error('Database query failed in deleteAttendanceRecord:', error);
+    throw new Error('Échec de la suppression de la fiche de présence.', { cause: error });
+  }
+}
+
 export async function getClassAttendanceAnalyticsData(params: {
   startDate: string;
   endDate: string;

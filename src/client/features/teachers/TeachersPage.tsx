@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Edit3, FolderOpen, Plus, Search, X } from 'lucide-react';
+import { Edit3, FolderOpen, Plus, Search, Trash2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useSearchParams } from 'react-router-dom';
@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { AppLayout } from '../../components/layout/AppLayout.tsx';
 import { DetailDrawer } from '../../components/ui/DetailDrawer.tsx';
 import {
+  ConfirmModal,
   EmptyState,
   ErrorBanner,
   StatusIndicator,
@@ -52,6 +53,7 @@ export function TeachersPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingTeacher, setEditingTeacher] = useState<TeacherItem | null>(null);
   const [drawerTeacher, setDrawerTeacher] = useState<TeacherItem | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<TeacherItem | null>(null);
 
   const params = new URLSearchParams({
     page: String(page),
@@ -127,6 +129,24 @@ export function TeachersPage() {
     },
     onError: (err) => {
       toast.error(err instanceof ApiClientError ? err.message : 'Erreur lors de l’enregistrement.');
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (teacher: TeacherItem) =>
+      apiFetch<void>(`/teachers/${teacher.id}`, {
+        method: 'DELETE',
+      }),
+    onSuccess: (_data, teacher) => {
+      queryClient.invalidateQueries({ queryKey: ['teachers'] });
+      queryClient.invalidateQueries({ queryKey: ['class-curriculum'] });
+      if (drawerTeacher?.id === teacher.id) setDrawerTeacher(null);
+      setDeleteTarget(null);
+      toast.success(`Enseignant ${teacher.firstName} ${teacher.lastName} supprimé.`);
+    },
+    onError: (err) => {
+      setDeleteTarget(null);
+      toast.error(err instanceof ApiClientError ? err.message : 'Suppression impossible.');
     },
   });
 
@@ -300,14 +320,24 @@ export function TeachersPage() {
                       Fiche
                     </button>
                     {canWrite && (
-                      <button
-                        type="button"
-                        onClick={() => openEdit(t)}
-                        className="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md cursor-pointer"
-                      >
-                        <Edit3 className="w-3.5 h-3.5" />
-                        Modifier
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => openEdit(t)}
+                          className="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md cursor-pointer"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                          Modifier
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTarget(t)}
+                          aria-label={`Supprimer ${t.firstName} ${t.lastName}`}
+                          className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center px-2.5 py-1.5 text-xs font-medium text-red-700 dark:text-red-400 bg-white dark:bg-slate-900 border border-red-200 dark:border-red-800/70 hover:bg-red-50 dark:hover:bg-red-950/50 rounded-md cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </>
                     )}
                   </div>
                 </li>
@@ -377,14 +407,25 @@ export function TeachersPage() {
                             Fiche
                           </button>
                           {canWrite && (
-                            <button
-                              type="button"
-                              onClick={() => openEdit(t)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded cursor-pointer"
-                            >
-                              <Edit3 className="w-3.5 h-3.5" />
-                              Modifier
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => openEdit(t)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded cursor-pointer"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                                Modifier
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setDeleteTarget(t)}
+                                aria-label={`Supprimer ${t.firstName} ${t.lastName}`}
+                                title="Supprimer l’enseignant"
+                                className="inline-flex items-center justify-center p-1.5 text-red-700 dark:text-red-400 bg-white dark:bg-slate-900 border border-red-200 dark:border-red-800/70 hover:bg-red-50 dark:hover:bg-red-950/50 rounded cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </>
                           )}
                         </div>
                       </td>
@@ -441,13 +482,23 @@ export function TeachersPage() {
         }
         footer={
           drawerTeacher && canWrite ? (
-            <button
-              type="button"
-              onClick={() => openEdit(drawerTeacher)}
-              className="px-4 py-2 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md cursor-pointer"
-            >
-              Modifier la fiche
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(drawerTeacher)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-red-700 dark:text-red-400 bg-white dark:bg-slate-900 border border-red-200 dark:border-red-800/70 hover:bg-red-50 dark:hover:bg-red-950/50 rounded-md cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Supprimer
+              </button>
+              <button
+                type="button"
+                onClick={() => openEdit(drawerTeacher)}
+                className="px-4 py-2 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md cursor-pointer"
+              >
+                Modifier la fiche
+              </button>
+            </>
           ) : undefined
         }
       >
@@ -674,6 +725,21 @@ export function TeachersPage() {
           </div>
         </div>
       )}
+
+      <ConfirmModal
+        open={Boolean(deleteTarget)}
+        title={
+          deleteTarget
+            ? `Supprimer ${deleteTarget.firstName} ${deleteTarget.lastName} ?`
+            : 'Supprimer l’enseignant ?'
+        }
+        description="La fiche enseignant sera supprimée définitivement. Les matières qui lui étaient attribuées dans les classes resteront actives avec le statut « Non affecté »."
+        confirmLabel="Supprimer définitivement"
+        danger
+        isPending={deleteMutation.isPending}
+        onConfirm={() => deleteTarget && deleteMutation.mutate(deleteTarget)}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </AppLayout>
   );
 }

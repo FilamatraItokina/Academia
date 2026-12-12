@@ -66,10 +66,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         {toasts.map((toast) => {
           const styles =
             toast.variant === 'success'
-              ? 'bg-white dark:bg-slate-900 border-emerald-200 dark:border-emerald-800/80 text-slate-900 dark:text-slate-100 shadow-lg'
+              ? 'bg-white dark:bg-[#121721] border-emerald-200 dark:border-emerald-800/80 text-slate-900 dark:text-slate-100 shadow-xl'
               : toast.variant === 'error'
-                ? 'bg-white dark:bg-slate-900 border-red-200 dark:border-red-800/80 text-red-950 dark:text-red-200 shadow-lg'
-                : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 shadow-lg';
+                ? 'bg-white dark:bg-[#121721] border-red-200 dark:border-red-800/80 text-red-950 dark:text-red-200 shadow-xl'
+                : 'bg-white dark:bg-[#121721] border-[#E5E2D9] dark:border-[#252E3F] text-slate-900 dark:text-slate-100 shadow-xl';
 
           const Icon =
             toast.variant === 'success'
@@ -89,7 +89,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             <div
               key={toast.id}
               role="status"
-              className={`pointer-events-auto flex items-start gap-3 px-4 py-3 rounded-lg border animate-fade-in ${styles}`}
+              className={`pointer-events-auto flex items-start gap-3 px-4 py-3 rounded-xl border animate-fade-in ${styles}`}
             >
               <Icon className={`w-4 h-4 shrink-0 mt-0.5 ${iconClass}`} />
               <p className="text-xs font-medium leading-relaxed flex-1">{toast.message}</p>
@@ -97,7 +97,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 type="button"
                 onClick={() => dismiss(toast.id)}
                 aria-label="Fermer la notification"
-                className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1.5 -m-1 rounded cursor-pointer shrink-0"
+                className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1.5 -m-1 rounded-lg cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
               </button>

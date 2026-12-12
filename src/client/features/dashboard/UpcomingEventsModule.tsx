@@ -281,15 +281,15 @@ export function UpcomingEventsModule({
   return (
     <section
       aria-label="Notifications et événements scolaires à venir"
-      className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg overflow-hidden"
+      className="bg-white dark:bg-[#121721] border border-[#E5E2D9] dark:border-[#232B3B] rounded-2xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
     >
       {/* En-tête du module */}
-      <div className="px-4 py-4 sm:px-6 sm:py-5 border-b border-slate-200 dark:border-slate-700/80 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="px-4 py-4 sm:px-6 sm:py-5 border-b border-[#E5E2D9] dark:border-[#232B3B] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
             <Bell className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
-            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-              Notifications & Événements à venir
+            <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+              Notifications &amp; Événements à venir
             </h2>
           </div>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
@@ -300,7 +300,7 @@ export function UpcomingEventsModule({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <div className="flex items-center gap-1 p-0.5 bg-slate-100 dark:bg-slate-800 rounded-md overflow-x-auto no-scrollbar max-w-full">
+          <div className="flex items-center gap-1 p-0.5 bg-[#F2EFE8] dark:bg-[#181F2C] rounded-lg overflow-x-auto no-scrollbar max-w-full">
             {(
               [
                 { id: 'ALL', label: `Tous (${summary?.totalUpcoming ?? 0})` },
@@ -313,9 +313,9 @@ export function UpcomingEventsModule({
                 key={tab.id}
                 type="button"
                 onClick={() => setCategoryFilter(tab.id)}
-                className={`min-h-[34px] sm:min-h-0 px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap cursor-pointer ${
+                className={`min-h-[34px] sm:min-h-0 px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                   categoryFilter === tab.id
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
+                    ? 'bg-white dark:bg-[#232B3B] text-slate-900 dark:text-slate-100 shadow-xs'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                 }`}
               >
@@ -331,7 +331,7 @@ export function UpcomingEventsModule({
                 setEditingEvent(null);
                 setModalOpen(true);
               }}
-              className="inline-flex items-center justify-center gap-1.5 min-h-[40px] sm:min-h-0 px-3.5 py-1.5 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 min-h-[40px] sm:min-h-0 px-3.5 py-1.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg whitespace-nowrap cursor-pointer transition-colors"
             >
               <Plus className="w-3.5 h-3.5" />
               Nouvel événement
@@ -378,7 +378,7 @@ export function UpcomingEventsModule({
           )}
         </div>
       ) : (
-        <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+        <ul className="divide-y divide-[#F0EEE8] dark:divide-[#1D2432]">
           {items.map((ev) => {
             const meta = CATEGORY_META[ev.category] ?? CATEGORY_META.OTHER;
             const CategoryIcon = meta.Icon;
@@ -389,14 +389,14 @@ export function UpcomingEventsModule({
             return (
               <li
                 key={ev.id}
-                className="px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-start justify-between gap-3 sm:gap-4 hover:bg-slate-50/60 dark:hover:bg-slate-800/50 transition-colors"
+                className="px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-start justify-between gap-3 sm:gap-4 hover:bg-[#FAF9F5] dark:hover:bg-[#171E2C] transition-colors"
               >
                 <div className="flex items-start gap-3.5 sm:gap-4 min-w-0">
-                  <div className="w-12 shrink-0 text-center pt-0.5 border-r border-slate-200 dark:border-slate-700/80 pr-3">
-                    <p className="text-lg font-bold leading-none text-slate-900 dark:text-slate-100 font-mono tabular-nums">
+                  <div className="w-12 shrink-0 text-center pt-0.5 border-r border-[#E5E2D9] dark:border-[#232B3B] pr-3">
+                    <p className="font-display text-lg font-bold leading-none text-slate-900 dark:text-slate-100 font-mono tabular-nums">
                       {dateParts.day}
                     </p>
-                    <p className="mt-1 text-[11px] font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                    <p className="mt-1 text-[11px] font-mono font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
                       {dateParts.month}
                     </p>
                   </div>
@@ -486,16 +486,16 @@ export function UpcomingEventsModule({
 
       {/* Modal création / édition d'événement */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 backdrop-blur-[1px] p-0 sm:p-4 animate-fade-in">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/65 backdrop-blur-[2px] p-0 sm:p-4 animate-fade-in">
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="event-modal-title"
-            className="w-full sm:max-w-lg bg-white dark:bg-slate-900 border-t sm:border border-slate-200 dark:border-slate-700/80 rounded-t-2xl sm:rounded-lg shadow-xl overflow-hidden max-h-[92dvh] flex flex-col animate-slide-up"
+            className="w-full sm:max-w-lg bg-white dark:bg-[#121721] border-t sm:border border-[#E5E2D9] dark:border-[#232B3B] rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden max-h-[92dvh] flex flex-col animate-slide-up"
           >
-            <div className="px-4 sm:px-6 py-4 border-b border-slate-200 dark:border-slate-700/80 flex items-center justify-between gap-4 shrink-0">
+            <div className="px-4 sm:px-6 py-4 border-b border-[#E5E2D9] dark:border-[#232B3B] bg-[#FAF9F5] dark:bg-[#0E121A] flex items-center justify-between gap-4 shrink-0">
               <div>
-                <h3 id="event-modal-title" className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                <h3 id="event-modal-title" className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
                   {editingEvent ? 'Modifier l’événement scolaire' : 'Planifier un événement scolaire'}
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">

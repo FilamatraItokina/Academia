@@ -4,7 +4,9 @@ import {
   BookOpen,
   BookUser,
   Building2,
+  CalendarClock,
   CalendarRange,
+  ChevronRight,
   ClipboardList,
   Command,
   FileText,
@@ -31,6 +33,7 @@ import { useAuth } from '../../context/AuthContext.tsx';
 import { useTheme } from '../../context/ThemeContext.tsx';
 import { apiFetch } from '../../services/apiClient.ts';
 import { sanitizeImageSrc } from '../../utils/safeUrl.ts';
+import { AcademiaLogo } from '../brand/AcademiaLogo.tsx';
 import { PWAInstallButton } from '../pwa/PWAInstallButton.tsx';
 import type {
   AcademicYearItem,
@@ -74,6 +77,7 @@ const NAV_GROUPS: NavGroup[] = [
     label: 'Pédagogie',
     items: [
       { to: '/subjects', label: 'Matières & Programmes', shortLabel: 'Matières', icon: BookOpen, permission: 'subjects:read' },
+      { to: '/timetable', label: 'Emplois du temps', shortLabel: 'Horaires', icon: CalendarClock, permission: 'timetables:read' },
       { to: '/grades', label: 'Évaluations & Notes', shortLabel: 'Notes', icon: ClipboardList, permission: 'grades:read' },
       { to: '/report-cards', label: 'Bulletins scolaires', shortLabel: 'Bulletins', icon: FileText, permission: 'report_cards:read' },
     ],
@@ -90,24 +94,25 @@ const NAV_GROUPS: NavGroup[] = [
   },
 ];
 
-const BREADCRUMB_MAP: Record<string, string> = {
-  '/': 'Tableau de bord',
-  '/academic-years': 'Scolarité / Années scolaires & Périodes',
-  '/classes': 'Scolarité / Niveaux, Salles & Classes',
-  '/students': 'Scolarité / Élèves & Inscriptions',
-  '/teachers': 'Scolarité / Corps enseignant',
-  '/guardians': 'Scolarité / Parents & Responsables légaux',
-  '/subjects': 'Pédagogie / Matières, Coefficients & Programmes',
-  '/grades': 'Pédagogie / Évaluations, Notes & Moyennes',
-  '/report-cards': 'Pédagogie / Bulletins scolaires (PDF & Word)',
-  '/users': 'Administration / Utilisateurs',
-  '/roles': 'Administration / Rôles & Permissions',
-  '/audit': 'Sécurité / Journal d’audit',
-  '/settings': 'Configuration / Établissement',
-  '/profile': 'Compte / Mon profil',
+const BREADCRUMB_MAP: Record<string, { section: string; page: string }> = {
+  '/': { section: 'Pilotage', page: 'Tableau de bord' },
+  '/academic-years': { section: 'Scolarité', page: 'Années scolaires & Périodes' },
+  '/classes': { section: 'Scolarité', page: 'Niveaux, Salles & Classes' },
+  '/students': { section: 'Scolarité', page: 'Élèves & Inscriptions' },
+  '/teachers': { section: 'Scolarité', page: 'Corps enseignant' },
+  '/guardians': { section: 'Scolarité', page: 'Parents & Responsables légaux' },
+  '/subjects': { section: 'Pédagogie', page: 'Matières, Coefficients & Programmes' },
+  '/timetable': { section: 'Pédagogie', page: 'Emplois du temps hebdomadaires' },
+  '/grades': { section: 'Pédagogie', page: 'Évaluations, Notes & Moyennes' },
+  '/report-cards': { section: 'Pédagogie', page: 'Bulletins scolaires (PDF & Word)' },
+  '/users': { section: 'Administration', page: 'Utilisateurs' },
+  '/roles': { section: 'Administration', page: 'Rôles & Permissions' },
+  '/audit': { section: 'Sécurité', page: 'Journal d’audit' },
+  '/settings': { section: 'Configuration', page: 'Établissement' },
+  '/profile': { section: 'Compte', page: 'Mon profil' },
 };
 
-const MOBILE_PRIORITY_ROUTES = ['/', '/students', '/grades', '/classes', '/report-cards', '/teachers', '/profile'];
+const MOBILE_PRIORITY_ROUTES = ['/', '/timetable', '/students', '/grades', '/classes', '/report-cards', '/profile'];
 const SIDEBAR_STORAGE_KEY = 'academia-sidebar-collapsed';
 
 interface PaletteOption {
@@ -282,7 +287,7 @@ export function AppLayout({
     setActiveResultIndex(0);
   }, [paletteQuery, paletteOpen]);
 
-  const breadcrumb = BREADCRUMB_MAP[location.pathname] ?? 'Académia';
+  const breadcrumb = BREADCRUMB_MAP[location.pathname] ?? { section: 'Académia', page: 'Espace' };
   const primaryRoleName = profile?.roles[0]?.name ?? 'Utilisateur';
 
   const openPalette = () => {
@@ -321,9 +326,9 @@ export function AppLayout({
   const renderSidebar = (isMobileDrawer: boolean) => {
     const collapsed = !isMobileDrawer && sidebarCollapsed;
     return (
-      <div className="flex flex-col h-full bg-slate-950 text-slate-200 select-none">
+      <div className="flex flex-col h-full bg-[#11151D] dark:bg-[#080B10] text-slate-300 select-none">
         <div
-          className={`h-14 sm:h-16 flex items-center border-b border-slate-800/80 shrink-0 ${
+          className={`h-16 flex items-center border-b border-white/[0.07] shrink-0 ${
             collapsed ? 'justify-center px-2' : 'justify-between px-4 sm:px-5'
           }`}
         >
@@ -331,20 +336,17 @@ export function AppLayout({
             <Link
               to="/"
               onClick={() => setMobileMenuOpen(false)}
-              className="text-lg font-bold tracking-tight text-white whitespace-nowrap shrink-0 flex items-center gap-2"
+              className="whitespace-nowrap shrink-0 rounded-lg focus-visible:outline-indigo-400"
             >
-              <span className="w-7 h-7 rounded-md bg-indigo-600 text-white text-xs font-bold flex items-center justify-center shrink-0">
-                A
-              </span>
-              <span>Académia</span>
+              <AcademiaLogo size="md" subtitle="Gestion scolaire" tone="dark-surface" />
             </Link>
           ) : (
             <Link
               to="/"
               title="Académia — Tableau de bord"
-              className="w-9 h-9 rounded-md bg-indigo-600 text-white text-sm font-bold flex items-center justify-center shrink-0 hover:bg-indigo-500 transition-colors"
+              className="flex items-center justify-center rounded-lg hover:opacity-90 transition-opacity"
             >
-              A
+              <AcademiaLogo size="md" showWordmark={false} tone="dark-surface" />
             </Link>
           )}
 
@@ -353,7 +355,7 @@ export function AppLayout({
               type="button"
               onClick={() => setMobileMenuOpen(false)}
               aria-label="Fermer le menu"
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center text-slate-400 hover:text-white rounded-md cursor-pointer"
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center text-slate-400 hover:text-white rounded-lg cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
@@ -364,7 +366,7 @@ export function AppLayout({
                 onClick={toggleSidebar}
                 aria-label="Réduire la barre latérale"
                 title="Réduire la barre latérale"
-                className="hidden lg:flex items-center justify-center w-8 h-8 text-slate-400 hover:text-white hover:bg-slate-900 rounded-md transition-colors cursor-pointer"
+                className="hidden lg:flex items-center justify-center w-8 h-8 text-slate-400 hover:text-white hover:bg-white/[0.06] rounded-lg transition-colors cursor-pointer"
               >
                 <PanelLeftClose className="w-4 h-4" />
               </button>
@@ -373,19 +375,19 @@ export function AppLayout({
         </div>
 
         <nav
-          className={`flex-1 py-4 space-y-5 overflow-y-auto overscroll-contain ${
-            collapsed ? 'px-2' : 'px-3'
+          className={`flex-1 py-5 space-y-6 overflow-y-auto overscroll-contain ${
+            collapsed ? 'px-2.5' : 'px-3.5'
           }`}
           aria-label="Navigation principale"
         >
           {visibleGroups.map((group) => (
             <div key={group.label}>
               {!collapsed ? (
-                <p className="px-3 mb-1.5 text-[11px] font-semibold tracking-wider text-slate-500 uppercase">
+                <p className="px-3 mb-2 text-[10px] font-mono font-semibold tracking-[0.14em] text-slate-500 uppercase">
                   {group.label}
                 </p>
               ) : (
-                <div className="mx-2 mb-2 border-t border-slate-800/80" aria-hidden="true" />
+                <div className="mx-2 mb-2 border-t border-white/[0.08]" aria-hidden="true" />
               )}
               <div className="space-y-0.5">
                 {group.items.map((item) => {
@@ -402,18 +404,32 @@ export function AppLayout({
                       title={collapsed ? item.label : undefined}
                       aria-label={collapsed ? item.label : undefined}
                       onClick={() => setMobileMenuOpen(false)}
-                      className={`flex items-center rounded-md text-sm font-medium transition-colors whitespace-nowrap ${
+                      className={`group flex items-center rounded-lg text-[13.5px] font-medium transition-all whitespace-nowrap ${
                         collapsed
                           ? 'justify-center p-2.5'
-                          : 'gap-3 px-3 py-2.5 lg:py-2 min-h-[44px] lg:min-h-0'
+                          : 'justify-between gap-2.5 px-3 py-2.5 lg:py-2 min-h-[44px] lg:min-h-0'
                       } ${
                         isActive
-                          ? 'bg-indigo-600 text-white shadow-sm'
-                          : 'text-slate-300 hover:bg-slate-900 hover:text-white'
+                          ? 'bg-indigo-600/20 text-white ring-1 ring-inset ring-indigo-400/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
+                          : 'text-slate-300/90 hover:bg-white/[0.05] hover:text-white'
                       }`}
                     >
-                      <Icon className="w-4 h-4 shrink-0" />
-                      {!collapsed && <span className="truncate">{item.label}</span>}
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <Icon
+                          className={`w-4 h-4 shrink-0 transition-colors ${
+                            isActive
+                              ? 'text-indigo-400'
+                              : 'text-slate-400 group-hover:text-slate-200'
+                          }`}
+                        />
+                        {!collapsed && <span className="truncate">{item.label}</span>}
+                      </span>
+                      {!collapsed && isActive && (
+                        <span
+                          className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0"
+                          aria-hidden="true"
+                        />
+                      )}
                     </Link>
                   );
                 })}
@@ -422,43 +438,47 @@ export function AppLayout({
           ))}
         </nav>
 
-        <div className={`border-t border-slate-800/80 shrink-0 ${collapsed ? 'p-2.5 space-y-2' : 'p-4'}`}>
+        <div className={`border-t border-white/[0.07] shrink-0 ${collapsed ? 'p-2.5 space-y-2' : 'p-3.5'}`}>
           {collapsed && (
             <button
               type="button"
               onClick={toggleSidebar}
               aria-label="Déplier la barre latérale"
               title="Déplier la barre latérale"
-              className="w-full flex items-center justify-center p-2 text-slate-400 hover:text-white hover:bg-slate-900 rounded-md transition-colors cursor-pointer"
+              className="w-full flex items-center justify-center p-2 text-slate-400 hover:text-white hover:bg-white/[0.06] rounded-lg transition-colors cursor-pointer"
             >
               <PanelLeftOpen className="w-4 h-4" />
             </button>
           )}
 
-          <div className={`flex items-center ${collapsed ? 'justify-center' : 'gap-3 mb-3'}`}>
+          <div
+            className={`flex items-center rounded-xl bg-white/[0.03] border border-white/[0.06] ${
+              collapsed ? 'justify-center p-1.5' : 'gap-2.5 p-2.5 mb-2.5'
+            }`}
+          >
             {sanitizeImageSrc(profile?.avatarUrl) ? (
               <img
                 src={sanitizeImageSrc(profile?.avatarUrl)!}
                 alt={`${profile?.firstName ?? ''} ${profile?.lastName ?? ''}`}
                 referrerPolicy="no-referrer"
                 title={collapsed ? `${profile?.firstName ?? ''} ${profile?.lastName ?? ''} (${primaryRoleName})` : undefined}
-                className="w-9 h-9 rounded-full object-cover border border-slate-700 shrink-0"
+                className="w-8 h-8 rounded-lg object-cover border border-white/15 shrink-0"
               />
             ) : (
               <div
                 title={collapsed ? `${profile?.firstName ?? ''} ${profile?.lastName ?? ''} (${primaryRoleName})` : undefined}
-                className="w-9 h-9 rounded-full bg-slate-800 text-slate-200 flex items-center justify-center text-xs font-semibold shrink-0"
+                className="w-8 h-8 rounded-lg bg-indigo-600/25 border border-indigo-400/30 text-indigo-200 flex items-center justify-center text-xs font-mono font-semibold shrink-0"
               >
                 {profile?.firstName?.[0] ?? 'A'}
                 {profile?.lastName?.[0] ?? 'C'}
               </div>
             )}
             {!collapsed && (
-              <div className="min-w-0">
-                <p className="text-sm font-medium text-white truncate">
+              <div className="min-w-0 flex-1">
+                <p className="text-[13px] font-medium text-white truncate leading-tight">
                   {profile?.firstName} {profile?.lastName}
                 </p>
-                <p className="text-xs text-slate-400 truncate">{primaryRoleName}</p>
+                <p className="text-[11px] text-slate-400 truncate mt-0.5">{primaryRoleName}</p>
               </div>
             )}
           </div>
@@ -468,7 +488,7 @@ export function AppLayout({
             onClick={() => signOut()}
             title={collapsed ? 'Se déconnecter' : undefined}
             aria-label="Se déconnecter"
-            className={`w-full flex items-center justify-center gap-2 min-h-[40px] lg:min-h-0 px-3 py-2 text-xs font-medium text-slate-200 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-md transition-colors whitespace-nowrap cursor-pointer`}
+            className="w-full flex items-center justify-center gap-2 min-h-[40px] lg:min-h-0 px-3 py-2 text-xs font-medium text-slate-300 bg-white/[0.04] hover:bg-white/[0.09] hover:text-white border border-white/[0.08] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5 shrink-0" />
             {!collapsed && <span>Se déconnecter</span>}
@@ -479,10 +499,10 @@ export function AppLayout({
   };
 
   return (
-    <div className="min-h-screen flex bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
+    <div className="min-h-screen flex bg-[#F7F6F2] dark:bg-[#0B0E14] text-[#14181F] dark:text-slate-100">
       <aside
-        className={`hidden lg:block shrink-0 border-r border-slate-800 transition-[width] duration-200 ease-out ${
-          sidebarCollapsed ? 'w-[72px]' : 'w-64'
+        className={`hidden lg:block shrink-0 border-r border-black/10 dark:border-white/[0.07] transition-[width] duration-200 ease-out ${
+          sidebarCollapsed ? 'w-[74px]' : 'w-[258px]'
         }`}
       >
         <div className="sticky top-0 h-screen">{renderSidebar(false)}</div>
@@ -491,7 +511,7 @@ export function AppLayout({
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div
-            className="fixed inset-0 bg-slate-950/60 backdrop-blur-[1px] animate-fade-in"
+            className="fixed inset-0 bg-slate-950/65 backdrop-blur-[2px] animate-fade-in"
             onClick={() => setMobileMenuOpen(false)}
             aria-hidden="true"
           />
@@ -502,28 +522,36 @@ export function AppLayout({
       )}
 
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="h-14 lg:h-16 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200 dark:border-slate-800 px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-2 sm:gap-4 sticky top-0 z-30">
-          <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
+        <header className="h-14 lg:h-16 bg-[#FAF9F5]/90 dark:bg-[#0E1219]/90 backdrop-blur-md border-b border-[#E5E2D9] dark:border-[#1E2533] px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-2 sm:gap-4 sticky top-0 z-30">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Ouvrir le menu"
-              className="lg:hidden min-h-[44px] min-w-[44px] -ml-1.5 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white rounded-md cursor-pointer shrink-0"
+              className="lg:hidden min-h-[44px] min-w-[44px] -ml-1.5 flex items-center justify-center text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white rounded-lg cursor-pointer shrink-0"
             >
               <Menu className="w-5 h-5" />
             </button>
-            <span className="text-sm font-medium text-slate-800 dark:text-slate-100 truncate">
-              {breadcrumb}
-            </span>
+
+            <nav aria-label="Fil d'Ariane" className="flex items-center gap-1.5 text-sm min-w-0">
+              <span className="hidden sm:inline text-xs font-mono uppercase tracking-[0.08em] text-slate-400 dark:text-slate-500 shrink-0">
+                {breadcrumb.section}
+              </span>
+              <ChevronRight className="hidden sm:inline w-3.5 h-3.5 text-slate-300 dark:text-slate-600 shrink-0" />
+              <span className="font-display font-semibold text-slate-900 dark:text-slate-100 truncate">
+                {breadcrumb.page}
+              </span>
+            </nav>
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             {canReadYears && activeYear && (
               <Link
                 to="/academic-years"
-                className="hidden md:inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white pr-2.5 border-r border-slate-200 dark:border-slate-700 whitespace-nowrap"
+                className="hidden md:inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white pr-3 mr-0.5 border-r border-[#E5E2D9] dark:border-[#232B3B] whitespace-nowrap transition-colors"
               >
-                <span className="font-mono font-medium text-slate-800 dark:text-slate-100 tabular-nums">
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-600 dark:bg-amber-400 shrink-0" aria-hidden="true" />
+                <span className="font-mono font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
                   {activeYear.name}
                 </span>
                 {currentTerm && (
@@ -538,12 +566,12 @@ export function AppLayout({
             <button
               type="button"
               onClick={openPalette}
-              className="inline-flex items-center justify-center gap-2 min-h-[38px] sm:min-h-0 px-2.5 sm:px-3 py-1.5 text-xs text-slate-600 dark:text-slate-300 bg-slate-100/80 dark:bg-slate-800/90 hover:bg-slate-200/70 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-2 min-h-[38px] sm:min-h-0 px-2.5 sm:px-3 py-1.5 text-xs text-slate-600 dark:text-slate-300 bg-white dark:bg-[#151B26] hover:bg-[#F0EEE8] dark:hover:bg-[#1C2331] border border-[#E5E2D9] dark:border-[#252E3F] rounded-lg transition-colors cursor-pointer whitespace-nowrap shadow-[0_1px_1px_rgba(0,0,0,0.02)]"
               aria-label="Recherche rapide"
             >
               <Search className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
               <span className="hidden sm:inline">Rechercher...</span>
-              <kbd className="hidden sm:inline-flex items-center gap-0.5 text-[10px] font-mono text-slate-500 dark:text-slate-400 pl-1.5 border-l border-slate-300 dark:border-slate-600">
+              <kbd className="hidden sm:inline-flex items-center gap-0.5 text-[10px] font-mono text-slate-500 dark:text-slate-400 pl-1.5 border-l border-[#E5E2D9] dark:border-[#252E3F]">
                 <Command className="w-2.5 h-2.5" />K
               </kbd>
             </button>
@@ -553,7 +581,7 @@ export function AppLayout({
               onClick={toggleTheme}
               aria-label={isDark ? 'Passer en mode clair' : 'Passer en mode sombre'}
               title={isDark ? 'Passer en mode clair' : 'Passer en mode sombre'}
-              className="inline-flex items-center justify-center gap-1.5 min-h-[38px] sm:min-h-0 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100/80 dark:bg-slate-800/90 hover:bg-slate-200/70 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="inline-flex items-center justify-center gap-1.5 min-h-[38px] sm:min-h-0 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-[#151B26] hover:bg-[#F0EEE8] dark:hover:bg-[#1C2331] border border-[#E5E2D9] dark:border-[#252E3F] rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 shadow-[0_1px_1px_rgba(0,0,0,0.02)]"
             >
               {isDark ? (
                 <Sun className="w-3.5 h-3.5 text-amber-400 shrink-0" />
@@ -571,7 +599,7 @@ export function AppLayout({
           </div>
         </header>
 
-        <main className="flex-1 px-3.5 py-4 sm:p-6 lg:p-8 pb-20 lg:pb-8 max-w-[1440px] w-full mx-auto">
+        <main className="flex-1 px-3.5 py-5 sm:p-6 lg:p-8 pb-24 lg:pb-10 max-w-[1440px] w-full mx-auto">
           {headerAction && (
             <div className="sm:hidden mb-4 flex flex-wrap items-center justify-end gap-2">
               {headerAction}
@@ -584,7 +612,7 @@ export function AppLayout({
       {/* Barre de navigation rapide mobile */}
       <nav
         aria-label="Accès rapide mobile"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-t border-slate-200 dark:border-slate-800 pb-[env(safe-area-inset-bottom)]"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-[#FAF9F5]/95 dark:bg-[#0E1219]/95 backdrop-blur-md border-t border-[#E5E2D9] dark:border-[#1E2533] pb-[env(safe-area-inset-bottom)]"
       >
         <div className="h-14 grid grid-cols-5 items-stretch">
           {mobileBottomItems.map((item) => {
@@ -597,12 +625,18 @@ export function AppLayout({
               <Link
                 key={item.to}
                 to={item.to}
-                className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors px-1 ${
+                className={`relative flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors px-1 ${
                   isActive
                     ? 'text-indigo-600 dark:text-indigo-400'
                     : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
               >
+                {isActive && (
+                  <span
+                    className="absolute top-0 inset-x-4 h-0.5 rounded-b-full bg-indigo-600 dark:bg-indigo-400"
+                    aria-hidden="true"
+                  />
+                )}
                 <Icon className="w-4 h-4 shrink-0" />
                 <span className="truncate max-w-full">{item.shortLabel ?? item.label}</span>
               </Link>
@@ -623,7 +657,7 @@ export function AppLayout({
       {/* Palette de recherche globale (Ctrl+K / Cmd+K) */}
       {paletteOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-start justify-center pt-[max(1rem,8vh)] px-3 sm:px-4 bg-slate-950/60 backdrop-blur-[1px] animate-fade-in"
+          className="fixed inset-0 z-50 flex items-start justify-center pt-[max(1rem,8vh)] px-3 sm:px-4 bg-slate-950/65 backdrop-blur-[2px] animate-fade-in"
           onClick={(e) => {
             if (e.target === e.currentTarget) setPaletteOpen(false);
           }}
@@ -632,10 +666,10 @@ export function AppLayout({
             role="dialog"
             aria-modal="true"
             aria-label="Recherche rapide"
-            className="w-full max-w-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg shadow-2xl overflow-hidden animate-slide-up"
+            className="w-full max-w-xl bg-white dark:bg-[#121721] border border-[#E5E2D9] dark:border-[#232B3B] rounded-2xl shadow-2xl overflow-hidden animate-slide-up"
           >
-            <div className="flex items-center gap-3 px-4 py-3 border-b border-slate-200 dark:border-slate-800">
-              <Search className="w-4 h-4 text-slate-400 shrink-0" />
+            <div className="flex items-center gap-3 px-4 py-3.5 border-b border-[#E5E2D9] dark:border-[#232B3B]">
+              <Search className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
               <input
                 type="search"
                 autoFocus
@@ -648,15 +682,15 @@ export function AppLayout({
               <button
                 type="button"
                 onClick={() => setPaletteOpen(false)}
-                className="min-h-[36px] sm:min-h-0 text-xs font-mono text-slate-500 hover:text-slate-800 dark:hover:text-slate-100 px-2 py-1 border border-slate-200 dark:border-slate-700 rounded cursor-pointer"
+                className="min-h-[36px] sm:min-h-0 text-[11px] font-mono text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 px-2 py-1 bg-[#F7F6F2] dark:bg-[#181F2C] border border-[#E5E2D9] dark:border-[#252E3F] rounded-md cursor-pointer"
               >
                 Échap
               </button>
             </div>
 
-            <div className="max-h-[65dvh] overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 overscroll-contain">
+            <div className="max-h-[65dvh] overflow-y-auto divide-y divide-[#F0EEE8] dark:divide-[#1D2432] overscroll-contain">
               {isSearchingEntities && (
-                <p className="px-4 py-2 text-xs text-slate-400 dark:text-slate-500">
+                <p className="px-4 py-2.5 text-xs font-mono text-slate-400 dark:text-slate-500">
                   Recherche dans la base...
                 </p>
               )}
@@ -665,7 +699,7 @@ export function AppLayout({
                 studentSearchQuery.data &&
                 studentSearchQuery.data.items.length > 0 && (
                   <div className="p-2">
-                    <p className="px-2 py-1 text-[11px] font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+                    <p className="px-2.5 py-1 text-[10px] font-mono font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-[0.12em]">
                       Élèves
                     </p>
                     {studentSearchQuery.data.items.map((st) => {
@@ -677,10 +711,10 @@ export function AppLayout({
                           type="button"
                           onMouseEnter={() => idx >= 0 && setActiveResultIndex(idx)}
                           onClick={() => navigateAndClose(`/students?studentId=${st.id}`)}
-                          className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 sm:py-2 text-left text-sm rounded-md cursor-pointer ${
+                          className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 sm:py-2 text-left text-sm rounded-lg cursor-pointer transition-colors ${
                             isSelected
                               ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-950 dark:text-indigo-100'
-                              : 'hover:bg-slate-50 dark:hover:bg-slate-800/70'
+                              : 'hover:bg-[#F7F6F2] dark:hover:bg-[#181F2C]'
                           }`}
                         >
                           <div className="min-w-0 truncate">
@@ -704,7 +738,7 @@ export function AppLayout({
                 teacherSearchQuery.data &&
                 teacherSearchQuery.data.items.length > 0 && (
                   <div className="p-2">
-                    <p className="px-2 py-1 text-[11px] font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+                    <p className="px-2.5 py-1 text-[10px] font-mono font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-[0.12em]">
                       Enseignants
                     </p>
                     {teacherSearchQuery.data.items.map((t) => {
@@ -716,10 +750,10 @@ export function AppLayout({
                           type="button"
                           onMouseEnter={() => idx >= 0 && setActiveResultIndex(idx)}
                           onClick={() => navigateAndClose(`/teachers?teacherId=${t.id}`)}
-                          className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 sm:py-2 text-left text-sm rounded-md cursor-pointer ${
+                          className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 sm:py-2 text-left text-sm rounded-lg cursor-pointer transition-colors ${
                             isSelected
                               ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-950 dark:text-indigo-100'
-                              : 'hover:bg-slate-50 dark:hover:bg-slate-800/70'
+                              : 'hover:bg-[#F7F6F2] dark:hover:bg-[#181F2C]'
                           }`}
                         >
                           <div className="min-w-0 truncate">
@@ -743,7 +777,7 @@ export function AppLayout({
                 classSearchQuery.data &&
                 classSearchQuery.data.items.length > 0 && (
                   <div className="p-2">
-                    <p className="px-2 py-1 text-[11px] font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+                    <p className="px-2.5 py-1 text-[10px] font-mono font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-[0.12em]">
                       Classes
                     </p>
                     {classSearchQuery.data.items.map((c) => {
@@ -755,10 +789,10 @@ export function AppLayout({
                           type="button"
                           onMouseEnter={() => idx >= 0 && setActiveResultIndex(idx)}
                           onClick={() => navigateAndClose('/classes')}
-                          className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 sm:py-2 text-left text-sm rounded-md cursor-pointer ${
+                          className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 sm:py-2 text-left text-sm rounded-lg cursor-pointer transition-colors ${
                             isSelected
                               ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-950 dark:text-indigo-100'
-                              : 'hover:bg-slate-50 dark:hover:bg-slate-800/70'
+                              : 'hover:bg-[#F7F6F2] dark:hover:bg-[#181F2C]'
                           }`}
                         >
                           <span className="font-medium text-slate-900 dark:text-slate-100">{c.name}</span>
@@ -772,7 +806,7 @@ export function AppLayout({
                 )}
 
               <div className="p-2">
-                <p className="px-2 py-1 text-[11px] font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+                <p className="px-2.5 py-1 text-[10px] font-mono font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-[0.12em]">
                   Navigation directe
                 </p>
                 {filteredRoutes.length === 0 ? (
@@ -790,14 +824,14 @@ export function AppLayout({
                         type="button"
                         onMouseEnter={() => idx >= 0 && setActiveResultIndex(idx)}
                         onClick={() => navigateAndClose(item.to)}
-                        className={`w-full flex items-center justify-between px-3 py-2.5 sm:py-2 text-sm rounded-md cursor-pointer ${
+                        className={`w-full flex items-center justify-between px-3 py-2.5 sm:py-2 text-sm rounded-lg cursor-pointer transition-colors ${
                           isSelected
                             ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-900 dark:text-indigo-100'
-                            : 'text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/70 hover:text-slate-900 dark:hover:text-white'
+                            : 'text-slate-700 dark:text-slate-300 hover:bg-[#F7F6F2] dark:hover:bg-[#181F2C] hover:text-slate-950 dark:hover:text-white'
                         }`}
                       >
                         <span className="flex items-center gap-2.5">
-                          <Icon className="w-4 h-4 text-slate-400" />
+                          <Icon className={`w-4 h-4 ${isSelected ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-400'}`} />
                           {item.label}
                         </span>
                         <ArrowRight className="w-3.5 h-3.5 text-slate-400" />
@@ -808,7 +842,7 @@ export function AppLayout({
               </div>
             </div>
 
-            <div className="hidden sm:flex items-center justify-between px-4 py-2 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 text-[11px] text-slate-500 dark:text-slate-400">
+            <div className="hidden sm:flex items-center justify-between px-4 py-2.5 border-t border-[#E5E2D9] dark:border-[#232B3B] bg-[#FAF9F5] dark:bg-[#0D1118] text-[11px] text-slate-500 dark:text-slate-400">
               <span>Utilisez ↑ ↓ pour naviguer, Entrée pour ouvrir</span>
               <span className="font-mono">{paletteOptions.length} résultat(s)</span>
             </div>

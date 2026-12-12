@@ -16,6 +16,7 @@ import { settingsRouter } from './modules/settings/settings.routes.ts';
 import { studentsRouter } from './modules/students/student.routes.ts';
 import { subjectsRouter } from './modules/subjects/subject.routes.ts';
 import { teachersRouter } from './modules/teachers/teacher.routes.ts';
+import { timetableRouter } from './modules/timetable/timetable.routes.ts';
 import { rolesRouter, usersRouter } from './modules/users/user.routes.ts';
 
 function securityHeadersMiddleware(req: Request, res: Response, next: NextFunction): void {
@@ -127,6 +128,7 @@ export function createApiApp() {
   app.use('/api/v1/subjects', subjectsRouter);
   app.use('/api/v1/grades', gradesRouter);
   app.use('/api/v1/report-cards', reportCardsRouter);
+  app.use('/api/v1/timetable', timetableRouter);
 
   app.use('/api/v1', (_req, res) => {
     res.status(404).json({

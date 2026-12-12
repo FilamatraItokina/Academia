@@ -6,6 +6,7 @@ import {
   Link2,
   Plus,
   Search,
+  Trash2,
   Unlink,
   X,
 } from 'lucide-react';
@@ -15,6 +16,7 @@ import { z } from 'zod';
 import { AppLayout } from '../../components/layout/AppLayout.tsx';
 import { DetailDrawer } from '../../components/ui/DetailDrawer.tsx';
 import {
+  ConfirmModal,
   EmptyState,
   ErrorBanner,
   TableSkeleton,
@@ -69,6 +71,7 @@ export function GuardiansPage() {
   const [editingGuardian, setEditingGuardian] = useState<GuardianItem | null>(null);
   const [drawerGuardianId, setDrawerGuardianId] = useState<number | null>(null);
   const [showLinkForm, setShowLinkForm] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<GuardianItem | null>(null);
 
   const params = new URLSearchParams({
     page: String(page),
@@ -204,6 +207,27 @@ export function GuardiansPage() {
       toast.success('Lien parent-élève retiré.');
     },
     onError: (err) => {
+      toast.error(err instanceof ApiClientError ? err.message : 'Suppression impossible.');
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (guardian: GuardianItem) =>
+      apiFetch<void>(`/guardians/${guardian.id}`, {
+        method: 'DELETE',
+      }),
+    onSuccess: (_data, guardian) => {
+      queryClient.invalidateQueries({ queryKey: ['guardians'] });
+      queryClient.invalidateQueries({ queryKey: ['student-dossier'] });
+      if (drawerGuardianId === guardian.id) {
+        setDrawerGuardianId(null);
+        setShowLinkForm(false);
+      }
+      setDeleteTarget(null);
+      toast.success(`Responsable ${guardian.firstName} ${guardian.lastName} supprimé.`);
+    },
+    onError: (err) => {
+      setDeleteTarget(null);
       toast.error(err instanceof ApiClientError ? err.message : 'Suppression impossible.');
     },
   });
@@ -366,14 +390,24 @@ export function GuardiansPage() {
                       Enfants ({g.students.length})
                     </button>
                     {canWrite && (
-                      <button
-                        type="button"
-                        onClick={() => openEdit(g)}
-                        className="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md cursor-pointer"
-                      >
-                        <Edit3 className="w-3.5 h-3.5" />
-                        Modifier
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => openEdit(g)}
+                          className="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md cursor-pointer"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                          Modifier
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTarget(g)}
+                          aria-label={`Supprimer ${g.firstName} ${g.lastName}`}
+                          className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center px-2.5 py-1.5 text-xs font-medium text-red-700 dark:text-red-400 bg-white dark:bg-slate-900 border border-red-200 dark:border-red-800/70 hover:bg-red-50 dark:hover:bg-red-950/50 rounded-md cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </>
                     )}
                   </div>
                 </li>
@@ -448,14 +482,25 @@ export function GuardiansPage() {
                             Enfants ({g.students.length})
                           </button>
                           {canWrite && (
-                            <button
-                              type="button"
-                              onClick={() => openEdit(g)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded cursor-pointer"
-                            >
-                              <Edit3 className="w-3.5 h-3.5" />
-                              Modifier
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => openEdit(g)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded cursor-pointer"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                                Modifier
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setDeleteTarget(g)}
+                                aria-label={`Supprimer ${g.firstName} ${g.lastName}`}
+                                title="Supprimer le responsable"
+                                className="inline-flex items-center justify-center p-1.5 text-red-700 dark:text-red-400 bg-white dark:bg-slate-900 border border-red-200 dark:border-red-800/70 hover:bg-red-50 dark:hover:bg-red-950/50 rounded cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </>
                           )}
                         </div>
                       </td>
@@ -519,13 +564,23 @@ export function GuardiansPage() {
         }
         footer={
           drawerGuardianQuery.data && canWrite ? (
-            <button
-              type="button"
-              onClick={() => openEdit(drawerGuardianQuery.data!)}
-              className="px-4 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-md cursor-pointer"
-            >
-              Modifier les coordonnées
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(drawerGuardianQuery.data!)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-red-700 dark:text-red-400 bg-white dark:bg-slate-900 border border-red-200 dark:border-red-800/70 hover:bg-red-50 dark:hover:bg-red-950/50 rounded-md cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Supprimer
+              </button>
+              <button
+                type="button"
+                onClick={() => openEdit(drawerGuardianQuery.data!)}
+                className="px-4 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-md cursor-pointer"
+              >
+                Modifier les coordonnées
+              </button>
+            </>
           ) : undefined
         }
       >
@@ -867,6 +922,21 @@ export function GuardiansPage() {
           </div>
         </div>
       )}
+
+      <ConfirmModal
+        open={Boolean(deleteTarget)}
+        title={
+          deleteTarget
+            ? `Supprimer ${deleteTarget.firstName} ${deleteTarget.lastName} ?`
+            : 'Supprimer le responsable ?'
+        }
+        description="La fiche responsable légal et ses liens de rattachement aux élèves seront supprimés définitivement. Les dossiers élèves ne sont pas supprimés."
+        confirmLabel="Supprimer définitivement"
+        danger
+        isPending={deleteMutation.isPending}
+        onConfirm={() => deleteTarget && deleteMutation.mutate(deleteTarget)}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </AppLayout>
   );
 }

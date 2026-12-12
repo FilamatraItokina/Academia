@@ -179,13 +179,13 @@ export function DashboardAnalyticsCharts({
           aria-label="Statistiques de présence par classe"
           className={`${
             showGradesChart ? 'lg:col-span-6' : 'lg:col-span-12'
-          } bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 sm:p-6 flex flex-col`}
+          } bg-white dark:bg-[#121721] border border-[#E5E2D9] dark:border-[#232B3B] rounded-2xl p-4 sm:p-6 flex flex-col`}
         >
           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 mb-4">
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
                   Statistiques de présence
                 </h2>
               </div>
@@ -199,15 +199,15 @@ export function DashboardAnalyticsCharts({
             </div>
 
             <div className="flex items-center gap-2 overflow-x-auto no-scrollbar shrink-0">
-              <div className="flex items-center gap-0.5 p-0.5 bg-slate-100 dark:bg-slate-800 rounded-md shrink-0">
+              <div className="flex items-center gap-0.5 p-0.5 bg-[#F2EFE8] dark:bg-[#181F2C] rounded-lg shrink-0">
                 {([1, 7, 30] as const).map((d) => (
                   <button
                     key={d}
                     type="button"
                     onClick={() => setAttendanceDays(d)}
-                    className={`min-h-[34px] sm:min-h-0 px-2.5 py-1 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
+                    className={`min-h-[34px] sm:min-h-0 px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
                       attendanceDays === d
-                        ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-100 shadow-xs'
+                        ? 'bg-white dark:bg-[#232B3B] text-slate-900 dark:text-slate-100 shadow-xs'
                         : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                     }`}
                   >
@@ -216,13 +216,13 @@ export function DashboardAnalyticsCharts({
                 ))}
               </div>
 
-              <div className="flex items-center gap-0.5 p-0.5 bg-slate-100 dark:bg-slate-800 rounded-md shrink-0">
+              <div className="flex items-center gap-0.5 p-0.5 bg-[#F2EFE8] dark:bg-[#181F2C] rounded-lg shrink-0">
                 <button
                   type="button"
                   onClick={() => setAttendanceView('classes')}
-                  className={`min-h-[34px] sm:min-h-0 px-2.5 py-1 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
+                  className={`min-h-[34px] sm:min-h-0 px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
                     attendanceView === 'classes'
-                      ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-100 shadow-xs'
+                      ? 'bg-white dark:bg-[#232B3B] text-slate-900 dark:text-slate-100 shadow-xs'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                   }`}
                 >
@@ -231,9 +231,9 @@ export function DashboardAnalyticsCharts({
                 <button
                   type="button"
                   onClick={() => setAttendanceView('trend')}
-                  className={`min-h-[34px] sm:min-h-0 px-2.5 py-1 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
+                  className={`min-h-[34px] sm:min-h-0 px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
                     attendanceView === 'trend'
-                      ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-100 shadow-xs'
+                      ? 'bg-white dark:bg-[#232B3B] text-slate-900 dark:text-slate-100 shadow-xs'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                   }`}
                 >
@@ -244,13 +244,13 @@ export function DashboardAnalyticsCharts({
           </div>
 
           {attendanceData && (
-            <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-md mb-4">
+            <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#EAE7DF] dark:divide-[#1F2736] border border-[#E5E2D9] dark:border-[#232B3B] bg-[#FAF9F5]/60 dark:bg-[#151B27] rounded-xl mb-4 overflow-hidden">
               {ATTENDANCE_SERIES.map((series) => {
                 const count = attendanceData.totals[series.key];
                 const total = attendanceData.totals.totalRecorded;
                 const pct = total > 0 ? Math.round((count / total) * 100) : 0;
                 return (
-                  <div key={series.key} className="px-3 py-2">
+                  <div key={series.key} className="px-3 py-2.5">
                     <div className="flex items-center gap-1.5">
                       <span
                         className="w-2 h-2 rounded-xs shrink-0"
@@ -276,7 +276,7 @@ export function DashboardAnalyticsCharts({
           )}
 
           {attendanceAnalyticsQuery.isLoading ? (
-            <div className="h-64 bg-slate-50 dark:bg-slate-800/50 rounded-md animate-pulse border border-slate-100 dark:border-slate-800" />
+            <div className="h-64 bg-[#FAF9F5] dark:bg-[#181F2C] rounded-xl animate-pulse border border-[#EAE7DF] dark:border-[#232B3B]" />
           ) : attendanceAnalyticsQuery.isError ? (
             <div className="h-64 flex items-center justify-center text-sm text-rose-600 dark:text-rose-400 border border-dashed border-rose-200 dark:border-rose-900/50 rounded-md px-4 text-center">
               Impossible de charger les statistiques de présence par classe.
@@ -512,13 +512,13 @@ export function DashboardAnalyticsCharts({
           aria-label="Moyennes générales par classe"
           className={`${
             showAttendanceChart ? 'lg:col-span-6' : 'lg:col-span-12'
-          } bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 sm:p-6 flex flex-col`}
+          } bg-white dark:bg-[#121721] border border-[#E5E2D9] dark:border-[#232B3B] rounded-2xl p-4 sm:p-6 flex flex-col`}
         >
           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 mb-4">
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <Award className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
-                <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
                   Moyennes générales par classe
                 </h2>
               </div>
@@ -534,7 +534,7 @@ export function DashboardAnalyticsCharts({
                   aria-label="Filtrer les moyennes par période"
                   value={gradesData.selectedTerm?.id ?? ''}
                   onChange={(e) => setSelectedTermId(Number(e.target.value) || null)}
-                  className="min-h-[36px] sm:min-h-0 px-2.5 py-1.5 text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-slate-700 dark:text-slate-200"
+                  className="min-h-[36px] sm:min-h-0 px-2.5 py-1.5 text-xs bg-[#FAF9F5] dark:bg-[#181F2C] border border-[#E5E2D9] dark:border-[#252E3F] rounded-lg text-slate-700 dark:text-slate-200"
                 >
                   {gradesData.terms.map((t) => (
                     <option key={t.id} value={t.id}>
@@ -550,10 +550,10 @@ export function DashboardAnalyticsCharts({
                   setGradeSortBy((prev) => (prev === 'default' ? 'averageDesc' : 'default'))
                 }
                 title="Changer l’ordre d’affichage des classes"
-                className={`inline-flex items-center gap-1 min-h-[36px] sm:min-h-0 px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
+                className={`inline-flex items-center gap-1 min-h-[36px] sm:min-h-0 px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
                   gradeSortBy === 'averageDesc'
                     ? 'bg-indigo-50 dark:bg-indigo-950/60 border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300'
-                    : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700'
+                    : 'bg-[#FAF9F5] dark:bg-[#181F2C] border-[#E5E2D9] dark:border-[#252E3F] text-slate-700 dark:text-slate-300 hover:bg-[#F0EEE8] dark:hover:bg-[#1E2738]'
                 }`}
               >
                 <ArrowUpDown className="w-3.5 h-3.5 shrink-0" />
@@ -562,7 +562,7 @@ export function DashboardAnalyticsCharts({
 
               <Link
                 to="/grades"
-                className="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300 whitespace-nowrap"
+                className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300 whitespace-nowrap"
               >
                 Notes
               </Link>
@@ -570,8 +570,8 @@ export function DashboardAnalyticsCharts({
           </div>
 
           {gradesData && (
-            <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-md mb-4">
-              <div className="px-3 py-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[#EAE7DF] dark:divide-[#1F2736] border border-[#E5E2D9] dark:border-[#232B3B] bg-[#FAF9F5]/60 dark:bg-[#151B27] rounded-xl mb-4 overflow-hidden">
+              <div className="px-3 py-2.5">
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
                   Moyenne établissement
                 </p>
@@ -581,7 +581,7 @@ export function DashboardAnalyticsCharts({
                     : '—'}
                 </p>
               </div>
-              <div className="px-3 py-2">
+              <div className="px-3 py-2.5">
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
                   Réussite (≥ 10)
                 </p>
@@ -591,7 +591,7 @@ export function DashboardAnalyticsCharts({
                     : '—'}
                 </p>
               </div>
-              <div className="px-3 py-2">
+              <div className="px-3 py-2.5">
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
                   Classes évaluées
                 </p>
@@ -603,7 +603,7 @@ export function DashboardAnalyticsCharts({
           )}
 
           {gradesAnalyticsQuery.isLoading ? (
-            <div className="h-64 bg-slate-50 dark:bg-slate-800/50 rounded-md animate-pulse border border-slate-100 dark:border-slate-800" />
+            <div className="h-64 bg-[#FAF9F5] dark:bg-[#181F2C] rounded-xl animate-pulse border border-[#EAE7DF] dark:border-[#232B3B]" />
           ) : gradesAnalyticsQuery.isError ? (
             <div className="h-64 flex items-center justify-center text-sm text-rose-600 dark:text-rose-400 border border-dashed border-rose-200 dark:border-rose-900/50 rounded-md px-4 text-center">
               Impossible de calculer les moyennes générales par classe.
@@ -664,8 +664,8 @@ export function DashboardAnalyticsCharts({
                         <stop offset="100%" stopColor="#059669" stopOpacity={0.78} />
                       </linearGradient>
                       <linearGradient id="gradeIndigoGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#6366F1" stopOpacity={0.95} />
-                        <stop offset="100%" stopColor="#4F46E5" stopOpacity={0.8} />
+                        <stop offset="0%" stopColor="#366AF5" stopOpacity={0.95} />
+                        <stop offset="100%" stopColor="#1E4ED8" stopOpacity={0.85} />
                       </linearGradient>
                       <linearGradient id="gradeRoseGrad" x1="0" y1="0" x2="0" y2="1">
                         <stop offset="0%" stopColor="#FB7185" stopOpacity={0.95} />
@@ -710,7 +710,7 @@ export function DashboardAnalyticsCharts({
                           row.generalAverageOn20 !== null && row.generalAverageOn20 >= 14
                             ? '#10B981'
                             : row.generalAverageOn20 !== null && row.generalAverageOn20 >= 10
-                            ? '#4F46E5'
+                            ? '#1E4ED8'
                             : '#F43F5E';
                         return (
                           <ChartTooltipCard

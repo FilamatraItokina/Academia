@@ -73,6 +73,32 @@ export async function updateLevel(
   return updated;
 }
 
+export async function deleteLevel(
+  id: number,
+  actor: { id: number; email: string; ipAddress?: string | null }
+): Promise<void> {
+  const existing = await repo.findLevelById(id);
+  if (!existing) throw new NotFoundError('Niveau introuvable.');
+
+  const linkedClassesCount = await repo.countClassesByLevelId(id);
+  if (linkedClassesCount > 0) {
+    throw new ConflictError(
+      `Impossible de supprimer le niveau « ${existing.name} » : ${linkedClassesCount} classe(s) y sont encore rattachées.`
+    );
+  }
+
+  await repo.deleteLevelRecord(id);
+  await recordAuditEvent({
+    actorUserId: actor.id,
+    actorEmail: actor.email,
+    action: 'LEVEL_DELETED',
+    entityType: 'level',
+    entityId: id,
+    details: { code: existing.code, name: existing.name },
+    ipAddress: actor.ipAddress,
+  });
+}
+
 export async function initializeDefaultLevels(actor: {
   id: number;
   email: string;
@@ -125,6 +151,26 @@ export async function updateSeries(
     if (dup) throw new ConflictError(`Une série avec le code « ${input.code} » existe déjà.`);
   }
   return await repo.updateSeriesRecord(id, input);
+}
+
+export async function deleteSeries(
+  id: number,
+  actor: { id: number; email: string; ipAddress?: string | null }
+): Promise<void> {
+  const existing = await repo.findSeriesById(id);
+  if (!existing) throw new NotFoundError('Série introuvable.');
+
+  const linkedClassesCount = await repo.countClassesBySeriesId(id);
+  await repo.deleteSeriesRecord(id);
+  await recordAuditEvent({
+    actorUserId: actor.id,
+    actorEmail: actor.email,
+    action: 'SERIES_DELETED',
+    entityType: 'series',
+    entityId: id,
+    details: { code: existing.code, name: existing.name, unlinkedClassesCount: linkedClassesCount },
+    ipAddress: actor.ipAddress,
+  });
 }
 
 export async function initializeDefaultSeries(actor: {
@@ -189,6 +235,26 @@ export async function updateClassroom(
     ipAddress: actor.ipAddress,
   });
   return updated;
+}
+
+export async function deleteClassroom(
+  id: number,
+  actor: { id: number; email: string; ipAddress?: string | null }
+): Promise<void> {
+  const existing = await repo.findClassroomById(id);
+  if (!existing) throw new NotFoundError('Salle introuvable.');
+
+  const usage = await repo.countClassroomsUsage(id);
+  await repo.deleteClassroomRecord(id);
+  await recordAuditEvent({
+    actorUserId: actor.id,
+    actorEmail: actor.email,
+    action: 'CLASSROOM_DELETED',
+    entityType: 'classroom',
+    entityId: id,
+    details: { code: existing.code, name: existing.name, ...usage },
+    ipAddress: actor.ipAddress,
+  });
 }
 
 export async function listClasses(
@@ -312,3 +378,49 @@ export async function updateClass(
   });
   return updated;
 }
+
+export async function deleteClass(
+  id: number,
+  force: boolean,
+  actor: { id: number; email: string; ipAddress?: string | null }
+): Promise<void> {
+  const existing = await repo.findClassById(id);
+  if (!existing) throw new NotFoundError('Classe introuvable.');
+
+  if (existing.academicYearStatus === 'CLOSED') {
+    throw new ForbiddenError(
+      'Impossible de supprimer une classe d’une année scolaire clôturée. Réouvrez l’année d’abord.'
+    );
+  }
+
+  const deps = await repo.countClassDependencies(id);
+  const totalDeps =
+    deps.enrollmentsCount +
+    deps.classSubjectsCount +
+    deps.assessmentsCount +
+    deps.reportCardsCount +
+    deps.attendanceCount;
+
+  if (totalDeps > 0 && !force) {
+    throw new ConflictError(
+      `La classe « ${existing.name} » contient des données liées (${deps.enrollmentsCount} inscription(s), ${deps.classSubjectsCount} matière(s), ${deps.assessmentsCount} évaluation(s), ${deps.reportCardsCount} bulletin(s)). Confirmez la suppression complète pour tout effacer.`
+    );
+  }
+
+  await repo.deleteClassTransaction(id);
+  await recordAuditEvent({
+    actorUserId: actor.id,
+    actorEmail: actor.email,
+    action: 'CLASS_DELETED',
+    entityType: 'class',
+    entityId: id,
+    details: {
+      name: existing.name,
+      academicYearName: existing.academicYearName,
+      force,
+      deps,
+    },
+    ipAddress: actor.ipAddress,
+  });
+}
+

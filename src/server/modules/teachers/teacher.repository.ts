@@ -1,6 +1,6 @@
 import { and, count, desc, eq, ilike, or } from 'drizzle-orm';
 import { db } from '../../../db/index.ts';
-import { teachers } from '../../../db/schema.ts';
+import { classSubjects, teachers } from '../../../db/schema.ts';
 import { escapeLikePattern } from '../../shared/sanitize.ts';
 import type {
   CreateTeacherInput,
@@ -193,3 +193,26 @@ export async function updateTeacherRecord(
     throw new Error('Échec de la mise à jour de l’enseignant.', { cause: error });
   }
 }
+
+export async function countTeacherClassSubjects(teacherId: number): Promise<number> {
+  try {
+    const rows = await db
+      .select({ value: count() })
+      .from(classSubjects)
+      .where(eq(classSubjects.teacherId, teacherId));
+    return Number(rows[0]?.value ?? 0);
+  } catch (error) {
+    console.error('Database query failed in countTeacherClassSubjects:', error);
+    throw new Error('Impossible de vérifier les affectations de l’enseignant.', { cause: error });
+  }
+}
+
+export async function deleteTeacherRecord(id: number): Promise<void> {
+  try {
+    await db.delete(teachers).where(eq(teachers.id, id));
+  } catch (error) {
+    console.error('Database query failed in deleteTeacherRecord:', error);
+    throw new Error('Échec de la suppression de l’enseignant.', { cause: error });
+  }
+}
+

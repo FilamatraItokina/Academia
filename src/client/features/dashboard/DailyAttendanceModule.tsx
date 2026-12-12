@@ -7,6 +7,7 @@ import {
   Phone,
   Radio,
   RefreshCw,
+  Trash2,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -22,7 +23,7 @@ import type {
   DailyAttendanceSummary,
 } from '../../types/api.ts';
 import { DetailDrawer } from '../../components/ui/DetailDrawer.tsx';
-import { ErrorBanner, TableSkeleton } from '../../components/ui/States.tsx';
+import { ConfirmModal, ErrorBanner, TableSkeleton } from '../../components/ui/States.tsx';
 
 function getTodayDateString(): string {
   return new Date().toISOString().slice(0, 10);
@@ -78,6 +79,7 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
   // Justify inline modal/prompt state
   const [justifyTarget, setJustifyTarget] = useState<DailyAbsenteeItem | null>(null);
   const [justifyReason, setJustifyReason] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState<DailyAbsenteeItem | null>(null);
 
   const summaryParams = new URLSearchParams({ date: selectedDate });
   if (classFilter) summaryParams.set('classId', classFilter);
@@ -244,6 +246,24 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
     },
   });
 
+  const deleteAttendanceMutation = useMutation({
+    mutationFn: (attendanceId: number) =>
+      apiFetch<void>(`/attendance/${attendanceId}`, {
+        method: 'DELETE',
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['attendance-daily'] });
+      queryClient.invalidateQueries({ queryKey: ['attendance-roll'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard-attendance-analytics'] });
+      setDeleteTarget(null);
+      toast.success('Pointage supprimé.');
+    },
+    onError: (err) => {
+      setDeleteTarget(null);
+      toast.error(err instanceof ApiClientError ? err.message : 'Suppression impossible.');
+    },
+  });
+
   if (!canRead) {
     return null;
   }
@@ -267,14 +287,14 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
   return (
     <section
       aria-label="Suivi temps réel de l’absentéisme"
-      className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg overflow-hidden"
+      className="bg-white dark:bg-[#121721] border border-[#E5E2D9] dark:border-[#232B3B] rounded-2xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
     >
       {/* En-tête du module */}
-      <div className="px-4 py-4 sm:px-6 sm:py-5 border-b border-slate-200 dark:border-slate-700/80 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="px-4 py-4 sm:px-6 sm:py-5 border-b border-[#E5E2D9] dark:border-[#232B3B] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
-            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-              Absentéisme & Absents du jour
+            <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+              Absentéisme &amp; Absents du jour
             </h2>
             <span className="inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
               <Radio
@@ -304,14 +324,14 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
             aria-label="Date du suivi d’absentéisme"
             value={selectedDate}
             onChange={(e) => e.target.value && setSelectedDate(e.target.value)}
-            className="min-h-[40px] sm:min-h-0 px-2.5 py-1.5 text-xs font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md text-slate-700 dark:text-slate-300"
+            className="min-h-[40px] sm:min-h-0 px-2.5 py-1.5 text-xs font-mono bg-[#FAF9F5] dark:bg-[#181F2C] border border-[#E5E2D9] dark:border-[#252E3F] rounded-lg text-slate-700 dark:text-slate-300"
           />
 
           <select
             aria-label="Filtrer les absents par classe"
             value={classFilter}
             onChange={(e) => setClassFilter(e.target.value)}
-            className="min-h-[40px] sm:min-h-0 px-2.5 py-1.5 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md text-slate-700 dark:text-slate-300"
+            className="min-h-[40px] sm:min-h-0 px-2.5 py-1.5 text-xs bg-[#FAF9F5] dark:bg-[#181F2C] border border-[#E5E2D9] dark:border-[#252E3F] rounded-lg text-slate-700 dark:text-slate-300"
           >
             <option value="">Toutes les classes</option>
             {openClasses.map((c) => (
@@ -325,7 +345,7 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
             type="button"
             onClick={() => summaryQuery.refetch()}
             aria-label="Actualiser les présences"
-            className="min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 flex items-center justify-center p-2 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-md cursor-pointer"
+            className="min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 flex items-center justify-center p-2 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 bg-[#FAF9F5] dark:bg-[#181F2C] border border-[#E5E2D9] dark:border-[#252E3F] hover:bg-[#F0EEE8] dark:hover:bg-[#1E2738] rounded-lg cursor-pointer transition-colors"
           >
             <RefreshCw
               className={`w-3.5 h-3.5 ${summaryQuery.isFetching ? 'animate-spin' : ''}`}
@@ -336,7 +356,7 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
             <button
               type="button"
               onClick={() => setRollDrawerOpen(true)}
-              className="inline-flex items-center justify-center gap-1.5 min-h-[40px] sm:min-h-0 px-3.5 py-1.5 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 min-h-[40px] sm:min-h-0 px-3.5 py-1.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg whitespace-nowrap cursor-pointer transition-colors"
             >
               <ClipboardCheck className="w-3.5 h-3.5" />
               Saisir l’appel
@@ -346,9 +366,11 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
       </div>
 
       {/* Bandeau d'indicateurs temps réel */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 divide-x divide-y lg:divide-y-0 divide-slate-200 dark:divide-slate-800 border-b border-slate-200 dark:border-slate-700/80 bg-slate-50/40 dark:bg-slate-800/30">
+      <div className="grid grid-cols-2 lg:grid-cols-4 divide-x divide-y lg:divide-y-0 divide-[#EAE7DF] dark:divide-[#1F2736] border-b border-[#E5E2D9] dark:border-[#232B3B] bg-[#FAF9F5]/80 dark:bg-[#151B27]">
         <div className="px-4 py-3.5 sm:px-6 sm:py-4">
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Taux d’absentéisme</p>
+          <p className="text-[11px] font-mono uppercase tracking-[0.06em] text-slate-500 dark:text-slate-400">
+            Taux d’absentéisme
+          </p>
           <p className={`mt-1 text-xl sm:text-2xl font-bold font-mono tabular-nums ${rateColor}`}>
             {summaryQuery.isLoading ? '—' : `${rate.toFixed(1)} %`}
           </p>
@@ -362,7 +384,9 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
         </div>
 
         <div className="px-4 py-3.5 sm:px-6 sm:py-4">
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Absents du jour</p>
+          <p className="text-[11px] font-mono uppercase tracking-[0.06em] text-slate-500 dark:text-slate-400">
+            Absents du jour
+          </p>
           <p className="mt-1 text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
             {summaryQuery.isLoading ? '—' : summary?.absentCount ?? 0}
           </p>
@@ -373,7 +397,9 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
         </div>
 
         <div className="px-4 py-3.5 sm:px-6 sm:py-4">
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Présents pointés</p>
+          <p className="text-[11px] font-mono uppercase tracking-[0.06em] text-slate-500 dark:text-slate-400">
+            Présents pointés
+          </p>
           <p className="mt-1 text-xl sm:text-2xl font-bold text-emerald-700 dark:text-emerald-400 font-mono tabular-nums">
             {summaryQuery.isLoading ? '—' : summary?.presentCount ?? 0}
           </p>
@@ -383,7 +409,9 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
         </div>
 
         <div className="px-4 py-3.5 sm:px-6 sm:py-4">
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Retards signalés</p>
+          <p className="text-[11px] font-mono uppercase tracking-[0.06em] text-slate-500 dark:text-slate-400">
+            Retards signalés
+          </p>
           <p className="mt-1 text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
             {summaryQuery.isLoading ? '—' : summary?.lateCount ?? 0}
           </p>
@@ -392,11 +420,11 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
       </div>
 
       {/* Barre de filtre de la liste des absents */}
-      <div className="px-4 sm:px-6 py-3 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+      <div className="px-4 sm:px-6 py-3 border-b border-[#EFECE4] dark:border-[#1E2533] flex flex-wrap items-center justify-between gap-3">
         <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
           Liste nominative des absents ({filteredAbsentees.length})
         </span>
-        <div className="flex items-center gap-1 p-0.5 bg-slate-100 dark:bg-slate-800 rounded-md overflow-x-auto no-scrollbar max-w-full">
+        <div className="flex items-center gap-1 p-0.5 bg-[#F2EFE8] dark:bg-[#181F2C] rounded-lg overflow-x-auto no-scrollbar max-w-full">
           {(
             [
               { id: 'all', label: `Tous (${allAbsentees.length})` },
@@ -411,9 +439,9 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
               key={tab.id}
               type="button"
               onClick={() => setStatusFilter(tab.id)}
-              className={`px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap cursor-pointer ${
+              className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                 statusFilter === tab.id
-                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
+                  ? 'bg-white dark:bg-[#232B3B] text-slate-900 dark:text-slate-100 shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
               }`}
             >
@@ -533,6 +561,14 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
                     >
                       Arrivé présent
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeleteTarget(item)}
+                      aria-label={`Supprimer le pointage de ${item.firstName} ${item.lastName}`}
+                      className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center px-2.5 py-1.5 text-xs font-medium text-red-700 dark:text-red-400 bg-white dark:bg-slate-900 border border-red-200 dark:border-red-800/70 hover:bg-red-50 dark:hover:bg-red-950/50 rounded-md cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                 )}
               </li>
@@ -543,18 +579,18 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
           <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/50 text-xs font-medium text-slate-600 dark:text-slate-400">
-                  <th className="py-2.5 px-6">Élève</th>
-                  <th className="py-2.5 px-4">Classe</th>
-                  <th className="py-2.5 px-4">Statut</th>
-                  <th className="py-2.5 px-4">Motif</th>
-                  <th className="py-2.5 px-4">Responsable à contacter</th>
-                  {canWrite && <th className="py-2.5 px-6 text-right">Action</th>}
+                <tr className="border-b border-[#E5E2D9] dark:border-[#232B3B] bg-[#FAF9F5] dark:bg-[#151B27] text-[11px] font-mono uppercase tracking-[0.06em] text-slate-500 dark:text-slate-400">
+                  <th className="py-2.5 px-6 font-semibold">Élève</th>
+                  <th className="py-2.5 px-4 font-semibold">Classe</th>
+                  <th className="py-2.5 px-4 font-semibold">Statut</th>
+                  <th className="py-2.5 px-4 font-semibold">Motif</th>
+                  <th className="py-2.5 px-4 font-semibold">Responsable à contacter</th>
+                  {canWrite && <th className="py-2.5 px-6 text-right font-semibold">Action</th>}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
+              <tbody className="divide-y divide-[#F0EEE8] dark:divide-[#1D2432] text-sm">
                 {filteredAbsentees.map((item) => (
-                  <tr key={item.attendanceId} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/50">
+                  <tr key={item.attendanceId} className="hover:bg-[#FAF9F5] dark:hover:bg-[#171E2C] transition-colors">
                     <td className="py-3 px-6">
                       <Link
                         to={`/students?studentId=${item.studentId}`}
@@ -627,6 +663,15 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
                             className="px-2.5 py-1 text-xs font-medium text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/70 hover:bg-emerald-100 dark:hover:bg-emerald-950/70 rounded cursor-pointer"
                           >
                             Arrivé présent
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget(item)}
+                            aria-label={`Supprimer le pointage de ${item.firstName} ${item.lastName}`}
+                            title="Supprimer ce pointage"
+                            className="inline-flex items-center justify-center p-1.5 text-red-700 dark:text-red-400 bg-white dark:bg-slate-900 border border-red-200 dark:border-red-800/70 hover:bg-red-50 dark:hover:bg-red-950/50 rounded cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
                           </button>
                         </div>
                       </td>
@@ -767,12 +812,12 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
 
       {/* Modal Justification rapide */}
       {justifyTarget && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 backdrop-blur-[1px] p-0 sm:p-4 animate-fade-in">
-          <div className="w-full sm:max-w-md bg-white dark:bg-slate-900 border-t sm:border border-slate-200 dark:border-slate-700/80 rounded-t-2xl sm:rounded-lg shadow-xl p-5 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pb-6 space-y-4 animate-slide-up">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/65 backdrop-blur-[2px] p-0 sm:p-4 animate-fade-in">
+          <div className="w-full sm:max-w-md bg-white dark:bg-[#121721] border-t sm:border border-[#E5E2D9] dark:border-[#232B3B] rounded-t-2xl sm:rounded-2xl shadow-2xl p-5 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pb-6 space-y-4 animate-slide-up">
             <div className="flex items-start gap-3">
               <Clock className="w-5 h-5 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" />
               <div>
-                <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                <h3 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
                   Justifier l’absence de {justifyTarget.firstName} {justifyTarget.lastName}
                 </h3>
                 <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
@@ -790,7 +835,7 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
                 value={justifyReason}
                 onChange={(e) => setJustifyReason(e.target.value)}
                 placeholder="ex: Certificat médical, rendez-vous familial..."
-                className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm border border-slate-200 dark:border-slate-700/80 rounded-md"
+                className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm bg-[#FAF9F5] dark:bg-[#181F2C] border border-[#E5E2D9] dark:border-[#252E3F] rounded-lg"
               />
             </div>
 
@@ -798,7 +843,7 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
               <button
                 type="button"
                 onClick={() => setJustifyTarget(null)}
-                className="min-h-[44px] sm:min-h-0 px-4 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded-md cursor-pointer"
+                className="min-h-[44px] sm:min-h-0 px-4 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 border border-[#E5E2D9] dark:border-[#252E3F] rounded-lg cursor-pointer"
               >
                 Annuler
               </button>
@@ -813,7 +858,7 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
                     reason: justifyReason.trim(),
                   })
                 }
-                className="min-h-[44px] sm:min-h-0 px-4 py-2 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md cursor-pointer"
+                className="min-h-[44px] sm:min-h-0 px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg cursor-pointer"
               >
                 Enregistrer le justificatif
               </button>
@@ -821,6 +866,21 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
           </div>
         </div>
       )}
+
+      <ConfirmModal
+        open={Boolean(deleteTarget)}
+        title={
+          deleteTarget
+            ? `Supprimer le pointage de ${deleteTarget.firstName} ${deleteTarget.lastName} ?`
+            : 'Supprimer le pointage ?'
+        }
+        description={`Cette action effacera l’absence enregistrée pour le ${selectedDate} et recalculera automatiquement les statistiques de présence.`}
+        confirmLabel="Supprimer le pointage"
+        danger
+        isPending={deleteAttendanceMutation.isPending}
+        onConfirm={() => deleteTarget && deleteAttendanceMutation.mutate(deleteTarget.attendanceId)}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </section>
   );
 }

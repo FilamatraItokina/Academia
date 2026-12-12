@@ -2,9 +2,15 @@ import { describe, expect, it } from 'vitest';
 import {
   createAcademicYearSchema,
   createTermSchema,
+  duplicateAcademicYearSchema,
+  generateTermsSchema,
+  reopenAcademicYearSchema,
+  updateTermSchema,
 } from '../src/server/modules/academic-years/academic-year.schema.ts';
 import {
   generatePeriodsForYear,
+  shiftIsoDateByYears,
+  suggestNextAcademicYearName,
   validateTermDates,
 } from '../src/server/modules/academic-years/academic-year.service.ts';
 import {
@@ -30,6 +36,13 @@ describe('Modules 2 & 3 — Années scolaires, Périodes, Niveaux & Classes', ()
     expect(periods).toHaveLength(2);
     expect(periods[0].name).toBe('Semestre 1');
     expect(periods[1].name).toBe('Semestre 2');
+  });
+
+  it('décale proprement une date ISO d’une année (y compris 29 février) et suggère l’année suivante', () => {
+    expect(shiftIsoDateByYears('2026-09-01', 1)).toBe('2027-09-01');
+    expect(shiftIsoDateByYears('2024-02-29', 1)).toBe('2025-02-28');
+    expect(suggestNextAcademicYearName('2026-2027')).toBe('2027-2028');
+    expect(suggestNextAcademicYearName('Exercice A')).toBe('Exercice A (suite)');
   });
 
   it('rejette une période hors des bornes de l’année scolaire ou qui chevauche une période existante', () => {
@@ -87,6 +100,36 @@ describe('Modules 2 & 3 — Années scolaires, Périodes, Niveaux & Classes', ()
         orderIndex: 1,
         startDate: '2026-09-01',
         endDate: '2026-12-18',
+      }).success
+    ).toBe(true);
+
+    expect(reopenAcademicYearSchema.safeParse({ targetStatus: 'DRAFT' }).success).toBe(true);
+    expect(reopenAcademicYearSchema.safeParse({ targetStatus: 'ACTIVE' }).success).toBe(true);
+    expect(reopenAcademicYearSchema.safeParse({ targetStatus: 'CLOSED' }).success).toBe(false);
+
+    expect(
+      duplicateAcademicYearSchema.safeParse({
+        name: '2027-2028',
+        startDate: '2027-09-01',
+        endDate: '2028-06-30',
+        periodMode: 'COPY_SHIFTED',
+        copyClasses: true,
+        copyCurriculum: true,
+      }).success
+    ).toBe(true);
+
+    expect(
+      generateTermsSchema.safeParse({
+        mode: 'SEMESTER',
+        replaceExisting: true,
+      }).success
+    ).toBe(true);
+
+    expect(
+      updateTermSchema.safeParse({
+        name: 'Semestre 1',
+        termType: 'SEMESTER',
+        orderIndex: 2,
       }).success
     ).toBe(true);
   });

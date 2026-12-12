@@ -28,6 +28,7 @@ import { SettingsPage } from './client/features/settings/SettingsPage.tsx';
 import { StudentsPage } from './client/features/students/StudentsPage.tsx';
 import { SubjectsPage } from './client/features/subjects/SubjectsPage.tsx';
 import { TeachersPage } from './client/features/teachers/TeachersPage.tsx';
+import { TimetablePage } from './client/features/timetable/TimetablePage.tsx';
 import { UsersPage } from './client/features/users/UsersPage.tsx';
 
 const queryClient = new QueryClient({
@@ -147,6 +148,14 @@ function AppRoutes() {
         element={
           <ProtectedRoute permission="subjects:read">
             <SubjectsPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/timetable"
+        element={
+          <ProtectedRoute permission="timetables:read">
+            <TimetablePage />
           </ProtectedRoute>
         }
       />

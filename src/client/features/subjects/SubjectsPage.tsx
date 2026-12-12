@@ -1,6 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  AlertTriangle,
   BookOpen,
   Copy,
   Edit3,
@@ -121,6 +122,9 @@ export function SubjectsPage() {
   const [copyIncludeTeachers, setCopyIncludeTeachers] = useState(true);
 
   const [removeTarget, setRemoveTarget] = useState<ClassSubjectItem | null>(null);
+  const [deleteSubjectTarget, setDeleteSubjectTarget] = useState<SubjectItem | null>(null);
+  const [forceDeleteSubjectWarning, setForceDeleteSubjectWarning] = useState<string | null>(null);
+  const [forceDeleteSubjectConfirm, setForceDeleteSubjectConfirm] = useState(false);
 
   // Queries
   const catalogParams = new URLSearchParams();
@@ -372,6 +376,33 @@ export function SubjectsPage() {
       toast.success('Matière retirée du programme.');
     },
     onError: (err) => {
+      toast.error(err instanceof ApiClientError ? err.message : 'Suppression impossible.');
+    },
+  });
+
+  const deleteSubjectMutation = useMutation({
+    mutationFn: ({ id, force }: { id: number; force: boolean }) =>
+      apiFetch<void>(`/subjects/${id}${force ? '?force=true' : ''}`, {
+        method: 'DELETE',
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['subjects'] });
+      queryClient.invalidateQueries({ queryKey: ['subjects-active-options'] });
+      queryClient.invalidateQueries({ queryKey: ['class-curriculum'] });
+      setDeleteSubjectTarget(null);
+      setForceDeleteSubjectWarning(null);
+      setForceDeleteSubjectConfirm(false);
+      toast.success('Matière supprimée du référentiel.');
+    },
+    onError: (err) => {
+      if (err instanceof ApiClientError && err.status === 409) {
+        setForceDeleteSubjectWarning(err.message);
+        setForceDeleteSubjectConfirm(false);
+        return;
+      }
+      setDeleteSubjectTarget(null);
+      setForceDeleteSubjectWarning(null);
+      setForceDeleteSubjectConfirm(false);
       toast.error(err instanceof ApiClientError ? err.message : 'Suppression impossible.');
     },
   });
@@ -909,7 +940,7 @@ export function SubjectsPage() {
                       </div>
 
                       {canWrite && (
-                        <div className="pt-1 flex justify-end">
+                        <div className="pt-1 flex justify-end gap-2">
                           <button
                             type="button"
                             onClick={() => {
@@ -919,6 +950,22 @@ export function SubjectsPage() {
                             className="px-3 py-1.5 min-h-[38px] text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-md cursor-pointer"
                           >
                             Modifier
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDeleteSubjectTarget(sub);
+                              setForceDeleteSubjectWarning(
+                                sub.assignedClassCount > 0
+                                  ? `Cette matière est attribuée à ${sub.assignedClassCount} classe(s). Sa suppression la retirera des programmes concernés ainsi que des évaluations liées.`
+                                  : null
+                              );
+                              setForceDeleteSubjectConfirm(false);
+                            }}
+                            aria-label={`Supprimer ${sub.name}`}
+                            className="min-h-[38px] min-w-[38px] inline-flex items-center justify-center px-2.5 py-1.5 text-xs font-medium text-red-700 dark:text-red-400 bg-white dark:bg-slate-900 border border-red-200 dark:border-red-800/70 hover:bg-red-50 dark:hover:bg-red-950/50 rounded-md cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
                           </button>
                         </div>
                       )}
@@ -967,17 +1014,36 @@ export function SubjectsPage() {
                             <StatusIndicator active={sub.isActive} />
                           </td>
                           {canWrite && (
-                            <td className="py-3.5 px-6 text-right">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setEditingSubject(sub);
-                                  setSubjectModalOpen(true);
-                                }}
-                                className="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded cursor-pointer"
-                              >
-                                Modifier
-                              </button>
+                            <td className="py-3.5 px-6 text-right whitespace-nowrap">
+                              <div className="inline-flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingSubject(sub);
+                                    setSubjectModalOpen(true);
+                                  }}
+                                  className="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded cursor-pointer"
+                                >
+                                  Modifier
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setDeleteSubjectTarget(sub);
+                                    setForceDeleteSubjectWarning(
+                                      sub.assignedClassCount > 0
+                                        ? `Cette matière est attribuée à ${sub.assignedClassCount} classe(s). Sa suppression la retirera des programmes concernés ainsi que des évaluations liées.`
+                                        : null
+                                    );
+                                    setForceDeleteSubjectConfirm(false);
+                                  }}
+                                  aria-label={`Supprimer ${sub.name}`}
+                                  title="Supprimer la matière"
+                                  className="inline-flex items-center justify-center p-1.5 text-red-700 dark:text-red-400 bg-white dark:bg-slate-900 border border-red-200 dark:border-red-800/70 hover:bg-red-50 dark:hover:bg-red-950/50 rounded cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
                             </td>
                           )}
                         </tr>
@@ -1389,6 +1455,84 @@ export function SubjectsPage() {
           }
         }}
       />
+
+      {deleteSubjectTarget && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/65 backdrop-blur-[2px] p-0 sm:p-4 animate-fade-in">
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="w-full sm:max-w-md bg-white dark:bg-slate-900 border-t sm:border border-slate-200 dark:border-slate-700/80 rounded-t-2xl sm:rounded-xl shadow-2xl p-5 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-4 animate-slide-up"
+          >
+            <div className="flex items-start gap-3">
+              <div className="p-2 rounded-lg bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-400 shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                  Supprimer la matière « {deleteSubjectTarget.name} » ?
+                </h3>
+                <p className="mt-1 text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                  Code <span className="font-mono">{deleteSubjectTarget.code}</span>. Cette
+                  suppression du référentiel est définitive.
+                </p>
+              </div>
+            </div>
+
+            {forceDeleteSubjectWarning && (
+              <div className="space-y-3">
+                <div className="p-3 bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800/70 rounded-lg text-xs text-red-900 dark:text-red-200 leading-relaxed">
+                  {forceDeleteSubjectWarning}
+                </div>
+                <label className="flex items-start gap-2.5 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={forceDeleteSubjectConfirm}
+                    onChange={(e) => setForceDeleteSubjectConfirm(e.target.checked)}
+                    className="mt-0.5 rounded border-slate-300 dark:border-slate-700 text-red-600"
+                  />
+                  <span>
+                    Confirmer le retrait définitif de cette matière des programmes de classe et la
+                    suppression des évaluations associées.
+                  </span>
+                </label>
+              </div>
+            )}
+
+            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={deleteSubjectMutation.isPending}
+                onClick={() => {
+                  setDeleteSubjectTarget(null);
+                  setForceDeleteSubjectWarning(null);
+                  setForceDeleteSubjectConfirm(false);
+                }}
+                className="min-h-[44px] sm:min-h-0 px-4 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded-md cursor-pointer"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                disabled={
+                  deleteSubjectMutation.isPending ||
+                  (Boolean(forceDeleteSubjectWarning) && !forceDeleteSubjectConfirm)
+                }
+                onClick={() =>
+                  deleteSubjectMutation.mutate({
+                    id: deleteSubjectTarget.id,
+                    force: Boolean(forceDeleteSubjectWarning),
+                  })
+                }
+                className="min-h-[44px] sm:min-h-0 px-4 py-2 text-xs font-semibold text-white bg-red-700 hover:bg-red-800 rounded-md cursor-pointer disabled:opacity-50"
+              >
+                {deleteSubjectMutation.isPending
+                  ? 'Suppression...'
+                  : 'Supprimer définitivement'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </AppLayout>
   );
 }

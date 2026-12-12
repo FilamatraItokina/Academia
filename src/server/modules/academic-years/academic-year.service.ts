@@ -9,6 +9,9 @@ import * as repo from './academic-year.repository.ts';
 import type {
   CreateAcademicYearInput,
   CreateTermInput,
+  DuplicateAcademicYearInput,
+  GenerateTermsInput,
+  ReopenAcademicYearInput,
   UpdateAcademicYearInput,
   UpdateTermInput,
 } from './academic-year.schema.ts';
@@ -16,6 +19,27 @@ import type { AcademicYearItem, TermItem, TermType } from './academic-year.types
 
 function toIsoDate(ms: number): string {
   return new Date(ms).toISOString().slice(0, 10);
+}
+
+export function shiftIsoDateByYears(isoDate: string, yearsDelta = 1): string {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) {
+    return isoDate;
+  }
+  const targetYear = y + yearsDelta;
+  const maxDayInMonth = new Date(Date.UTC(targetYear, m, 0)).getUTCDate();
+  const safeDay = Math.min(d, maxDayInMonth);
+  return `${targetYear}-${String(m).padStart(2, '0')}-${String(safeDay).padStart(2, '0')}`;
+}
+
+export function suggestNextAcademicYearName(currentName: string): string {
+  const match = /(\d{4})\s*[-/]\s*(\d{4})/.exec(currentName);
+  if (match) {
+    const startY = Number(match[1]) + 1;
+    const endY = Number(match[2]) + 1;
+    return `${startY}-${endY}`;
+  }
+  return `${currentName} (suite)`;
 }
 
 export function generatePeriodsForYear(
@@ -134,13 +158,24 @@ export async function updateAcademicYear(
   const year = await repo.findAcademicYearById(id);
   if (!year) throw new NotFoundError('Année scolaire introuvable.');
   if (year.status === 'CLOSED') {
-    throw new ForbiddenError('Une année scolaire clôturée ne peut plus être modifiée.');
+    throw new ForbiddenError(
+      'Une année scolaire clôturée ne peut pas être modifiée directement. Réouvrez-la d’abord.'
+    );
   }
 
   const nextStart = input.startDate ?? year.startDate;
   const nextEnd = input.endDate ?? year.endDate;
   if (nextStart >= nextEnd) {
     throw new ValidationError('La date de fin doit être postérieure à la date de début.');
+  }
+
+  // Ensure existing terms still fit within updated year bounds
+  for (const t of year.terms) {
+    if (t.startDate < nextStart || t.endDate > nextEnd) {
+      throw new ConflictError(
+        `La période « ${t.name} » (${t.startDate} – ${t.endDate}) sortirait des nouvelles bornes de l’année.`
+      );
+    }
   }
 
   if (input.name && input.name !== year.name) {
@@ -169,7 +204,7 @@ export async function activateAcademicYear(
   if (!year) throw new NotFoundError('Année scolaire introuvable.');
   if (year.status === 'CLOSED') {
     throw new ForbiddenError(
-      'Une année scolaire clôturée est archivée et ne peut pas être réactivée.'
+      'Cette année scolaire est clôturée. Utilisez la réouverture pour la remettre en service.'
     );
   }
   if (year.status === 'ACTIVE') return year;
@@ -185,6 +220,30 @@ export async function activateAcademicYear(
     ipAddress: actor.ipAddress,
   });
   return activated;
+}
+
+export async function reopenAcademicYear(
+  id: number,
+  input: ReopenAcademicYearInput,
+  actor: { id: number; email: string; ipAddress?: string | null }
+): Promise<AcademicYearItem> {
+  const year = await repo.findAcademicYearById(id);
+  if (!year) throw new NotFoundError('Année scolaire introuvable.');
+  if (year.status !== 'CLOSED') {
+    throw new ValidationError('Seule une année scolaire clôturée peut être réouverte.');
+  }
+
+  const reopened = await repo.reopenAcademicYearTransaction(id, input.targetStatus);
+  await recordAuditEvent({
+    actorUserId: actor.id,
+    actorEmail: actor.email,
+    action: 'ACADEMIC_YEAR_REOPENED',
+    entityType: 'academic_year',
+    entityId: reopened.id,
+    details: { name: reopened.name, targetStatus: input.targetStatus },
+    ipAddress: actor.ipAddress,
+  });
+  return reopened;
 }
 
 export async function closeAcademicYear(
@@ -206,6 +265,177 @@ export async function closeAcademicYear(
     ipAddress: actor.ipAddress,
   });
   return closed;
+}
+
+export async function deleteAcademicYear(
+  id: number,
+  force: boolean,
+  actor: { id: number; email: string; ipAddress?: string | null }
+): Promise<void> {
+  const year = await repo.findAcademicYearById(id);
+  if (!year) throw new NotFoundError('Année scolaire introuvable.');
+
+  if (year.status === 'ACTIVE') {
+    throw new ConflictError(
+      'Impossible de supprimer l’année scolaire active en cours. Clôturez-la ou activez une autre année d’abord.'
+    );
+  }
+
+  const stats = year.stats ?? {
+    classesCount: 0,
+    enrollmentsCount: 0,
+    assessmentsCount: 0,
+    reportCardsCount: 0,
+    attendanceCount: 0,
+  };
+  const totalLinked =
+    stats.classesCount +
+    stats.enrollmentsCount +
+    stats.assessmentsCount +
+    stats.reportCardsCount +
+    stats.attendanceCount;
+
+  if (totalLinked > 0 && !force) {
+    throw new ConflictError(
+      `Cette année contient des données liées (${stats.classesCount} classe(s), ${stats.enrollmentsCount} inscription(s), ${stats.assessmentsCount} évaluation(s), ${stats.reportCardsCount} bulletin(s)). Confirmez la suppression complète pour tout effacer.`
+    );
+  }
+
+  await repo.deleteAcademicYearTransaction(id);
+
+  await recordAuditEvent({
+    actorUserId: actor.id,
+    actorEmail: actor.email,
+    action: 'ACADEMIC_YEAR_DELETED',
+    entityType: 'academic_year',
+    entityId: id,
+    details: {
+      name: year.name,
+      previousStatus: year.status,
+      force,
+      stats,
+    },
+    ipAddress: actor.ipAddress,
+  });
+}
+
+export async function duplicateAcademicYear(
+  sourceYearId: number,
+  input: DuplicateAcademicYearInput,
+  actor: { id: number; email: string; ipAddress?: string | null }
+): Promise<{ year: AcademicYearItem; copiedClassesCount: number; copiedSubjectsCount: number }> {
+  const source = await repo.findAcademicYearById(sourceYearId);
+  if (!source) throw new NotFoundError('Année scolaire source introuvable.');
+
+  const existing = await repo.findAcademicYearByName(input.name);
+  if (existing) {
+    throw new ConflictError(`L’année scolaire « ${input.name} » existe déjà.`);
+  }
+
+  let initialTerms: Array<{
+    name: string;
+    termType: TermType;
+    orderIndex: number;
+    startDate: string;
+    endDate: string;
+    isCurrent: boolean;
+  }> = [];
+
+  if (input.periodMode === 'COPY_SHIFTED') {
+    if (source.terms.length > 0) {
+      initialTerms = source.terms.map((t, idx) => {
+        const shiftedStart = shiftIsoDateByYears(t.startDate, 1);
+        const shiftedEnd = shiftIsoDateByYears(t.endDate, 1);
+        const clampedStart = shiftedStart < input.startDate ? input.startDate : shiftedStart;
+        const clampedEnd = shiftedEnd > input.endDate ? input.endDate : shiftedEnd;
+        if (clampedStart >= clampedEnd) {
+          throw new ValidationError(
+            `Impossible de transposer automatiquement la période « ${t.name} » dans les dates choisies. Choisissez une génération en trimestres ou semestres.`
+          );
+        }
+        return {
+          name: t.name,
+          termType: t.termType,
+          orderIndex: t.orderIndex,
+          startDate: clampedStart,
+          endDate: clampedEnd,
+          isCurrent: idx === 0,
+        };
+      });
+    } else {
+      initialTerms = generatePeriodsForYear(input.startDate, input.endDate, 'TRIMESTER');
+    }
+  } else {
+    initialTerms = generatePeriodsForYear(input.startDate, input.endDate, input.periodMode);
+  }
+
+  const result = await repo.duplicateAcademicYearTransaction({
+    sourceYearId,
+    name: input.name,
+    startDate: input.startDate,
+    endDate: input.endDate,
+    initialTerms,
+    copyClasses: input.copyClasses,
+    copyCurriculum: input.copyClasses && input.copyCurriculum,
+  });
+
+  await recordAuditEvent({
+    actorUserId: actor.id,
+    actorEmail: actor.email,
+    action: 'ACADEMIC_YEAR_DUPLICATED',
+    entityType: 'academic_year',
+    entityId: result.year.id,
+    details: {
+      sourceYearName: source.name,
+      targetYearName: result.year.name,
+      copiedClassesCount: result.copiedClassesCount,
+      copiedSubjectsCount: result.copiedSubjectsCount,
+    },
+    ipAddress: actor.ipAddress,
+  });
+
+  return result;
+}
+
+export async function generateYearTerms(
+  yearId: number,
+  input: GenerateTermsInput,
+  actor: { id: number; email: string; ipAddress?: string | null }
+): Promise<AcademicYearItem> {
+  const year = await repo.findAcademicYearById(yearId);
+  if (!year) throw new NotFoundError('Année scolaire introuvable.');
+  if (year.status === 'CLOSED') {
+    throw new ForbiddenError('Impossible de générer des périodes sur une année clôturée.');
+  }
+
+  if (year.terms.length > 0) {
+    if (!input.replaceExisting) {
+      throw new ConflictError(
+        'Cette année contient déjà des périodes. Activez le remplacement pour les régénérer.'
+      );
+    }
+    const deps = await repo.countTermDependencies(year.terms.map((t) => t.id));
+    if (deps.assessmentsCount > 0 || deps.reportCardsCount > 0) {
+      throw new ConflictError(
+        `Impossible de remplacer les périodes existantes : ${deps.assessmentsCount} évaluation(s) et ${deps.reportCardsCount} bulletin(s) y sont déjà rattachés.`
+      );
+    }
+  }
+
+  const generated = generatePeriodsForYear(year.startDate, year.endDate, input.mode);
+  const updated = await repo.replaceTermsTransaction(yearId, generated);
+
+  await recordAuditEvent({
+    actorUserId: actor.id,
+    actorEmail: actor.email,
+    action: 'ACADEMIC_YEAR_TERMS_GENERATED',
+    entityType: 'academic_year',
+    entityId: yearId,
+    details: { mode: input.mode, termsCount: updated.terms.length },
+    ipAddress: actor.ipAddress,
+  });
+
+  return updated;
 }
 
 export async function addTerm(
@@ -253,6 +483,14 @@ export async function updateTerm(
   if (!year) throw new NotFoundError('Année scolaire introuvable.');
   if (year.status === 'CLOSED') {
     throw new ForbiddenError('Impossible de modifier une période d’une année clôturée.');
+  }
+
+  if (
+    input.orderIndex !== undefined &&
+    input.orderIndex !== existing.orderIndex &&
+    year.terms.some((t) => t.id !== termId && t.orderIndex === input.orderIndex)
+  ) {
+    throw new ConflictError(`Une période d’ordre ${input.orderIndex} existe déjà.`);
   }
 
   const nextStart = input.startDate ?? existing.startDate;
@@ -316,6 +554,13 @@ export async function deleteTerm(
   const year = await repo.findAcademicYearById(existing.academicYearId);
   if (year?.status === 'CLOSED') {
     throw new ForbiddenError('Impossible de supprimer une période d’une année clôturée.');
+  }
+
+  const deps = await repo.countTermDependencies([termId]);
+  if (deps.assessmentsCount > 0 || deps.reportCardsCount > 0) {
+    throw new ConflictError(
+      `Impossible de supprimer « ${existing.name} » : ${deps.assessmentsCount} évaluation(s) et ${deps.reportCardsCount} bulletin(s) y sont rattachés.`
+    );
   }
 
   await repo.deleteTermRecord(termId);

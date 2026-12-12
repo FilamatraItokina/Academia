@@ -464,3 +464,8 @@ export async function validateAllDraftCardsForClassTerm(
 
   return updated.length;
 }
+
+export async function deleteReportCardRecord(id: number): Promise<void> {
+  await db.delete(reportCards).where(eq(reportCards.id, id));
+}
+

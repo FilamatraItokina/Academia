@@ -96,6 +96,26 @@ classesRouter.patch(
   }
 );
 
+classesRouter.delete(
+  '/levels/:id',
+  requireAuth,
+  requirePermission('classes:manage'),
+  async (req, res, next) => {
+    try {
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id <= 0) throw new ValidationError('Identifiant invalide.');
+      await service.deleteLevel(id, {
+        id: req.currentUser!.id,
+        email: req.currentUser!.email,
+        ipAddress: req.ip,
+      });
+      res.status(204).send();
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
 // --- Séries ---
 classesRouter.get(
   '/series',
@@ -175,6 +195,26 @@ classesRouter.patch(
   }
 );
 
+classesRouter.delete(
+  '/series/:id',
+  requireAuth,
+  requirePermission('classes:manage'),
+  async (req, res, next) => {
+    try {
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id <= 0) throw new ValidationError('Identifiant invalide.');
+      await service.deleteSeries(id, {
+        id: req.currentUser!.id,
+        email: req.currentUser!.email,
+        ipAddress: req.ip,
+      });
+      res.status(204).send();
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
 // --- Salles ---
 classesRouter.get(
   '/classrooms',
@@ -230,6 +270,26 @@ classesRouter.patch(
         ipAddress: req.ip,
       });
       res.json(updated);
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+classesRouter.delete(
+  '/classrooms/:id',
+  requireAuth,
+  requirePermission('classes:manage'),
+  async (req, res, next) => {
+    try {
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id <= 0) throw new ValidationError('Identifiant invalide.');
+      await service.deleteClassroom(id, {
+        id: req.currentUser!.id,
+        email: req.currentUser!.email,
+        ipAddress: req.ip,
+      });
+      res.status(204).send();
     } catch (error) {
       next(error);
     }
@@ -311,6 +371,27 @@ classesRouter.patch(
         ipAddress: req.ip,
       });
       res.json(updated);
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+classesRouter.delete(
+  '/:id',
+  requireAuth,
+  requirePermission('classes:manage'),
+  async (req, res, next) => {
+    try {
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id <= 0) throw new ValidationError('Identifiant invalide.');
+      const force = req.query.force === 'true';
+      await service.deleteClass(id, force, {
+        id: req.currentUser!.id,
+        email: req.currentUser!.email,
+        ipAddress: req.ip,
+      });
+      res.status(204).send();
     } catch (error) {
       next(error);
     }

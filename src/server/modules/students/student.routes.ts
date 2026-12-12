@@ -135,6 +135,27 @@ studentsRouter.patch(
   }
 );
 
+studentsRouter.delete(
+  '/:id',
+  requireAuth,
+  requirePermission('students:write'),
+  async (req, res, next) => {
+    try {
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id <= 0) throw new ValidationError('Identifiant invalide.');
+      const force = req.query.force === 'true';
+      await service.deleteStudent(id, force, {
+        id: req.currentUser!.id,
+        email: req.currentUser!.email,
+        ipAddress: req.ip,
+      });
+      res.status(204).send();
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
 studentsRouter.post(
   '/:id/enrollments',
   requireAuth,
@@ -184,3 +205,26 @@ studentsRouter.patch(
     }
   }
 );
+
+studentsRouter.delete(
+  '/enrollments/:enrollmentId',
+  requireAuth,
+  requirePermission('students:write'),
+  async (req, res, next) => {
+    try {
+      const enrollmentId = Number(req.params.enrollmentId);
+      if (!Number.isInteger(enrollmentId) || enrollmentId <= 0) {
+        throw new ValidationError('Identifiant d’inscription invalide.');
+      }
+      await service.deleteEnrollment(enrollmentId, {
+        id: req.currentUser!.id,
+        email: req.currentUser!.email,
+        ipAddress: req.ip,
+      });
+      res.status(204).send();
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+

@@ -217,6 +217,47 @@ export async function updateStudent(
   return updated;
 }
 
+export async function deleteStudent(
+  id: number,
+  force: boolean,
+  actor: { id: number; email: string; ipAddress?: string | null }
+): Promise<void> {
+  const existing = await repo.findStudentDossierById(id);
+  if (!existing) throw new NotFoundError('Dossier élève introuvable.');
+
+  if (existing.enrollments.some((e) => e.academicYearStatus === 'CLOSED')) {
+    throw new ForbiddenError(
+      'Cet élève possède une inscription sur une année scolaire clôturée. Réouvrez l’année concernée ou archivez plutôt la fiche.'
+    );
+  }
+
+  const deps = await repo.countStudentDependencies(id);
+  const totalAcademicLinks =
+    deps.enrollmentsCount + deps.gradesCount + deps.reportCardsCount + deps.attendanceCount;
+
+  if (totalAcademicLinks > 0 && !force) {
+    throw new ConflictError(
+      `Ce dossier élève contient des données liées (${deps.enrollmentsCount} inscription(s), ${deps.gradesCount} note(s), ${deps.reportCardsCount} bulletin(s), ${deps.attendanceCount} appel(s)). Confirmez la suppression complète pour tout effacer.`
+    );
+  }
+
+  await repo.deleteStudentRecord(id);
+  await recordAuditEvent({
+    actorUserId: actor.id,
+    actorEmail: actor.email,
+    action: 'STUDENT_DELETED',
+    entityType: 'student',
+    entityId: id,
+    details: {
+      matricule: existing.matricule,
+      fullName: `${existing.firstName} ${existing.lastName}`,
+      force,
+      deps,
+    },
+    ipAddress: actor.ipAddress,
+  });
+}
+
 export async function enrollStudent(
   studentId: number,
   input: CreateEnrollmentInput,
@@ -295,6 +336,34 @@ export async function updateEnrollment(
   });
 
   return updated;
+}
+
+export async function deleteEnrollment(
+  enrollmentId: number,
+  actor: { id: number; email: string; ipAddress?: string | null }
+): Promise<void> {
+  const existing = await repo.findEnrollmentById(enrollmentId);
+  if (!existing) throw new NotFoundError('Inscription introuvable.');
+
+  const year = await yearRepo.findAcademicYearById(existing.academicYearId);
+  if (year?.status === 'CLOSED') {
+    throw new ForbiddenError('Impossible de supprimer une inscription d’une année clôturée.');
+  }
+
+  await repo.deleteEnrollmentRecord(enrollmentId);
+  await recordAuditEvent({
+    actorUserId: actor.id,
+    actorEmail: actor.email,
+    action: 'ENROLLMENT_DELETED',
+    entityType: 'enrollment',
+    entityId: enrollmentId,
+    details: {
+      studentId: existing.studentId,
+      classId: existing.classId,
+      academicYearId: existing.academicYearId,
+    },
+    ipAddress: actor.ipAddress,
+  });
 }
 
 export const MAX_CSV_IMPORT_ROWS = 500;

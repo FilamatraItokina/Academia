@@ -137,3 +137,24 @@ guardiansRouter.delete(
     }
   }
 );
+
+guardiansRouter.delete(
+  '/:id',
+  requireAuth,
+  requirePermission('guardians:write'),
+  async (req, res, next) => {
+    try {
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id <= 0) throw new ValidationError('Identifiant invalide.');
+      await service.deleteGuardian(id, {
+        id: req.currentUser!.id,
+        email: req.currentUser!.email,
+        ipAddress: req.ip,
+      });
+      res.status(204).send();
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+

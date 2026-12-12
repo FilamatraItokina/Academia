@@ -189,3 +189,27 @@ attendanceRouter.patch(
     }
   }
 );
+
+attendanceRouter.delete(
+  '/:id',
+  requireAuth,
+  requirePermission('attendance:write'),
+  requirePermission('students:read'),
+  async (req, res, next) => {
+    try {
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id <= 0) {
+        throw new ValidationError('Identifiant de présence invalide.');
+      }
+      await service.deleteAttendance(id, {
+        id: req.currentUser!.id,
+        email: req.currentUser!.email,
+        ipAddress: req.ip,
+      });
+      res.status(204).send();
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+

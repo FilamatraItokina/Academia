@@ -2,11 +2,16 @@ import { and, asc, count, eq, ilike, inArray } from 'drizzle-orm';
 import { db } from '../../../db/index.ts';
 import {
   academicYears,
+  assessments,
   classes,
   classrooms,
+  classSubjects,
   enrollments,
   levels,
+  reportCards,
   series,
+  studentAttendances,
+  timetableSlots,
 } from '../../../db/schema.ts';
 import { escapeLikePattern } from '../../shared/sanitize.ts';
 import type {
@@ -447,3 +452,131 @@ export async function updateClassRecord(
     throw new Error('Échec de la mise à jour de la classe.', { cause: error });
   }
 }
+
+export async function countClassesByLevelId(levelId: number): Promise<number> {
+  try {
+    const rows = await db
+      .select({ value: count() })
+      .from(classes)
+      .where(eq(classes.levelId, levelId));
+    return Number(rows[0]?.value ?? 0);
+  } catch (error) {
+    console.error('Database query failed in countClassesByLevelId:', error);
+    throw new Error('Impossible de vérifier les classes rattachées au niveau.', { cause: error });
+  }
+}
+
+export async function deleteLevelRecord(id: number): Promise<void> {
+  try {
+    await db.delete(levels).where(eq(levels.id, id));
+  } catch (error) {
+    console.error('Database query failed in deleteLevelRecord:', error);
+    throw new Error('Échec de la suppression du niveau.', { cause: error });
+  }
+}
+
+export async function countClassesBySeriesId(seriesId: number): Promise<number> {
+  try {
+    const rows = await db
+      .select({ value: count() })
+      .from(classes)
+      .where(eq(classes.seriesId, seriesId));
+    return Number(rows[0]?.value ?? 0);
+  } catch (error) {
+    console.error('Database query failed in countClassesBySeriesId:', error);
+    throw new Error('Impossible de vérifier les classes rattachées à la série.', { cause: error });
+  }
+}
+
+export async function deleteSeriesRecord(id: number): Promise<void> {
+  try {
+    await db.delete(series).where(eq(series.id, id));
+  } catch (error) {
+    console.error('Database query failed in deleteSeriesRecord:', error);
+    throw new Error('Échec de la suppression de la série.', { cause: error });
+  }
+}
+
+export async function countClassroomsUsage(
+  classroomId: number
+): Promise<{ classesCount: number; timetableSlotsCount: number }> {
+  try {
+    const [clsRows, slotRows] = await Promise.all([
+      db.select({ value: count() }).from(classes).where(eq(classes.classroomId, classroomId)),
+      db
+        .select({ value: count() })
+        .from(timetableSlots)
+        .where(eq(timetableSlots.classroomId, classroomId)),
+    ]);
+    return {
+      classesCount: Number(clsRows[0]?.value ?? 0),
+      timetableSlotsCount: Number(slotRows[0]?.value ?? 0),
+    };
+  } catch (error) {
+    console.error('Database query failed in countClassroomsUsage:', error);
+    throw new Error('Impossible de vérifier l’utilisation de la salle.', { cause: error });
+  }
+}
+
+export async function deleteClassroomRecord(id: number): Promise<void> {
+  try {
+    await db.delete(classrooms).where(eq(classrooms.id, id));
+  } catch (error) {
+    console.error('Database query failed in deleteClassroomRecord:', error);
+    throw new Error('Échec de la suppression de la salle.', { cause: error });
+  }
+}
+
+export async function countClassDependencies(classId: number): Promise<{
+  enrollmentsCount: number;
+  classSubjectsCount: number;
+  assessmentsCount: number;
+  reportCardsCount: number;
+  attendanceCount: number;
+}> {
+  try {
+    const [enrollRows, csRows, rcRows, attRows] = await Promise.all([
+      db.select({ value: count() }).from(enrollments).where(eq(enrollments.classId, classId)),
+      db.select({ id: classSubjects.id }).from(classSubjects).where(eq(classSubjects.classId, classId)),
+      db.select({ value: count() }).from(reportCards).where(eq(reportCards.classId, classId)),
+      db
+        .select({ value: count() })
+        .from(studentAttendances)
+        .where(eq(studentAttendances.classId, classId)),
+    ]);
+
+    const csIds = csRows.map((r) => r.id);
+    let assessmentsCount = 0;
+    if (csIds.length > 0) {
+      const assessRows = await db
+        .select({ value: count() })
+        .from(assessments)
+        .where(inArray(assessments.classSubjectId, csIds));
+      assessmentsCount = Number(assessRows[0]?.value ?? 0);
+    }
+
+    return {
+      enrollmentsCount: Number(enrollRows[0]?.value ?? 0),
+      classSubjectsCount: csIds.length,
+      assessmentsCount,
+      reportCardsCount: Number(rcRows[0]?.value ?? 0),
+      attendanceCount: Number(attRows[0]?.value ?? 0),
+    };
+  } catch (error) {
+    console.error('Database query failed in countClassDependencies:', error);
+    throw new Error('Impossible de vérifier les données liées à la classe.', { cause: error });
+  }
+}
+
+export async function deleteClassTransaction(id: number): Promise<void> {
+  try {
+    await db.transaction(async (tx) => {
+      await tx.delete(enrollments).where(eq(enrollments.classId, id));
+      await tx.delete(classes).where(eq(classes.id, id));
+    });
+  } catch (error) {
+    console.error('Database query failed in deleteClassTransaction:', error);
+    throw new Error('Échec de la suppression de la classe.', { cause: error });
+  }
+}
+

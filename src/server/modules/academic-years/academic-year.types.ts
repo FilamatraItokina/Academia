@@ -14,6 +14,14 @@ export interface TermItem {
   updatedAt: Date;
 }
 
+export interface AcademicYearStats {
+  classesCount: number;
+  enrollmentsCount: number;
+  assessmentsCount: number;
+  reportCardsCount: number;
+  attendanceCount: number;
+}
+
 export interface AcademicYearItem {
   id: number;
   name: string;
@@ -24,4 +32,5 @@ export interface AcademicYearItem {
   createdAt: Date;
   updatedAt: Date;
   terms: TermItem[];
+  stats?: AcademicYearStats;
 }

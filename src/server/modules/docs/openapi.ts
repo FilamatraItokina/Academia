@@ -35,6 +35,7 @@ export const openApiSpec = {
     '/users/{id}': {
       get: { summary: 'Consulter le dossier d’un utilisateur', tags: ['Utilisateurs'] },
       patch: { summary: 'Modifier un utilisateur, ses rôles ou son statut actif/inactif', tags: ['Utilisateurs'] },
+      delete: { summary: 'Supprimer un utilisateur (interdit sur soi-même ou le dernier administrateur actif)', tags: ['Utilisateurs'] },
     },
     '/roles': {
       get: { summary: 'Lister les 8 rôles système et leurs permissions', tags: ['Rôles & Permissions'] },
@@ -56,11 +57,24 @@ export const openApiSpec = {
       get: { summary: 'Lister les années scolaires et leurs périodes', tags: ['Années scolaires'] },
       post: { summary: 'Créer une année scolaire (avec génération optionnelle des trimestres/semestres)', tags: ['Années scolaires'] },
     },
+    '/academic-years/{id}': {
+      patch: { summary: 'Modifier les dates ou le libellé d’une année scolaire', tags: ['Années scolaires'] },
+      delete: { summary: 'Supprimer une année scolaire non active (avec option force=true si données liées)', tags: ['Années scolaires'] },
+    },
     '/academic-years/{id}/activate': {
-      post: { summary: 'Activer une année scolaire et archiver la précédente', tags: ['Années scolaires'] },
+      post: { summary: 'Activer une année scolaire et clôturer la précédente', tags: ['Années scolaires'] },
+    },
+    '/academic-years/{id}/reopen': {
+      post: { summary: 'Réouvrir une année scolaire clôturée (en brouillon ou comme année active)', tags: ['Années scolaires'] },
     },
     '/academic-years/{id}/close': {
-      post: { summary: 'Clôturer définitivement une année scolaire', tags: ['Années scolaires'] },
+      post: { summary: 'Clôturer une année scolaire', tags: ['Années scolaires'] },
+    },
+    '/academic-years/{id}/duplicate': {
+      post: { summary: 'Dupliquer une année scolaire vers l’exercice suivant (périodes, classes et programmes)', tags: ['Années scolaires'] },
+    },
+    '/academic-years/{id}/generate-terms': {
+      post: { summary: 'Générer ou régénérer automatiquement les trimestres ou semestres d’une année', tags: ['Années scolaires'] },
     },
     '/academic-years/{id}/terms': {
       post: { summary: 'Ajouter une période (trimestre/semestre) à une année scolaire', tags: ['Années scolaires'] },
@@ -69,17 +83,34 @@ export const openApiSpec = {
       get: { summary: 'Lister les niveaux scolaires (Collège / Lycée)', tags: ['Niveaux & Classes'] },
       post: { summary: 'Créer un niveau scolaire', tags: ['Niveaux & Classes'] },
     },
+    '/classes/levels/{id}': {
+      patch: { summary: 'Modifier un niveau scolaire', tags: ['Niveaux & Classes'] },
+      delete: { summary: 'Supprimer un niveau scolaire (bloqué si des classes y sont rattachées)', tags: ['Niveaux & Classes'] },
+    },
     '/classes/series': {
       get: { summary: 'Lister les séries (Générale, L, ES, S...)', tags: ['Niveaux & Classes'] },
       post: { summary: 'Créer une série', tags: ['Niveaux & Classes'] },
+    },
+    '/classes/series/{id}': {
+      patch: { summary: 'Modifier une série', tags: ['Niveaux & Classes'] },
+      delete: { summary: 'Supprimer une série', tags: ['Niveaux & Classes'] },
     },
     '/classes/classrooms': {
       get: { summary: 'Lister les salles de cours et laboratoires', tags: ['Niveaux & Classes'] },
       post: { summary: 'Créer une salle avec sa capacité d’accueil', tags: ['Niveaux & Classes'] },
     },
+    '/classes/classrooms/{id}': {
+      patch: { summary: 'Modifier une salle de cours', tags: ['Niveaux & Classes'] },
+      delete: { summary: 'Supprimer une salle de cours', tags: ['Niveaux & Classes'] },
+    },
     '/classes': {
       get: { summary: 'Lister les classes filtrées par année, niveau ou recherche', tags: ['Niveaux & Classes'] },
       post: { summary: 'Créer une classe et lui attribuer une salle', tags: ['Niveaux & Classes'] },
+    },
+    '/classes/{id}': {
+      get: { summary: 'Consulter le détail d’une classe', tags: ['Niveaux & Classes'] },
+      patch: { summary: 'Modifier une classe', tags: ['Niveaux & Classes'] },
+      delete: { summary: 'Supprimer une classe (avec option force=true si données liées)', tags: ['Niveaux & Classes'] },
     },
     '/classes/{id}/students': {
       get: { summary: 'Consulter la liste des élèves inscrits dans une classe', tags: ['Niveaux & Classes'] },
@@ -97,12 +128,14 @@ export const openApiSpec = {
     '/students/{id}': {
       get: { summary: 'Consulter le dossier scolaire complet d’un élève (inscriptions & parents)', tags: ['Élèves & Inscriptions'] },
       patch: { summary: 'Mettre à jour ou archiver un dossier élève', tags: ['Élèves & Inscriptions'] },
+      delete: { summary: 'Supprimer un dossier élève (bloqué sur année clôturée ; option force=true si données liées)', tags: ['Élèves & Inscriptions'] },
     },
     '/students/{id}/enrollments': {
       post: { summary: 'Inscrire ou réinscrire un élève dans une classe pour une année scolaire', tags: ['Élèves & Inscriptions'] },
     },
     '/students/enrollments/{enrollmentId}': {
       patch: { summary: 'Modifier ou transférer l’inscription d’un élève', tags: ['Élèves & Inscriptions'] },
+      delete: { summary: 'Supprimer une inscription élève (bloqué sur année clôturée)', tags: ['Élèves & Inscriptions'] },
     },
     '/teachers': {
       get: { summary: 'Lister les enseignants avec filtres par spécialité et statut', tags: ['Enseignants'] },
@@ -111,6 +144,7 @@ export const openApiSpec = {
     '/teachers/{id}': {
       get: { summary: 'Consulter la fiche d’un enseignant', tags: ['Enseignants'] },
       patch: { summary: 'Mettre à jour un enseignant', tags: ['Enseignants'] },
+      delete: { summary: 'Supprimer un enseignant et détacher ses affectations', tags: ['Enseignants'] },
     },
     '/guardians': {
       get: { summary: 'Lister les parents et responsables légaux', tags: ['Parents & Tuteurs'] },
@@ -119,6 +153,7 @@ export const openApiSpec = {
     '/guardians/{id}': {
       get: { summary: 'Consulter le dossier d’un parent et la liste de ses enfants', tags: ['Parents & Tuteurs'] },
       patch: { summary: 'Mettre à jour les coordonnées d’un parent', tags: ['Parents & Tuteurs'] },
+      delete: { summary: 'Supprimer un parent et ses liens familiaux', tags: ['Parents & Tuteurs'] },
     },
     '/guardians/{id}/students': {
       post: { summary: 'Associer ou mettre à jour le lien parent-élève', tags: ['Parents & Tuteurs'] },
@@ -143,6 +178,7 @@ export const openApiSpec = {
     },
     '/attendance/{id}': {
       patch: { summary: 'Modifier le statut ou justifier une absence', tags: ['Vie scolaire & Absences'] },
+      delete: { summary: 'Supprimer un enregistrement de présence ou d’absence (bloqué sur année clôturée)', tags: ['Vie scolaire & Absences'] },
     },
     '/events/upcoming': {
       get: { summary: 'Lister les événements scolaires à venir filtrés selon le rôle utilisateur', tags: ['Notifications & Événements'] },
@@ -160,6 +196,7 @@ export const openApiSpec = {
     },
     '/subjects/{id}': {
       patch: { summary: 'Modifier ou archiver une matière', tags: ['Matières & Programmes'] },
+      delete: { summary: 'Supprimer une matière du référentiel (avec option force=true si affectée aux classes)', tags: ['Matières & Programmes'] },
     },
     '/subjects/classes/{classId}': {
       get: { summary: 'Consulter le programme pédagogique d’une classe et les enseignants affectés', tags: ['Matières & Programmes'] },
@@ -210,6 +247,7 @@ export const openApiSpec = {
     '/report-cards/{id}': {
       get: { summary: 'Consulter le détail complet d’un bulletin et ses appréciations', tags: ['Bulletins PDF'] },
       patch: { summary: 'Mettre à jour les appréciations des enseignants, la mention ou la remarque du conseil', tags: ['Bulletins PDF'] },
+      delete: { summary: 'Supprimer un bulletin en brouillon (bloqué s’il est validé ou sur année clôturée)', tags: ['Bulletins PDF'] },
     },
     '/report-cards/{id}/validate': {
       post: { summary: 'Valider définitivement et verrouiller un bulletin', tags: ['Bulletins PDF'] },
@@ -222,6 +260,31 @@ export const openApiSpec = {
     },
     '/report-cards/{id}/docx': {
       get: { summary: 'Générer et télécharger le bulletin scolaire au format Word (.docx)', tags: ['Bulletins PDF'] },
+    },
+    '/timetable/my-schedule': {
+      get: { summary: 'Consulter son emploi du temps personnel (élève, parent ou enseignant)', tags: ['Emplois du temps'] },
+    },
+    '/timetable/classes/{classId}': {
+      get: { summary: 'Consulter la grille horaire hebdomadaire et les quotas horaires d’une classe', tags: ['Emplois du temps'] },
+    },
+    '/timetable/teacher': {
+      get: { summary: 'Consulter l’emploi du temps hebdomadaire d’un enseignant', tags: ['Emplois du temps'] },
+    },
+    '/timetable/classroom': {
+      get: { summary: 'Consulter le planning d’occupation hebdomadaire d’une salle', tags: ['Emplois du temps'] },
+    },
+    '/timetable/slots': {
+      post: { summary: 'Planifier un créneau horaire avec détection de conflits (classe, enseignant, salle)', tags: ['Emplois du temps'] },
+    },
+    '/timetable/slots/{id}': {
+      patch: { summary: 'Modifier un créneau horaire existant avec vérification des conflits', tags: ['Emplois du temps'] },
+      delete: { summary: 'Supprimer un créneau horaire', tags: ['Emplois du temps'] },
+    },
+    '/timetable/classes/{classId}/copy-from': {
+      post: { summary: 'Dupliquer l’emploi du temps d’une autre classe sans chevauchements', tags: ['Emplois du temps'] },
+    },
+    '/timetable/classes/{classId}/slots': {
+      delete: { summary: 'Réinitialiser tous les créneaux horaires d’une classe', tags: ['Emplois du temps'] },
     },
   },
 };

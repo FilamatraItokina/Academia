@@ -1,11 +1,13 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  AlertTriangle,
   Archive,
   Edit3,
   Plus,
   Search,
   Sparkles,
+  Trash2,
   Users,
   X,
 } from 'lucide-react';
@@ -99,6 +101,13 @@ export function ClassesPage() {
 
   const [roomModalOpen, setRoomModalOpen] = useState(false);
   const [editingRoom, setEditingRoom] = useState<ClassroomItem | null>(null);
+
+  const [deleteClassTarget, setDeleteClassTarget] = useState<ClassItem | null>(null);
+  const [forceDeleteClassWarning, setForceDeleteClassWarning] = useState<string | null>(null);
+  const [forceDeleteClassConfirm, setForceDeleteClassConfirm] = useState(false);
+  const [deleteLevelTarget, setDeleteLevelTarget] = useState<LevelItem | null>(null);
+  const [deleteSeriesTarget, setDeleteSeriesTarget] = useState<SeriesItem | null>(null);
+  const [deleteRoomTarget, setDeleteRoomTarget] = useState<ClassroomItem | null>(null);
 
   // Queries
   const yearsQuery = useQuery({
@@ -317,6 +326,96 @@ export function ClassesPage() {
         type: 'error',
         text: err instanceof ApiClientError ? err.message : 'Erreur lors de l’enregistrement.',
       }),
+  });
+
+  const deleteClassMutation = useMutation({
+    mutationFn: ({ id, force }: { id: number; force: boolean }) =>
+      apiFetch<void>(`/classes/${id}${force ? '?force=true' : ''}`, {
+        method: 'DELETE',
+      }),
+    onSuccess: (_data, vars) => {
+      queryClient.invalidateQueries({ queryKey: ['classes'] });
+      queryClient.invalidateQueries({ queryKey: ['classes-all'] });
+      queryClient.invalidateQueries({ queryKey: ['students'] });
+      queryClient.invalidateQueries({ queryKey: ['class-curriculum'] });
+      queryClient.invalidateQueries({ queryKey: ['academic-years'] });
+      if (rosterTarget?.id === vars.id) setRosterTarget(null);
+      setDeleteClassTarget(null);
+      setForceDeleteClassWarning(null);
+      setForceDeleteClassConfirm(false);
+      setFeedback({ type: 'success', text: 'Classe supprimée définitivement.' });
+    },
+    onError: (err) => {
+      if (err instanceof ApiClientError && err.status === 409) {
+        setForceDeleteClassWarning(err.message);
+        setForceDeleteClassConfirm(false);
+        return;
+      }
+      setDeleteClassTarget(null);
+      setForceDeleteClassWarning(null);
+      setForceDeleteClassConfirm(false);
+      setFeedback({
+        type: 'error',
+        text: err instanceof ApiClientError ? err.message : 'Suppression impossible.',
+      });
+    },
+  });
+
+  const deleteLevelMutation = useMutation({
+    mutationFn: (id: number) =>
+      apiFetch<void>(`/classes/levels/${id}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['levels'] });
+      queryClient.invalidateQueries({ queryKey: ['classes'] });
+      queryClient.invalidateQueries({ queryKey: ['classes-all'] });
+      setDeleteLevelTarget(null);
+      setFeedback({ type: 'success', text: 'Niveau supprimé.' });
+    },
+    onError: (err) => {
+      setDeleteLevelTarget(null);
+      setFeedback({
+        type: 'error',
+        text: err instanceof ApiClientError ? err.message : 'Suppression impossible.',
+      });
+    },
+  });
+
+  const deleteSeriesMutation = useMutation({
+    mutationFn: (id: number) =>
+      apiFetch<void>(`/classes/series/${id}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['series'] });
+      queryClient.invalidateQueries({ queryKey: ['classes'] });
+      queryClient.invalidateQueries({ queryKey: ['classes-all'] });
+      setDeleteSeriesTarget(null);
+      setFeedback({ type: 'success', text: 'Série supprimée.' });
+    },
+    onError: (err) => {
+      setDeleteSeriesTarget(null);
+      setFeedback({
+        type: 'error',
+        text: err instanceof ApiClientError ? err.message : 'Suppression impossible.',
+      });
+    },
+  });
+
+  const deleteRoomMutation = useMutation({
+    mutationFn: (id: number) =>
+      apiFetch<void>(`/classes/classrooms/${id}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['classrooms'] });
+      queryClient.invalidateQueries({ queryKey: ['classes'] });
+      queryClient.invalidateQueries({ queryKey: ['classes-all'] });
+      setDeleteRoomTarget(null);
+      setFeedback({ type: 'success', text: 'Salle supprimée.' });
+    },
+    onError: (err) => {
+      setDeleteRoomTarget(null);
+      setFeedback({
+        type: 'error',
+        text: err instanceof ApiClientError ? err.message : 'Suppression impossible.',
+      });
+    },
   });
 
   const openCreateClass = () => {
@@ -629,6 +728,22 @@ export function ClassesPage() {
                             >
                               <Archive className="w-3.5 h-3.5" />
                             </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDeleteClassTarget(cls);
+                                setForceDeleteClassWarning(
+                                  cls.enrolledCount > 0
+                                    ? `Cette classe compte ${cls.enrolledCount} élève(s) inscrit(s). La suppression effacera aussi les inscriptions, matières affectées, évaluations et bulletins liés.`
+                                    : null
+                                );
+                                setForceDeleteClassConfirm(false);
+                              }}
+                              aria-label={`Supprimer la classe ${cls.name}`}
+                              className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center px-2.5 py-1.5 text-xs font-medium text-red-700 dark:text-red-400 bg-white dark:bg-slate-900 border border-red-200 dark:border-red-800/70 hover:bg-red-50 dark:hover:bg-red-950/50 rounded-md cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
                           </>
                         )}
                       </div>
@@ -709,6 +824,23 @@ export function ClassesPage() {
                                   >
                                     <Archive className="w-3.5 h-3.5" />
                                     {cls.isArchived ? 'Restaurer' : 'Archiver'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setDeleteClassTarget(cls);
+                                      setForceDeleteClassWarning(
+                                        cls.enrolledCount > 0
+                                          ? `Cette classe compte ${cls.enrolledCount} élève(s) inscrit(s). La suppression effacera aussi les inscriptions, matières affectées, évaluations et bulletins liés.`
+                                          : null
+                                      );
+                                      setForceDeleteClassConfirm(false);
+                                    }}
+                                    aria-label={`Supprimer la classe ${cls.name}`}
+                                    title="Supprimer la classe"
+                                    className="inline-flex items-center justify-center p-1.5 text-red-700 dark:text-red-400 bg-white dark:bg-slate-900 border border-red-200 dark:border-red-800/70 hover:bg-red-50 dark:hover:bg-red-950/50 rounded cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
                                   </button>
                                 </>
                               )}
@@ -793,17 +925,27 @@ export function ClassesPage() {
                         </p>
                       </div>
                       {canManage && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingLevel(lvl);
-                            levelForm.reset(lvl);
-                            setLevelModalOpen(true);
-                          }}
-                          className="min-h-[40px] px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded-md cursor-pointer shrink-0"
-                        >
-                          Modifier
-                        </button>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingLevel(lvl);
+                              levelForm.reset(lvl);
+                              setLevelModalOpen(true);
+                            }}
+                            className="min-h-[40px] px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded-md cursor-pointer shrink-0"
+                          >
+                            Modifier
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteLevelTarget(lvl)}
+                            aria-label={`Supprimer le niveau ${lvl.name}`}
+                            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center px-2.5 py-1.5 text-xs font-medium text-red-700 dark:text-red-400 border border-red-200 dark:border-red-800/70 hover:bg-red-50 dark:hover:bg-red-950/50 rounded-md cursor-pointer shrink-0"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       )}
                     </li>
                   ))}
@@ -834,18 +976,29 @@ export function ClassesPage() {
                             {lvl.cycle === 'COLLEGE' ? 'Collège' : 'Lycée'}
                           </td>
                           {canManage && (
-                            <td className="py-3 px-4 text-right">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setEditingLevel(lvl);
-                                  levelForm.reset(lvl);
-                                  setLevelModalOpen(true);
-                                }}
-                                className="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded hover:bg-slate-50 dark:hover:bg-slate-800/70 cursor-pointer"
-                              >
-                                Modifier
-                              </button>
+                            <td className="py-3 px-4 text-right whitespace-nowrap">
+                              <div className="inline-flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingLevel(lvl);
+                                    levelForm.reset(lvl);
+                                    setLevelModalOpen(true);
+                                  }}
+                                  className="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded hover:bg-slate-50 dark:hover:bg-slate-800/70 cursor-pointer"
+                                >
+                                  Modifier
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setDeleteLevelTarget(lvl)}
+                                  aria-label={`Supprimer le niveau ${lvl.name}`}
+                                  title="Supprimer le niveau"
+                                  className="inline-flex items-center justify-center p-1.5 text-red-700 dark:text-red-400 border border-red-200 dark:border-red-800/70 hover:bg-red-50 dark:hover:bg-red-950/50 rounded cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
                             </td>
                           )}
                         </tr>
@@ -903,17 +1056,27 @@ export function ClassesPage() {
                         )}
                       </div>
                       {canManage && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingSeries(s);
-                            seriesForm.reset(s);
-                            setSeriesModalOpen(true);
-                          }}
-                          className="min-h-[40px] px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded-md cursor-pointer shrink-0"
-                        >
-                          Modifier
-                        </button>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingSeries(s);
+                              seriesForm.reset(s);
+                              setSeriesModalOpen(true);
+                            }}
+                            className="min-h-[40px] px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded-md cursor-pointer shrink-0"
+                          >
+                            Modifier
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteSeriesTarget(s)}
+                            aria-label={`Supprimer la série ${s.name}`}
+                            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center px-2.5 py-1.5 text-xs font-medium text-red-700 dark:text-red-400 border border-red-200 dark:border-red-800/70 hover:bg-red-50 dark:hover:bg-red-950/50 rounded-md cursor-pointer shrink-0"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       )}
                     </li>
                   ))}
@@ -940,18 +1103,29 @@ export function ClassesPage() {
                             {s.description || '—'}
                           </td>
                           {canManage && (
-                            <td className="py-3 px-4 text-right">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setEditingSeries(s);
-                                  seriesForm.reset(s);
-                                  setSeriesModalOpen(true);
-                                }}
-                                className="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded hover:bg-slate-50 dark:hover:bg-slate-800/70 cursor-pointer"
-                              >
-                                Modifier
-                              </button>
+                            <td className="py-3 px-4 text-right whitespace-nowrap">
+                              <div className="inline-flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingSeries(s);
+                                    seriesForm.reset(s);
+                                    setSeriesModalOpen(true);
+                                  }}
+                                  className="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded hover:bg-slate-50 dark:hover:bg-slate-800/70 cursor-pointer"
+                                >
+                                  Modifier
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setDeleteSeriesTarget(s)}
+                                  aria-label={`Supprimer la série ${s.name}`}
+                                  title="Supprimer la série"
+                                  className="inline-flex items-center justify-center p-1.5 text-red-700 dark:text-red-400 border border-red-200 dark:border-red-800/70 hover:bg-red-50 dark:hover:bg-red-950/50 rounded cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
                             </td>
                           )}
                         </tr>
@@ -994,7 +1168,7 @@ export function ClassesPage() {
                         <StatusIndicator active={room.isActive} />
                       </div>
                       {canManage && (
-                        <div className="pt-1">
+                        <div className="pt-1 flex items-center gap-2">
                           <button
                             type="button"
                             onClick={() => {
@@ -1002,9 +1176,17 @@ export function ClassesPage() {
                               roomForm.reset(room);
                               setRoomModalOpen(true);
                             }}
-                            className="w-full min-h-[40px] px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded-md cursor-pointer"
+                            className="flex-1 min-h-[40px] px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded-md cursor-pointer"
                           >
                             Modifier
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteRoomTarget(room)}
+                            aria-label={`Supprimer la salle ${room.name}`}
+                            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center px-2.5 py-1.5 text-xs font-medium text-red-700 dark:text-red-400 border border-red-200 dark:border-red-800/70 hover:bg-red-50 dark:hover:bg-red-950/50 rounded-md cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
                           </button>
                         </div>
                       )}
@@ -1041,18 +1223,29 @@ export function ClassesPage() {
                             <StatusIndicator active={room.isActive} />
                           </td>
                           {canManage && (
-                            <td className="py-3 px-4 text-right">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setEditingRoom(room);
-                                  roomForm.reset(room);
-                                  setRoomModalOpen(true);
-                                }}
-                                className="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded hover:bg-slate-50 dark:hover:bg-slate-800/70 cursor-pointer"
-                              >
-                                Modifier
-                              </button>
+                            <td className="py-3 px-4 text-right whitespace-nowrap">
+                              <div className="inline-flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingRoom(room);
+                                    roomForm.reset(room);
+                                    setRoomModalOpen(true);
+                                  }}
+                                  className="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded hover:bg-slate-50 dark:hover:bg-slate-800/70 cursor-pointer"
+                                >
+                                  Modifier
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setDeleteRoomTarget(room)}
+                                  aria-label={`Supprimer la salle ${room.name}`}
+                                  title="Supprimer la salle"
+                                  className="inline-flex items-center justify-center p-1.5 text-red-700 dark:text-red-400 border border-red-200 dark:border-red-800/70 hover:bg-red-50 dark:hover:bg-red-950/50 rounded cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
                             </td>
                           )}
                         </tr>
@@ -1585,6 +1778,127 @@ export function ClassesPage() {
         isPending={archiveClassMutation.isPending}
         onConfirm={() => archiveTarget && archiveClassMutation.mutate(archiveTarget)}
         onCancel={() => setArchiveTarget(null)}
+      />
+
+      {deleteClassTarget && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/65 backdrop-blur-[2px] p-0 sm:p-4 animate-fade-in">
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="w-full sm:max-w-md bg-white dark:bg-slate-900 border-t sm:border border-slate-200 dark:border-slate-700/80 rounded-t-2xl sm:rounded-xl shadow-2xl p-5 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-4 animate-slide-up"
+          >
+            <div className="flex items-start gap-3">
+              <div className="p-2 rounded-lg bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-400 shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                  Supprimer la classe « {deleteClassTarget.name} » ?
+                </h3>
+                <p className="mt-1 text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                  Cette action est irréversible pour l’exercice {deleteClassTarget.academicYearName}.
+                </p>
+              </div>
+            </div>
+
+            {forceDeleteClassWarning && (
+              <div className="space-y-3">
+                <div className="p-3 bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800/70 rounded-lg text-xs text-red-900 dark:text-red-200 leading-relaxed">
+                  {forceDeleteClassWarning}
+                </div>
+                <label className="flex items-start gap-2.5 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={forceDeleteClassConfirm}
+                    onChange={(e) => setForceDeleteClassConfirm(e.target.checked)}
+                    className="mt-0.5 rounded border-slate-300 dark:border-slate-700 text-red-600"
+                  />
+                  <span>
+                    Confirmer la suppression définitive des inscriptions, matières, notes et bulletins associés.
+                  </span>
+                </label>
+              </div>
+            )}
+
+            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={deleteClassMutation.isPending}
+                onClick={() => {
+                  setDeleteClassTarget(null);
+                  setForceDeleteClassWarning(null);
+                  setForceDeleteClassConfirm(false);
+                }}
+                className="min-h-[44px] sm:min-h-0 px-4 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded-md cursor-pointer"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                disabled={
+                  deleteClassMutation.isPending ||
+                  (Boolean(forceDeleteClassWarning) && !forceDeleteClassConfirm)
+                }
+                onClick={() =>
+                  deleteClassMutation.mutate({
+                    id: deleteClassTarget.id,
+                    force: Boolean(forceDeleteClassWarning),
+                  })
+                }
+                className="min-h-[44px] sm:min-h-0 px-4 py-2 text-xs font-semibold text-white bg-red-700 hover:bg-red-800 rounded-md cursor-pointer disabled:opacity-50"
+              >
+                {deleteClassMutation.isPending
+                  ? 'Suppression...'
+                  : 'Supprimer définitivement'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <ConfirmModal
+        open={Boolean(deleteLevelTarget)}
+        title={
+          deleteLevelTarget
+            ? `Supprimer le niveau « ${deleteLevelTarget.name} » ?`
+            : 'Supprimer le niveau ?'
+        }
+        description="Ce niveau sera supprimé s’il n’est rattaché à aucune classe existante."
+        confirmLabel="Supprimer"
+        danger
+        isPending={deleteLevelMutation.isPending}
+        onConfirm={() => deleteLevelTarget && deleteLevelMutation.mutate(deleteLevelTarget.id)}
+        onCancel={() => setDeleteLevelTarget(null)}
+      />
+
+      <ConfirmModal
+        open={Boolean(deleteSeriesTarget)}
+        title={
+          deleteSeriesTarget
+            ? `Supprimer la série « ${deleteSeriesTarget.name} » ?`
+            : 'Supprimer la série ?'
+        }
+        description="La série sera supprimée définitivement. Les classes éventuellement rattachées resteront actives sans série attribuée."
+        confirmLabel="Supprimer"
+        danger
+        isPending={deleteSeriesMutation.isPending}
+        onConfirm={() => deleteSeriesTarget && deleteSeriesMutation.mutate(deleteSeriesTarget.id)}
+        onCancel={() => setDeleteSeriesTarget(null)}
+      />
+
+      <ConfirmModal
+        open={Boolean(deleteRoomTarget)}
+        title={
+          deleteRoomTarget
+            ? `Supprimer la salle « ${deleteRoomTarget.name} » ?`
+            : 'Supprimer la salle ?'
+        }
+        description="La salle sera retirée du référentiel. Les classes et créneaux d’emploi du temps qui l’utilisaient resteront actifs sans salle attribuée."
+        confirmLabel="Supprimer"
+        danger
+        isPending={deleteRoomMutation.isPending}
+        onConfirm={() => deleteRoomTarget && deleteRoomMutation.mutate(deleteRoomTarget.id)}
+        onCancel={() => setDeleteRoomTarget(null)}
       />
     </AppLayout>
   );

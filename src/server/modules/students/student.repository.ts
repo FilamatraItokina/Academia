@@ -4,9 +4,12 @@ import {
   academicYears,
   classes,
   enrollments,
+  grades,
   guardians,
   levels,
+  reportCards,
   series,
+  studentAttendances,
   studentGuardians,
   students,
 } from '../../../db/schema.ts';
@@ -498,3 +501,57 @@ export async function findStudentsInClass(classId: number): Promise<
     });
   }
 }
+
+export async function countStudentDependencies(studentId: number): Promise<{
+  enrollmentsCount: number;
+  gradesCount: number;
+  reportCardsCount: number;
+  attendanceCount: number;
+  guardiansCount: number;
+}> {
+  try {
+    const [enrollRows, gradeRows, rcRows, attRows, guardianRows] = await Promise.all([
+      db.select({ value: count() }).from(enrollments).where(eq(enrollments.studentId, studentId)),
+      db.select({ value: count() }).from(grades).where(eq(grades.studentId, studentId)),
+      db.select({ value: count() }).from(reportCards).where(eq(reportCards.studentId, studentId)),
+      db
+        .select({ value: count() })
+        .from(studentAttendances)
+        .where(eq(studentAttendances.studentId, studentId)),
+      db
+        .select({ value: count() })
+        .from(studentGuardians)
+        .where(eq(studentGuardians.studentId, studentId)),
+    ]);
+
+    return {
+      enrollmentsCount: Number(enrollRows[0]?.value ?? 0),
+      gradesCount: Number(gradeRows[0]?.value ?? 0),
+      reportCardsCount: Number(rcRows[0]?.value ?? 0),
+      attendanceCount: Number(attRows[0]?.value ?? 0),
+      guardiansCount: Number(guardianRows[0]?.value ?? 0),
+    };
+  } catch (error) {
+    console.error('Database query failed in countStudentDependencies:', error);
+    throw new Error('Impossible de vérifier les données liées à l’élève.', { cause: error });
+  }
+}
+
+export async function deleteStudentRecord(id: number): Promise<void> {
+  try {
+    await db.delete(students).where(eq(students.id, id));
+  } catch (error) {
+    console.error('Database query failed in deleteStudentRecord:', error);
+    throw new Error('Échec de la suppression du dossier élève.', { cause: error });
+  }
+}
+
+export async function deleteEnrollmentRecord(enrollmentId: number): Promise<void> {
+  try {
+    await db.delete(enrollments).where(eq(enrollments.id, enrollmentId));
+  } catch (error) {
+    console.error('Database query failed in deleteEnrollmentRecord:', error);
+    throw new Error('Échec de la suppression de l’inscription.', { cause: error });
+  }
+}
+

@@ -319,3 +319,36 @@ export async function updateAttendance(
   emitAttendanceChanged(existing.attendanceDate, existing.classId);
   return updated;
 }
+
+export async function deleteAttendance(
+  id: number,
+  actor: ActorContext
+): Promise<void> {
+  const existing = await repo.findAttendanceById(id);
+  if (!existing) throw new NotFoundError('Enregistrement de présence introuvable.');
+
+  const cls = await classRepo.findClassById(existing.classId);
+  if (cls?.academicYearStatus === 'CLOSED') {
+    throw new ForbiddenError('Année scolaire clôturée : suppression impossible.');
+  }
+
+  await repo.deleteAttendanceRecord(id);
+
+  await recordAuditEvent({
+    actorUserId: actor.id,
+    actorEmail: actor.email,
+    action: 'ATTENDANCE_DELETED',
+    entityType: 'STUDENT_ATTENDANCE',
+    entityId: String(id),
+    details: {
+      studentId: existing.studentId,
+      classId: existing.classId,
+      attendanceDate: existing.attendanceDate,
+      previousStatus: existing.status,
+    },
+    ipAddress: actor.ipAddress,
+  });
+
+  emitAttendanceChanged(existing.attendanceDate, existing.classId);
+}
+

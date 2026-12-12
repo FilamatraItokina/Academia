@@ -6,6 +6,7 @@ import {
   Lock,
   RefreshCw,
   ShieldCheck,
+  Trash2,
   Unlock,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -13,6 +14,7 @@ import { auth } from '../../../lib/firebase.ts';
 import { AppLayout } from '../../components/layout/AppLayout.tsx';
 import { DetailDrawer } from '../../components/ui/DetailDrawer.tsx';
 import {
+  ConfirmModal,
   EmptyState,
   ErrorBanner,
   TableSkeleton,
@@ -94,6 +96,11 @@ function StaffReportCardsView() {
   const [selectedClassId, setSelectedClassId] = useState<number>(0);
   const [selectedCardId, setSelectedCardId] = useState<number | null>(null);
   const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
+  const [deleteCardTarget, setDeleteCardTarget] = useState<{
+    id: number;
+    studentName: string;
+    termName: string;
+  } | null>(null);
 
   // Drawer editable state
   const [honorMention, setHonorMention] = useState('');
@@ -267,6 +274,25 @@ function StaffReportCardsView() {
     },
     onError: (err) => {
       toast.error(err instanceof ApiClientError ? err.message : 'Action impossible.');
+    },
+  });
+
+  const deleteCardMutation = useMutation({
+    mutationFn: (id: number) =>
+      apiFetch<void>(`/report-cards/${id}`, {
+        method: 'DELETE',
+      }),
+    onSuccess: (_data, id) => {
+      queryClient.invalidateQueries({ queryKey: ['report-cards-class'] });
+      queryClient.invalidateQueries({ queryKey: ['report-card-detail'] });
+      queryClient.invalidateQueries({ queryKey: ['my-report-cards'] });
+      if (selectedCardId === id) setSelectedCardId(null);
+      setDeleteCardTarget(null);
+      toast.success('Bulletin supprimé.');
+    },
+    onError: (err) => {
+      setDeleteCardTarget(null);
+      toast.error(err instanceof ApiClientError ? err.message : 'Suppression impossible.');
     },
   });
 
@@ -524,11 +550,11 @@ function StaffReportCardsView() {
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2 pt-1">
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
                       <button
                         type="button"
                         onClick={() => setSelectedCardId(card.id)}
-                        className="px-2.5 py-2 min-h-[40px] text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-md cursor-pointer"
+                        className="flex-1 px-2.5 py-2 min-h-[40px] text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-md cursor-pointer"
                       >
                         Appréciations
                       </button>
@@ -543,7 +569,7 @@ function StaffReportCardsView() {
                             card.termName
                           )
                         }
-                        className="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 min-h-[40px] text-xs font-medium text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/70 hover:bg-indigo-100 dark:hover:bg-indigo-950/80 rounded-md cursor-pointer disabled:opacity-50"
+                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[40px] text-xs font-medium text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/70 hover:bg-indigo-100 dark:hover:bg-indigo-950/80 rounded-md cursor-pointer disabled:opacity-50"
                       >
                         <Download className="w-3.5 h-3.5" />
                         PDF
@@ -559,11 +585,27 @@ function StaffReportCardsView() {
                             card.termName
                           )
                         }
-                        className="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 min-h-[40px] text-xs font-medium text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800/70 hover:bg-sky-100 dark:hover:bg-sky-950/80 rounded-md cursor-pointer disabled:opacity-50"
+                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[40px] text-xs font-medium text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800/70 hover:bg-sky-100 dark:hover:bg-sky-950/80 rounded-md cursor-pointer disabled:opacity-50"
                       >
                         <FileText className="w-3.5 h-3.5" />
                         Word
                       </button>
+                      {canManage && !isClosedYear && card.status === 'DRAFT' && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDeleteCardTarget({
+                              id: card.id,
+                              studentName: `${card.studentFirstName} ${card.studentLastName}`,
+                              termName: card.termName,
+                            })
+                          }
+                          aria-label={`Supprimer le bulletin de ${card.studentFirstName} ${card.studentLastName}`}
+                          className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center px-2.5 py-2 text-xs font-medium text-red-700 dark:text-red-400 bg-white dark:bg-slate-900 border border-red-200 dark:border-red-800/70 hover:bg-red-50 dark:hover:bg-red-950/50 rounded-md cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -667,6 +709,23 @@ function StaffReportCardsView() {
                               <FileText className="w-3.5 h-3.5" />
                               Word
                             </button>
+                            {canManage && !isClosedYear && card.status === 'DRAFT' && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setDeleteCardTarget({
+                                    id: card.id,
+                                    studentName: `${card.studentFirstName} ${card.studentLastName}`,
+                                    termName: card.termName,
+                                  })
+                                }
+                                aria-label={`Supprimer le bulletin de ${card.studentFirstName} ${card.studentLastName}`}
+                                title="Supprimer le bulletin brouillon"
+                                className="inline-flex items-center justify-center p-1.5 text-red-700 dark:text-red-400 bg-white dark:bg-slate-900 border border-red-200 dark:border-red-800/70 hover:bg-red-50 dark:hover:bg-red-950/50 rounded cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -748,6 +807,23 @@ function StaffReportCardsView() {
                       Valider le bulletin
                     </>
                   )}
+                </button>
+              )}
+
+              {canManage && !isClosedYear && detail.status === 'DRAFT' && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setDeleteCardTarget({
+                      id: detail.id,
+                      studentName: `${detail.studentFirstName} ${detail.studentLastName}`,
+                      termName: detail.termName,
+                    })
+                  }
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-xs font-medium text-red-700 dark:text-red-400 bg-white dark:bg-slate-900 border border-red-200 dark:border-red-800/70 hover:bg-red-50 dark:hover:bg-red-950/50 rounded-md cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Supprimer
                 </button>
               )}
 
@@ -858,6 +934,25 @@ function StaffReportCardsView() {
           </div>
         )}
       </DetailDrawer>
+
+      <ConfirmModal
+        open={Boolean(deleteCardTarget)}
+        title={
+          deleteCardTarget
+            ? `Supprimer le bulletin de ${deleteCardTarget.studentName} ?`
+            : 'Supprimer le bulletin ?'
+        }
+        description={
+          deleteCardTarget
+            ? `Le bulletin brouillon de la période « ${deleteCardTarget.termName} » et ses appréciations par matière seront supprimés définitivement. Vous pourrez le régénérer ultérieurement depuis les notes.`
+            : ''
+        }
+        confirmLabel="Supprimer le bulletin"
+        danger
+        isPending={deleteCardMutation.isPending}
+        onConfirm={() => deleteCardTarget && deleteCardMutation.mutate(deleteCardTarget.id)}
+        onCancel={() => setDeleteCardTarget(null)}
+      />
     </AppLayout>
   );
 }

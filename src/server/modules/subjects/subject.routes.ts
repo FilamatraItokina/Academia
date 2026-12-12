@@ -79,6 +79,29 @@ subjectsRouter.patch(
   }
 );
 
+subjectsRouter.delete(
+  '/:id',
+  requireAuth,
+  requirePermission('subjects:write'),
+  async (req, res, next) => {
+    try {
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id <= 0) {
+        throw new ValidationError('Identifiant matière invalide.');
+      }
+      const force = req.query.force === 'true';
+      await service.deleteSubject(id, force, {
+        id: req.currentUser!.id,
+        email: req.currentUser!.email,
+        ipAddress: req.ip,
+      });
+      res.status(204).send();
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
 subjectsRouter.get(
   '/classes/:classId',
   requireAuth,

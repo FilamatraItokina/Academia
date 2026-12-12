@@ -83,3 +83,29 @@ export async function updateTeacher(
   });
   return updated;
 }
+
+export async function deleteTeacher(
+  id: number,
+  actor: { id: number; email: string; ipAddress?: string | null }
+): Promise<void> {
+  const existing = await repo.findTeacherById(id);
+  if (!existing) throw new NotFoundError('Dossier enseignant introuvable.');
+
+  const assignedSubjectsCount = await repo.countTeacherClassSubjects(id);
+  await repo.deleteTeacherRecord(id);
+
+  await recordAuditEvent({
+    actorUserId: actor.id,
+    actorEmail: actor.email,
+    action: 'TEACHER_DELETED',
+    entityType: 'teacher',
+    entityId: id,
+    details: {
+      employeeCode: existing.employeeCode,
+      fullName: `${existing.firstName} ${existing.lastName}`,
+      unlinkedSubjectsCount: assignedSubjectsCount,
+    },
+    ipAddress: actor.ipAddress,
+  });
+}
+

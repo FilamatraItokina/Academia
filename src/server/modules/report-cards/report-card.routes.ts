@@ -199,6 +199,30 @@ reportCardsRouter.post(
   }
 );
 
+reportCardsRouter.delete(
+  '/:id',
+  requireAuth,
+  requirePermission('report_cards:manage'),
+  async (req, res, next) => {
+    try {
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id <= 0) {
+        throw new ValidationError('Identifiant de bulletin invalide.');
+      }
+      await service.deleteReportCard(id, {
+        id: req.currentUser!.id,
+        email: req.currentUser!.email,
+        roleCodes: req.currentUser!.roles.map((r) => r.code),
+        permissions: req.currentUser!.permissions,
+        ipAddress: req.ip,
+      });
+      res.status(204).send();
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
 reportCardsRouter.get(
   '/:id/pdf',
   requireAuth,

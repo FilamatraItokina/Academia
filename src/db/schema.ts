@@ -286,6 +286,7 @@ export const seriesRelations = relations(series, ({ many }) => ({
 
 export const classroomsRelations = relations(classrooms, ({ many }) => ({
   classes: many(classes),
+  timetableSlots: many(timetableSlots),
 }));
 
 export const classesRelations = relations(classes, ({ one, many }) => ({
@@ -649,6 +650,7 @@ export const classSubjectsRelations = relations(classSubjects, ({ one, many }) =
     references: [teachers.id],
   }),
   assessments: many(assessments),
+  timetableSlots: many(timetableSlots),
 }));
 
 // ==========================================
@@ -837,6 +839,54 @@ export const reportCardSubjectRemarksRelations = relations(
     }),
   })
 );
+
+// ==========================================
+// PHASE 3 : EMPLOIS DU TEMPS HEBDOMADAIRES
+// ==========================================
+
+export const timetableSlots = pgTable(
+  'timetable_slots',
+  {
+    id: serial('id').primaryKey(),
+    classSubjectId: integer('class_subject_id')
+      .references(() => classSubjects.id, { onDelete: 'cascade' })
+      .notNull(),
+    classroomId: integer('classroom_id').references(() => classrooms.id, {
+      onDelete: 'set null',
+    }),
+    dayOfWeek: integer('day_of_week').notNull(), // 1 = Lundi ... 6 = Samedi
+    startTime: text('start_time').notNull(), // HH:MM
+    endTime: text('end_time').notNull(), // HH:MM
+    slotType: text('slot_type').notNull().default('COURSE'), // COURSE | LAB | TUTORIAL | EXAM_PREP
+    notes: text('notes').notNull().default(''),
+    createdByUserId: integer('created_by_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [
+    index('timetable_slots_class_subject_idx').on(table.classSubjectId),
+    index('timetable_slots_classroom_idx').on(table.classroomId),
+    index('timetable_slots_day_time_idx').on(table.dayOfWeek, table.startTime),
+  ]
+);
+
+export const timetableSlotsRelations = relations(timetableSlots, ({ one }) => ({
+  classSubject: one(classSubjects, {
+    fields: [timetableSlots.classSubjectId],
+    references: [classSubjects.id],
+  }),
+  classroom: one(classrooms, {
+    fields: [timetableSlots.classroomId],
+    references: [classrooms.id],
+  }),
+  createdBy: one(users, {
+    fields: [timetableSlots.createdByUserId],
+    references: [users.id],
+  }),
+}));
+
 
 
 
