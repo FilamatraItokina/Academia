@@ -1,29 +1,18 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Edit3, KeyRound, Plus, Search, Trash2, UserCheck, UserX } from 'lucide-react';
+import { Edit3, KeyRound, Plus, Search, Trash2, UserCheck, UserX, X } from 'lucide-react';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { AppLayout } from '../../components/layout/AppLayout.tsx';
 import {
-  Avatar,
-  Badge,
-  Button,
-  Card,
-  CardContent,
   ConfirmModal,
-  DataTable,
+  EmptyState,
   ErrorBanner,
-  FormField,
-  FormSection,
-  Input,
-  Modal,
-  Select,
   StatusIndicator,
-  type DataTableColumn,
-} from '../../components/ui/index.ts';
+  TableSkeleton,
+} from '../../components/ui/States.tsx';
 import { useAuth } from '../../context/AuthContext.tsx';
-import { useToast } from '../../context/ToastContext.tsx';
 import { apiFetch, ApiClientError } from '../../services/apiClient.ts';
 import type {
   PaginatedResponse,
@@ -51,7 +40,6 @@ type UserFormValues = z.infer<typeof userFormSchema>;
 
 export function UsersPage() {
   const { profile: currentUser, hasPermission, authMode } = useAuth();
-  const toast = useToast();
   const queryClient = useQueryClient();
   const canWrite = hasPermission('users:write');
 
@@ -66,6 +54,7 @@ export function UsersPage() {
   const [deleteTarget, setDeleteTarget] = useState<UserProfile | null>(null);
   const [passwordTarget, setPasswordTarget] = useState<UserProfile | null>(null);
   const [nextLocalPassword, setNextLocalPassword] = useState('');
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const queryParams = new URLSearchParams({
     page: String(page),
@@ -94,13 +83,13 @@ export function UsersPage() {
       phone: '',
       isActive: true,
       roleCodes: ['TEACHER'],
-      localPassword: '',
     },
   });
 
   const openCreateModal = () => {
     setEditingUser(null);
-    form.reset({
+    setFeedback(null);
+      form.reset({
       email: '',
       firstName: '',
       lastName: '',
@@ -114,6 +103,7 @@ export function UsersPage() {
 
   const openEditModal = (user: UserProfile) => {
     setEditingUser(user);
+    setFeedback(null);
     form.reset({
       email: user.email,
       firstName: user.firstName,
@@ -160,14 +150,18 @@ export function UsersPage() {
       queryClient.invalidateQueries({ queryKey: ['roles'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard-users-count'] });
       setModalOpen(false);
-      toast.success(
-        editingUser
+      setFeedback({
+        type: 'success',
+        text: editingUser
           ? 'Le compte utilisateur a été mis à jour.'
-          : 'Le compte utilisateur a été créé.'
-      );
+          : 'Le compte utilisateur a été créé.',
+      });
     },
     onError: (err) => {
-      toast.error(err instanceof ApiClientError ? err.message : 'Erreur lors de l’enregistrement.');
+      setFeedback({
+        type: 'error',
+        text: err instanceof ApiClientError ? err.message : 'Erreur lors de l’enregistrement.',
+      });
     },
   });
 
@@ -180,15 +174,19 @@ export function UsersPage() {
     onSuccess: (updated) => {
       queryClient.invalidateQueries({ queryKey: ['users'] });
       setToggleTarget(null);
-      toast.success(
-        updated.isActive
+      setFeedback({
+        type: 'success',
+        text: updated.isActive
           ? `Le compte de ${updated.firstName} ${updated.lastName} est activé.`
-          : `Le compte de ${updated.firstName} ${updated.lastName} est désactivé.`
-      );
+          : `Le compte de ${updated.firstName} ${updated.lastName} est désactivé.`,
+      });
     },
     onError: (err) => {
       setToggleTarget(null);
-      toast.error(err instanceof ApiClientError ? err.message : 'Action refusée.');
+      setFeedback({
+        type: 'error',
+        text: err instanceof ApiClientError ? err.message : 'Action refusée.',
+      });
     },
   });
 
@@ -202,11 +200,17 @@ export function UsersPage() {
       queryClient.invalidateQueries({ queryKey: ['roles'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard-users-count'] });
       setDeleteTarget(null);
-      toast.success(`Le compte de ${user.firstName} ${user.lastName} a été supprimé.`);
+      setFeedback({
+        type: 'success',
+        text: `Le compte de ${user.firstName} ${user.lastName} a été supprimé.`,
+      });
     },
     onError: (err) => {
       setDeleteTarget(null);
-      toast.error(err instanceof ApiClientError ? err.message : 'Suppression impossible.');
+      setFeedback({
+        type: 'error',
+        text: err instanceof ApiClientError ? err.message : 'Suppression impossible.',
+      });
     },
   });
 
@@ -220,16 +224,18 @@ export function UsersPage() {
       const target = passwordTarget;
       setPasswordTarget(null);
       setNextLocalPassword('');
-      toast.success(
-        target
+      setFeedback({
+        type: 'success',
+        text: target
           ? `Mot de passe local défini pour ${target.firstName} ${target.lastName}.`
-          : 'Mot de passe local enregistré.'
-      );
+          : 'Mot de passe local enregistré.',
+      });
     },
     onError: (err) => {
-      toast.error(
-        err instanceof ApiClientError ? err.message : 'Impossible de définir le mot de passe.'
-      );
+      setFeedback({
+        type: 'error',
+        text: err instanceof ApiClientError ? err.message : 'Impossible de définir le mot de passe.',
+      });
     },
   });
 
@@ -248,216 +254,121 @@ export function UsersPage() {
     }
   };
 
-  const columns: DataTableColumn<UserProfile>[] = [
-    {
-      key: 'user',
-      header: 'Utilisateur',
-      sortValue: (u) => `${u.lastName} ${u.firstName}`,
-      render: (user) => (
-        <div className="flex items-center gap-3 min-w-0">
-          <Avatar
-            src={user.avatarUrl}
-            firstName={user.firstName}
-            lastName={user.lastName}
-            size="sm"
-          />
-          <div className="min-w-0">
-            <p className="font-semibold text-[var(--ui-text)] truncate">
-              {user.firstName} {user.lastName}
-            </p>
-            <p className="text-xs text-[var(--ui-text-secondary)] font-mono truncate">
-              {user.email}
-              {user.phone ? ` · ${user.phone}` : ''}
-            </p>
-          </div>
-        </div>
-      ),
-    },
-    {
-      key: 'roles',
-      header: 'Rôles attribués',
-      render: (user) =>
-        user.roles.length > 0 ? (
-          <div className="flex flex-wrap gap-1.5">
-            {user.roles.map((r) => (
-              <Badge key={r.code} variant="primary">
-                {r.name}
-              </Badge>
-            ))}
-          </div>
-        ) : (
-          <span className="text-xs text-[var(--ui-text-secondary)]">Aucun rôle attribué</span>
-        ),
-    },
-    {
-      key: 'status',
-      header: 'Statut',
-      sortValue: (u) => (u.isActive ? 1 : 0),
-      render: (user) => <StatusIndicator active={user.isActive} />,
-    },
-    {
-      key: 'lastLoginAt',
-      header: 'Dernière connexion',
-      sortValue: (u) => u.lastLoginAt ?? '',
-      render: (user) => (
-        <span className="text-xs font-mono text-[var(--ui-text-secondary)] tabular-nums whitespace-nowrap">
-          {user.lastLoginAt
-            ? new Date(user.lastLoginAt).toLocaleString('fr-FR', {
-                dateStyle: 'short',
-                timeStyle: 'short',
-              })
-            : 'Jamais connecté'}
-        </span>
-      ),
-    },
-    ...(canWrite
-      ? [
-          {
-            key: 'actions',
-            header: 'Actions',
-            align: 'right' as const,
-            render: (user: UserProfile) => (
-              <div className="inline-flex items-center gap-1.5 justify-end">
-                <Button
-                  size="xs"
-                  variant="secondary"
-                  leftIcon={<Edit3 className="w-3.5 h-3.5" />}
-                  onClick={() => openEditModal(user)}
-                >
-                  Modifier
-                </Button>
-                {authMode.localSinglePcMode && (
-                  <Button
-                    size="xs"
-                    variant="outline"
-                    leftIcon={<KeyRound className="w-3.5 h-3.5" />}
-                    onClick={() => {
-                      setPasswordTarget(user);
-                      setNextLocalPassword('');
-                    }}
-                    title="Définir le mot de passe local"
-                  >
-                    Mot de passe
-                  </Button>
-                )}
-                {currentUser?.id !== user.id && (
-                  <>
-                    <Button
-                      size="xs"
-                      variant="outline"
-                      onClick={() => setToggleTarget(user)}
-                      leftIcon={
-                        user.isActive ? (
-                          <UserX className="w-3.5 h-3.5 text-red-600 dark:text-red-400" />
-                        ) : (
-                          <UserCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                        )
-                      }
-                    >
-                      {user.isActive ? 'Désactiver' : 'Activer'}
-                    </Button>
-                    <Button
-                      size="xs"
-                      variant="ghost"
-                      aria-label={`Supprimer ${user.firstName} ${user.lastName}`}
-                      title="Supprimer le compte"
-                      onClick={() => setDeleteTarget(user)}
-                      className="text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </Button>
-                  </>
-                )}
-              </div>
-            ),
-          },
-        ]
-      : []),
-  ];
-
   return (
     <AppLayout
-      title="Annuaire & Comptes utilisateurs"
-      subtitle="Gérez les accès par rôle, pré-enregistrez le personnel et contrôlez l’activation des comptes."
-      actions={
-        <div className="flex items-center gap-3">
-          {usersQuery.data && (
-            <Badge variant="neutral" className="font-mono tabular-nums">
-              {usersQuery.data.pagination.total} compte(s)
-            </Badge>
-          )}
-          {canWrite && (
-            <Button leftIcon={<Plus className="w-4 h-4" />} onClick={openCreateModal}>
-              Nouvel utilisateur
-            </Button>
-          )}
-        </div>
+      headerAction={
+        canWrite ? (
+          <button
+            type="button"
+            onClick={openCreateModal}
+            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Plus className="w-4 h-4 shrink-0" />
+            Nouvel utilisateur
+          </button>
+        ) : undefined
       }
     >
-      <div className="space-y-5">
-        <Card>
-          <CardContent className="p-3.5 sm:p-4 flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
-            <div className="flex-1 min-w-0">
-              <Input
-                type="search"
-                value={search}
-                onChange={(e) => {
-                  setSearch(e.target.value);
-                  setPage(1);
-                }}
-                leftIcon={<Search className="w-4 h-4" />}
-                placeholder="Rechercher par nom, prénom ou adresse e-mail..."
-              />
+      <div className="space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">
+              Annuaire & Comptes utilisateurs
+            </h1>
+            <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+              Gérez les accès par rôle, pré-enregistrez le personnel et contrôlez l’activation des comptes.
+            </p>
+          </div>
+          {usersQuery.data && (
+            <p className="text-xs font-mono text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
+              {usersQuery.data.pagination.total} compte(s) au total
+            </p>
+          )}
+        </div>
+
+        {feedback && (
+          <div
+            className={`px-4 py-3 rounded-lg border text-sm flex items-center justify-between gap-4 ${
+              feedback.type === 'success'
+                ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800/70 text-emerald-900 dark:text-emerald-200'
+                : 'bg-red-50 dark:bg-red-950/50 border-red-200 dark:border-red-800/70 text-red-900 dark:text-red-200'
+            }`}
+          >
+            <span>{feedback.text}</span>
+            <button
+              type="button"
+              onClick={() => setFeedback(null)}
+              className="text-xs underline cursor-pointer"
+            >
+              Fermer
+            </button>
+          </div>
+        )}
+
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg p-3.5 sm:p-4 flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
+          <div className="relative flex-1 min-w-0">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+              placeholder="Rechercher par nom, prénom ou adresse e-mail..."
+              className="w-full pl-9 pr-3 py-2 min-h-[42px] sm:min-h-0 text-sm text-slate-900 dark:text-slate-100 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white dark:focus:bg-slate-900"
+            />
+          </div>
+
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
+            <select
+              aria-label="Filtrer par rôle"
+              value={roleFilter}
+              onChange={(e) => {
+                setRoleFilter(e.target.value);
+                setPage(1);
+              }}
+              className="px-3 py-2 min-h-[42px] sm:min-h-0 text-sm text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            >
+              <option value="">Tous les rôles</option>
+              {rolesQuery.data?.items.map((role) => (
+                <option key={role.code} value={role.code}>
+                  {role.name}
+                </option>
+              ))}
+            </select>
+
+            <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-md overflow-x-auto no-scrollbar">
+              {(
+                [
+                  { id: 'all', label: 'Tous' },
+                  { id: 'true', label: 'Actifs' },
+                  { id: 'false', label: 'Désactivés' },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    setStatusFilter(tab.id);
+                    setPage(1);
+                  }}
+                  className={`flex-1 sm:flex-none px-3 py-1.5 min-h-[36px] text-xs font-medium rounded transition-colors whitespace-nowrap cursor-pointer ${
+                    statusFilter === tab.id
+                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
             </div>
+          </div>
+        </div>
 
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
-              <Select
-                aria-label="Filtrer par rôle"
-                value={roleFilter}
-                onChange={(e) => {
-                  setRoleFilter(e.target.value);
-                  setPage(1);
-                }}
-                className="sm:w-48"
-              >
-                <option value="">Tous les rôles</option>
-                {rolesQuery.data?.items.map((role) => (
-                  <option key={role.code} value={role.code}>
-                    {role.name}
-                  </option>
-                ))}
-              </Select>
-
-              <div className="flex items-center gap-1 p-1 bg-[var(--ui-surface-subtle)] border border-[var(--ui-border)] rounded-lg overflow-x-auto no-scrollbar">
-                {(
-                  [
-                    { id: 'all', label: 'Tous' },
-                    { id: 'true', label: 'Actifs' },
-                    { id: 'false', label: 'Désactivés' },
-                  ] as const
-                ).map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => {
-                      setStatusFilter(tab.id);
-                      setPage(1);
-                    }}
-                    className={`flex-1 sm:flex-none px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
-                      statusFilter === tab.id
-                        ? 'bg-[var(--ui-surface)] text-[var(--ui-text)] shadow-xs'
-                        : 'text-[var(--ui-text-secondary)] hover:text-[var(--ui-text)]'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        {usersQuery.isError ? (
+        {usersQuery.isLoading ? (
+          <TableSkeleton rows={6} cols={5} />
+        ) : usersQuery.isError ? (
           <ErrorBanner
             message={
               usersQuery.error instanceof ApiClientError
@@ -466,271 +377,430 @@ export function UsersPage() {
             }
             onRetry={() => usersQuery.refetch()}
           />
-        ) : (
-          <DataTable
-            rows={usersQuery.data?.items ?? []}
-            columns={columns}
-            getRowKey={(u) => u.id}
-            isLoading={usersQuery.isLoading}
-            skeletonRows={6}
-            emptyTitle="Aucun utilisateur trouvé"
-            emptyDescription="Modifiez vos filtres ou créez un nouveau compte utilisateur."
-            emptyAction={
+        ) : usersQuery.data && usersQuery.data.items.length === 0 ? (
+          <EmptyState
+            title="Aucun utilisateur trouvé"
+            description="Modifiez vos filtres ou créez un nouveau compte utilisateur."
+            action={
               canWrite ? (
-                <Button leftIcon={<Plus className="w-4 h-4" />} onClick={openCreateModal}>
+                <button
+                  type="button"
+                  onClick={openCreateModal}
+                  className="px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md cursor-pointer"
+                >
                   Créer un utilisateur
-                </Button>
+                </button>
               ) : undefined
             }
-            pagination={
-              usersQuery.data
-                ? {
-                    page: usersQuery.data.pagination.page,
-                    totalPages: usersQuery.data.pagination.totalPages,
-                    total: usersQuery.data.pagination.total,
-                    limit: 15,
-                    itemLabel: 'compte(s)',
-                    onPageChange: setPage,
-                  }
-                : undefined
-            }
-            renderMobileCard={(user) => (
-              <div className="space-y-3">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <Avatar
-                      src={user.avatarUrl}
-                      firstName={user.firstName}
-                      lastName={user.lastName}
-                      size="sm"
-                    />
+          />
+        ) : (
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg overflow-hidden">
+            {/* Mobile cards */}
+            <div className="md:hidden divide-y divide-slate-200 dark:divide-slate-800">
+              {usersQuery.data?.items.map((user) => (
+                <div key={user.id} className="p-4 space-y-2.5">
+                  <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="font-semibold text-sm text-[var(--ui-text)] truncate">
+                      <p className="font-semibold text-sm text-slate-900 dark:text-slate-100 truncate">
                         {user.firstName} {user.lastName}
                       </p>
-                      <p className="text-xs text-[var(--ui-text-secondary)] font-mono break-all">
+                      <p className="text-xs text-slate-500 dark:text-slate-400 font-mono break-all">
                         {user.email}
                         {user.phone ? ` · ${user.phone}` : ''}
                       </p>
                     </div>
+                    <StatusIndicator active={user.isActive} />
                   </div>
-                  <StatusIndicator active={user.isActive} />
-                </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <div className="flex flex-wrap gap-1.5">
-                    {user.roles.length > 0 ? (
-                      user.roles.map((r) => (
-                        <Badge key={r.code} variant="primary">
-                          {r.name}
-                        </Badge>
-                      ))
-                    ) : (
-                      <span className="text-[var(--ui-text-secondary)]">Aucun rôle attribué</span>
-                    )}
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400">
+                    <span>
+                      {user.roles.length > 0
+                        ? user.roles.map((r) => r.name).join(' · ')
+                        : 'Aucun rôle attribué'}
+                    </span>
+                    <span className="font-mono tabular-nums text-[11px] text-slate-500 dark:text-slate-400">
+                      {user.lastLoginAt
+                        ? new Date(user.lastLoginAt).toLocaleString('fr-FR', {
+                            dateStyle: 'short',
+                            timeStyle: 'short',
+                          })
+                        : 'Jamais connecté'}
+                    </span>
                   </div>
-                  <span className="font-mono tabular-nums text-[11px] text-[var(--ui-text-secondary)]">
-                    {user.lastLoginAt
-                      ? new Date(user.lastLoginAt).toLocaleString('fr-FR', {
-                          dateStyle: 'short',
-                          timeStyle: 'short',
-                        })
-                      : 'Jamais connecté'}
-                  </span>
-                </div>
 
-                {canWrite && (
-                  <div className="pt-1 flex flex-wrap items-center gap-2">
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      className="flex-1"
-                      leftIcon={<Edit3 className="w-3.5 h-3.5" />}
-                      onClick={() => openEditModal(user)}
-                    >
-                      Modifier
-                    </Button>
-                    {authMode.localSinglePcMode && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="flex-1"
-                        leftIcon={<KeyRound className="w-3.5 h-3.5" />}
-                        onClick={() => {
-                          setPasswordTarget(user);
-                          setNextLocalPassword('');
-                        }}
+                  {canWrite && (
+                    <div className="pt-1 flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(user)}
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[40px] text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-md cursor-pointer"
                       >
-                        Mot de passe
-                      </Button>
-                    )}
-                    {currentUser?.id !== user.id && (
-                      <>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="flex-1"
-                          onClick={() => setToggleTarget(user)}
-                          leftIcon={
-                            user.isActive ? (
-                              <UserX className="w-3.5 h-3.5 text-red-600 dark:text-red-400" />
+                        <Edit3 className="w-3.5 h-3.5" />
+                        Modifier
+                      </button>
+                      {authMode.localSinglePcMode && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPasswordTarget(user);
+                            setNextLocalPassword('');
+                          }}
+                          className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[40px] text-xs font-medium text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800/70 rounded-md cursor-pointer"
+                        >
+                          <KeyRound className="w-3.5 h-3.5" />
+                          Mot de passe
+                        </button>
+                      )}
+                      {currentUser?.id !== user.id && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setToggleTarget(user)}
+                            className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[40px] text-xs font-medium border rounded-md cursor-pointer ${
+                              user.isActive
+                                ? 'text-red-700 dark:text-red-400 border-red-200 dark:border-red-800/70 bg-white dark:bg-slate-900 hover:bg-red-50 dark:hover:bg-red-950/50'
+                                : 'text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/70 bg-white dark:bg-slate-900 hover:bg-emerald-50 dark:hover:bg-emerald-950/50'
+                            }`}
+                          >
+                            {user.isActive ? (
+                              <>
+                                <UserX className="w-3.5 h-3.5" />
+                                Désactiver
+                              </>
                             ) : (
-                              <UserCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                            )
-                          }
-                        >
-                          {user.isActive ? 'Désactiver' : 'Activer'}
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          aria-label={`Supprimer ${user.firstName} ${user.lastName}`}
-                          onClick={() => setDeleteTarget(user)}
-                          className="text-red-600 dark:text-red-400"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </Button>
-                      </>
-                    )}
-                  </div>
-                )}
+                              <>
+                                <UserCheck className="w-3.5 h-3.5" />
+                                Activer
+                              </>
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget(user)}
+                            aria-label={`Supprimer ${user.firstName} ${user.lastName}`}
+                            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center px-2.5 py-2 text-xs font-medium text-red-700 dark:text-red-400 bg-white dark:bg-slate-900 border border-red-200 dark:border-red-800/70 hover:bg-red-50 dark:hover:bg-red-950/50 rounded-md cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop table */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/50 text-xs font-medium text-slate-600 dark:text-slate-400">
+                    <th className="py-3 px-4">Utilisateur</th>
+                    <th className="py-3 px-4">Rôles attribués</th>
+                    <th className="py-3 px-4">Statut</th>
+                    <th className="py-3 px-4">Dernière connexion</th>
+                    {canWrite && <th className="py-3 px-4 text-right">Actions</th>}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
+                  {usersQuery.data?.items.map((user) => (
+                    <tr key={user.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/50 transition-colors">
+                      <td className="py-3 px-4">
+                        <div className="font-medium text-slate-900 dark:text-slate-100">
+                          {user.firstName} {user.lastName}
+                        </div>
+                        <div className="text-xs text-slate-500 dark:text-slate-400 font-mono">
+                          {user.email}
+                          {user.phone ? ` · ${user.phone}` : ''}
+                        </div>
+                      </td>
+                      <td className="py-3 px-4 text-xs text-slate-700 dark:text-slate-300">
+                        {user.roles.length > 0
+                          ? user.roles.map((r) => r.name).join(' · ')
+                          : 'Aucun rôle attribué'}
+                      </td>
+                      <td className="py-3 px-4">
+                        <StatusIndicator active={user.isActive} />
+                      </td>
+                      <td className="py-3 px-4 text-xs font-mono text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap">
+                        {user.lastLoginAt
+                          ? new Date(user.lastLoginAt).toLocaleString('fr-FR', {
+                              dateStyle: 'short',
+                              timeStyle: 'short',
+                            })
+                          : 'Jamais connecté'}
+                      </td>
+                      {canWrite && (
+                        <td className="py-3 px-4 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => openEditModal(user)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded cursor-pointer"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                              Modifier
+                            </button>
+                            {authMode.localSinglePcMode && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setPasswordTarget(user);
+                                  setNextLocalPassword('');
+                                }}
+                                title="Définir le mot de passe local"
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800/70 hover:bg-indigo-100 dark:hover:bg-indigo-950/80 rounded cursor-pointer"
+                              >
+                                <KeyRound className="w-3.5 h-3.5" />
+                                Mot de passe
+                              </button>
+                            )}
+                            {currentUser?.id !== user.id && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => setToggleTarget(user)}
+                                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium border rounded cursor-pointer ${
+                                    user.isActive
+                                      ? 'text-red-700 dark:text-red-400 border-red-200 dark:border-red-800/70 bg-white dark:bg-slate-900 hover:bg-red-50 dark:hover:bg-red-950/50'
+                                      : 'text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/70 bg-white dark:bg-slate-900 hover:bg-emerald-50 dark:hover:bg-emerald-950/50'
+                                  }`}
+                                >
+                                  {user.isActive ? (
+                                    <>
+                                      <UserX className="w-3.5 h-3.5" />
+                                      Désactiver
+                                    </>
+                                  ) : (
+                                    <>
+                                      <UserCheck className="w-3.5 h-3.5" />
+                                      Activer
+                                    </>
+                                  )}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setDeleteTarget(user)}
+                                  aria-label={`Supprimer ${user.firstName} ${user.lastName}`}
+                                  title="Supprimer le compte"
+                                  className="inline-flex items-center justify-center p-1.5 text-red-700 dark:text-red-400 bg-white dark:bg-slate-900 border border-red-200 dark:border-red-800/70 hover:bg-red-50 dark:hover:bg-red-950/50 rounded cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {usersQuery.data && usersQuery.data.pagination.totalPages > 1 && (
+              <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-700/80 bg-slate-50/50 dark:bg-slate-800/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400">
+                <span className="font-mono tabular-nums">
+                  Page {usersQuery.data.pagination.page} / {usersQuery.data.pagination.totalPages}
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={page <= 1}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    className="flex-1 sm:flex-none px-3 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded hover:bg-slate-50 dark:hover:bg-slate-800/70 disabled:opacity-50 cursor-pointer"
+                  >
+                    Précédent
+                  </button>
+                  <button
+                    type="button"
+                    disabled={page >= usersQuery.data.pagination.totalPages}
+                    onClick={() => setPage((p) => p + 1)}
+                    className="flex-1 sm:flex-none px-3 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded hover:bg-slate-50 dark:hover:bg-slate-800/70 disabled:opacity-50 cursor-pointer"
+                  >
+                    Suivant
+                  </button>
+                </div>
               </div>
             )}
-          />
+          </div>
         )}
       </div>
 
-      <Modal
-        open={modalOpen}
-        onClose={() => setModalOpen(false)}
-        title={editingUser ? 'Modifier le compte utilisateur' : 'Créer un compte utilisateur'}
-        subtitle="Renseignez l’identité, les rôles RBAC et l’état d’activation du compte."
-        size="lg"
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setModalOpen(false)}>
-              Annuler
-            </Button>
-            <Button
-              type="submit"
-              form="user-account-form"
-              loading={saveUserMutation.isPending}
-            >
-              {editingUser ? 'Enregistrer' : 'Créer le compte'}
-            </Button>
-          </>
-        }
-      >
-        <form
-          id="user-account-form"
-          onSubmit={form.handleSubmit((vals) => saveUserMutation.mutate(vals))}
-          className="space-y-5"
-        >
-          <FormSection title="Identité & Coordonnées">
-            <FormField
-              label="Adresse e-mail professionnelle ou scolaire"
-              required
-              error={form.formState.errors.email?.message}
-            >
-              <Input
-                type="email"
-                disabled={Boolean(editingUser)}
-                hasError={Boolean(form.formState.errors.email)}
-                {...form.register('email')}
-              />
-            </FormField>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <FormField
-                label="Prénom"
-                required
-                error={form.formState.errors.firstName?.message}
+      {modalOpen && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/50 dark:bg-slate-950/75 p-0 sm:p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="w-full max-w-lg bg-white dark:bg-slate-900 border-t sm:border border-slate-200 dark:border-slate-700/80 rounded-t-2xl sm:rounded-lg shadow-xl max-h-[92dvh] flex flex-col overflow-hidden animate-slide-up"
+          >
+            <div className="px-5 sm:px-6 py-4 border-b border-slate-200 dark:border-slate-700/80 flex items-center justify-between shrink-0">
+              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                {editingUser ? 'Modifier le compte utilisateur' : 'Créer un compte utilisateur'}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setModalOpen(false)}
+                aria-label="Fermer"
+                className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-2 min-w-[40px] min-h-[40px] flex items-center justify-center rounded-md cursor-pointer"
               >
-                <Input
-                  type="text"
-                  hasError={Boolean(form.formState.errors.firstName)}
-                  {...form.register('firstName')}
-                />
-              </FormField>
-              <FormField
-                label="Nom"
-                required
-                error={form.formState.errors.lastName?.message}
-              >
-                <Input
-                  type="text"
-                  hasError={Boolean(form.formState.errors.lastName)}
-                  {...form.register('lastName')}
-                />
-              </FormField>
+                <X className="w-4 h-4" />
+              </button>
             </div>
 
-            <FormField label="Téléphone (optionnel)">
-              <Input
-                type="text"
-                placeholder="+33 6 00 00 00 00"
-                {...form.register('phone')}
-              />
-            </FormField>
-          </FormSection>
-
-          <FormSection title="Rôles & Sécurité">
-            <FormField
-              label="Rôles attribués"
-              required
-              error={form.formState.errors.roleCodes?.message}
+            <form
+              onSubmit={form.handleSubmit((vals) => saveUserMutation.mutate(vals))}
+              className="p-5 sm:p-6 space-y-4 overflow-y-auto pb-[max(1.25rem,env(safe-area-inset-bottom))]"
             >
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {rolesQuery.data?.items.map((role) => {
-                  const checked = watchedRoles.includes(role.code);
-                  return (
-                    <label
-                      key={role.code}
-                      className={`flex items-center gap-2.5 px-3 py-2 min-h-[40px] border rounded-lg text-xs cursor-pointer transition-colors ${
-                        checked
-                          ? 'border-indigo-600 bg-indigo-50/60 dark:bg-indigo-950/40 text-[var(--ui-text)] font-medium'
-                          : 'border-[var(--ui-border)] text-[var(--ui-text-secondary)] hover:bg-[var(--ui-surface-subtle)]'
-                      }`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() => toggleRoleInForm(role.code)}
-                        className="w-4 h-4 rounded border-[var(--ui-border)] accent-indigo-600 shrink-0"
-                      />
-                      <span className="truncate">{role.name}</span>
-                    </label>
-                  );
-                })}
-              </div>
-            </FormField>
-
-            {!editingUser && authMode.localSinglePcMode && (
-              <FormField
-                label="Mot de passe local initial (optionnel)"
-                hint="8 caractères minimum pour permettre la connexion directe sur ce poste."
-                error={form.formState.errors.localPassword?.message}
-              >
-                <Input
-                  type="password"
-                  hasError={Boolean(form.formState.errors.localPassword)}
-                  placeholder="Permet la connexion directe sur ce poste"
-                  {...form.register('localPassword')}
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Adresse e-mail professionnelle ou scolaire
+                </label>
+                <input
+                  type="email"
+                  disabled={Boolean(editingUser)}
+                  {...form.register('email')}
+                  className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md disabled:bg-slate-100 dark:disabled:bg-slate-800/70 disabled:text-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
-              </FormField>
-            )}
+                {form.formState.errors.email && (
+                  <p className="mt-1 text-xs text-red-700 dark:text-red-400">
+                    {form.formState.errors.email.message}
+                  </p>
+                )}
+              </div>
 
-            <label className="flex items-center gap-2.5 pt-1 text-sm text-[var(--ui-text)] cursor-pointer">
-              <input
-                type="checkbox"
-                {...form.register('isActive')}
-                className="w-4 h-4 rounded border-[var(--ui-border)] accent-indigo-600 shrink-0"
-              />
-              <span>Compte actif (autorisé à se connecter)</span>
-            </label>
-          </FormSection>
-        </form>
-      </Modal>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Prénom
+                  </label>
+                  <input
+                    type="text"
+                    {...form.register('firstName')}
+                    className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                  {form.formState.errors.firstName && (
+                    <p className="mt-1 text-xs text-red-700 dark:text-red-400">
+                      {form.formState.errors.firstName.message}
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Nom
+                  </label>
+                  <input
+                    type="text"
+                    {...form.register('lastName')}
+                    className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                  {form.formState.errors.lastName && (
+                    <p className="mt-1 text-xs text-red-700 dark:text-red-400">
+                      {form.formState.errors.lastName.message}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Téléphone (optionnel)
+                </label>
+                <input
+                  type="text"
+                  {...form.register('phone')}
+                  placeholder="+33 6 00 00 00 00"
+                  className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-2">
+                  Rôles attribués
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {rolesQuery.data?.items.map((role) => {
+                    const checked = watchedRoles.includes(role.code);
+                    return (
+                      <label
+                        key={role.code}
+                        className={`flex items-center gap-2.5 px-3 py-2 min-h-[42px] border rounded-md text-xs cursor-pointer transition-colors ${
+                          checked
+                            ? 'border-indigo-600 bg-indigo-50/50 dark:bg-indigo-950/40 text-slate-900 dark:text-slate-100 font-medium'
+                            : 'border-slate-200 dark:border-slate-700/80 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/70'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleRoleInForm(role.code)}
+                          className="w-4 h-4 rounded border-slate-300 dark:border-slate-700 text-indigo-600 dark:text-indigo-400 focus:ring-indigo-500 shrink-0"
+                        />
+                        <span className="truncate">{role.name}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+                {form.formState.errors.roleCodes && (
+                  <p className="mt-1 text-xs text-red-700 dark:text-red-400">
+                    {form.formState.errors.roleCodes.message}
+                  </p>
+                )}
+              </div>
+
+              {!editingUser && authMode.localSinglePcMode && (
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Mot de passe local initial (optionnel, 8+ caractères)
+                  </label>
+                  <input
+                    type="password"
+                    {...form.register('localPassword')}
+                    placeholder="Permet la connexion directe sur ce poste"
+                    className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                  {form.formState.errors.localPassword && (
+                    <p className="mt-1 text-xs text-red-700 dark:text-red-400">
+                      {form.formState.errors.localPassword.message}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              <label className="flex items-center gap-2.5 pt-1 min-h-[38px] text-sm text-slate-700 dark:text-slate-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  {...form.register('isActive')}
+                  className="w-4 h-4 rounded border-slate-300 dark:border-slate-700 text-indigo-600 dark:text-indigo-400 focus:ring-indigo-500 shrink-0"
+                />
+                <span>Compte actif (autorisé à se connecter)</span>
+              </label>
+
+              <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2.5 sm:gap-3">
+                <button
+                  type="button"
+                  onClick={() => setModalOpen(false)}
+                  className="px-4 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-sm font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800/70 cursor-pointer"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  disabled={saveUserMutation.isPending}
+                  className="px-4 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md disabled:opacity-60 cursor-pointer"
+                >
+                  {saveUserMutation.isPending
+                    ? 'Enregistrement...'
+                    : editingUser
+                    ? 'Enregistrer'
+                    : 'Créer le compte'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       <ConfirmModal
         open={Boolean(toggleTarget)}
@@ -770,51 +840,70 @@ export function UsersPage() {
         onCancel={() => setDeleteTarget(null)}
       />
 
-      <Modal
-        open={Boolean(passwordTarget)}
-        onClose={() => setPasswordTarget(null)}
-        title="Mot de passe local"
-        subtitle={
-          passwordTarget
-            ? `${passwordTarget.firstName} ${passwordTarget.lastName} (${passwordTarget.email})`
-            : undefined
-        }
-        size="md"
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setPasswordTarget(null)}>
-              Annuler
-            </Button>
-            <Button
-              disabled={nextLocalPassword.length < 8}
-              loading={setLocalPasswordMutation.isPending}
-              onClick={() =>
-                passwordTarget &&
-                setLocalPasswordMutation.mutate({
-                  userId: passwordTarget.id,
-                  password: nextLocalPassword,
-                })
-              }
-            >
-              Enregistrer
-            </Button>
-          </>
-        }
-      >
-        <FormField
-          label="Nouveau mot de passe"
-          required
-          hint="8 caractères minimum requis pour la sécurité locale."
-        >
-          <Input
-            type="password"
-            minLength={8}
-            value={nextLocalPassword}
-            onChange={(e) => setNextLocalPassword(e.target.value)}
-            placeholder="Minimum 8 caractères"
-          />
-        </FormField>
-      </Modal>
+      {passwordTarget && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 p-0 sm:p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="w-full max-w-md bg-white dark:bg-slate-900 border-t sm:border border-slate-200 dark:border-slate-700/80 rounded-t-2xl sm:rounded-lg shadow-xl p-5 sm:p-6 space-y-4"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                  Mot de passe local
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                  {passwordTarget.firstName} {passwordTarget.lastName} ({passwordTarget.email})
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPasswordTarget(null)}
+                aria-label="Fermer"
+                className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1 rounded cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                Nouveau mot de passe (8 caractères minimum)
+              </label>
+              <input
+                type="password"
+                minLength={8}
+                value={nextLocalPassword}
+                onChange={(e) => setNextLocalPassword(e.target.value)}
+                className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+            </div>
+
+            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPasswordTarget(null)}
+                className="px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md cursor-pointer"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                disabled={nextLocalPassword.length < 8 || setLocalPasswordMutation.isPending}
+                onClick={() =>
+                  setLocalPasswordMutation.mutate({
+                    userId: passwordTarget.id,
+                    password: nextLocalPassword,
+                  })
+                }
+                className="px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md disabled:opacity-60 cursor-pointer"
+              >
+                {setLocalPasswordMutation.isPending ? 'Enregistrement...' : 'Enregistrer'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </AppLayout>
   );
 }

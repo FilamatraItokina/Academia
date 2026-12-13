@@ -111,7 +111,7 @@ export default defineConfig(() => {
           ],
         },
         devOptions: {
-          enabled: process.env.DISABLE_HMR !== 'true',
+          enabled: true,
           type: 'module',
           navigateFallback: 'index.html',
           suppressWarnings: true,

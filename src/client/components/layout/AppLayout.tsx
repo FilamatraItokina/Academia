@@ -1,14 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import {
-  AlertTriangle,
   ArrowRight,
-  Bell,
   BookOpen,
   BookUser,
-  Calendar,
+  Building2,
   CalendarClock,
   CalendarRange,
-  ClipboardCheck,
+  ChevronRight,
   ClipboardList,
   Command,
   FileText,
@@ -18,12 +16,13 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Moon,
   PanelLeftClose,
   PanelLeftOpen,
   ScrollText,
   Search,
-  Settings,
   ShieldCheck,
+  Sun,
   UserCircle,
   Users,
   X,
@@ -31,20 +30,18 @@ import {
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.tsx';
+import { useTheme } from '../../context/ThemeContext.tsx';
 import { apiFetch } from '../../services/apiClient.ts';
+import { sanitizeImageSrc } from '../../utils/safeUrl.ts';
+import { AcademiaLogo } from '../brand/AcademiaLogo.tsx';
+import { PWAInstallButton } from '../pwa/PWAInstallButton.tsx';
 import type {
   AcademicYearItem,
   ClassItem,
-  DailyAttendanceSummary,
   PaginatedResponse,
-  SchoolSettings,
   StudentItem,
   TeacherItem,
-  UpcomingEventsResponse,
 } from '../../types/api.ts';
-import { AcademiaLogo } from '../brand/AcademiaLogo.tsx';
-import { PWAInstallButton } from '../pwa/PWAInstallButton.tsx';
-import { Avatar, Breadcrumb, Dropdown, DropdownItem, PaletteSwitcher } from '../ui/index.ts';
 
 interface NavItem {
   to: string;
@@ -62,26 +59,27 @@ interface NavGroup {
 const NAV_GROUPS: NavGroup[] = [
   {
     label: 'Pilotage',
-    items: [{ to: '/', label: 'Tableau de bord', shortLabel: 'Accueil', icon: LayoutDashboard }],
+    items: [
+      { to: '/', label: 'Tableau de bord', shortLabel: 'Accueil', icon: LayoutDashboard },
+    ],
   },
   {
     label: 'Scolarité',
     items: [
+      { to: '/academic-years', label: 'Années scolaires', shortLabel: 'Années', icon: CalendarRange, permission: 'academic_years:read' },
+      { to: '/classes', label: 'Classes & Niveaux', shortLabel: 'Classes', icon: Layers, permission: 'classes:read' },
       { to: '/students', label: 'Élèves', shortLabel: 'Élèves', icon: GraduationCap, permission: 'students:read' },
       { to: '/teachers', label: 'Enseignants', shortLabel: 'Profs', icon: BookUser, permission: 'teachers:read' },
       { to: '/guardians', label: 'Parents & Tuteurs', shortLabel: 'Parents', icon: HeartHandshake, permission: 'guardians:read' },
-      { to: '/classes', label: 'Classes & Niveaux', shortLabel: 'Classes', icon: Layers, permission: 'classes:read' },
-      { to: '/subjects', label: 'Matières', shortLabel: 'Matières', icon: BookOpen, permission: 'subjects:read' },
-      { to: '/academic-years', label: 'Années scolaires', shortLabel: 'Années', icon: CalendarRange, permission: 'academic_years:read' },
     ],
   },
   {
     label: 'Pédagogie',
     items: [
+      { to: '/subjects', label: 'Matières & Programmes', shortLabel: 'Matières', icon: BookOpen, permission: 'subjects:read' },
       { to: '/timetable', label: 'Emplois du temps', shortLabel: 'Horaires', icon: CalendarClock, permission: 'timetables:read' },
-      { to: '/grades', label: 'Notes et évaluations', shortLabel: 'Notes', icon: ClipboardList, permission: 'grades:read' },
+      { to: '/grades', label: 'Évaluations & Notes', shortLabel: 'Notes', icon: ClipboardList, permission: 'grades:read' },
       { to: '/report-cards', label: 'Bulletins scolaires', shortLabel: 'Bulletins', icon: FileText, permission: 'report_cards:read' },
-      { to: '/attendance', label: 'Absences et retards', shortLabel: 'Présences', icon: ClipboardCheck, permission: 'attendance:read' },
     ],
   },
   {
@@ -90,12 +88,7 @@ const NAV_GROUPS: NavGroup[] = [
       { to: '/users', label: 'Utilisateurs', shortLabel: 'Comptes', icon: Users, permission: 'users:read' },
       { to: '/roles', label: 'Rôles & Permissions', shortLabel: 'Rôles', icon: ShieldCheck, permission: 'roles:read' },
       { to: '/audit', label: 'Journal d’audit', shortLabel: 'Audit', icon: ScrollText, permission: 'audit:read' },
-    ],
-  },
-  {
-    label: 'Système',
-    items: [
-      { to: '/settings', label: 'Paramètres', shortLabel: 'Réglages', icon: Settings, permission: 'settings:read' },
+      { to: '/settings', label: 'Établissement', shortLabel: 'Réglages', icon: Building2, permission: 'settings:read' },
       { to: '/profile', label: 'Mon profil', shortLabel: 'Profil', icon: UserCircle },
     ],
   },
@@ -103,27 +96,26 @@ const NAV_GROUPS: NavGroup[] = [
 
 const BREADCRUMB_MAP: Record<string, { section: string; page: string }> = {
   '/': { section: 'Pilotage', page: 'Tableau de bord' },
+  '/academic-years': { section: 'Scolarité', page: 'Années scolaires & Périodes' },
+  '/classes': { section: 'Scolarité', page: 'Niveaux, Salles & Classes' },
   '/students': { section: 'Scolarité', page: 'Élèves & Inscriptions' },
   '/teachers': { section: 'Scolarité', page: 'Corps enseignant' },
-  '/guardians': { section: 'Scolarité', page: 'Parents & Tuteurs' },
-  '/classes': { section: 'Scolarité', page: 'Classes, Niveaux & Salles' },
-  '/subjects': { section: 'Scolarité', page: 'Matières & Programmes' },
-  '/academic-years': { section: 'Scolarité', page: 'Années scolaires' },
-  '/timetable': { section: 'Pédagogie', page: 'Emplois du temps' },
-  '/grades': { section: 'Pédagogie', page: 'Notes et évaluations' },
-  '/report-cards': { section: 'Pédagogie', page: 'Bulletins scolaires' },
-  '/attendance': { section: 'Pédagogie', page: 'Absences et retards' },
-  '/users': { section: 'Administration', page: 'Gestion des utilisateurs' },
+  '/guardians': { section: 'Scolarité', page: 'Parents & Responsables légaux' },
+  '/subjects': { section: 'Pédagogie', page: 'Matières, Coefficients & Programmes' },
+  '/timetable': { section: 'Pédagogie', page: 'Emplois du temps hebdomadaires' },
+  '/grades': { section: 'Pédagogie', page: 'Évaluations, Notes & Moyennes' },
+  '/report-cards': { section: 'Pédagogie', page: 'Bulletins scolaires (PDF & Word)' },
+  '/users': { section: 'Administration', page: 'Utilisateurs' },
   '/roles': { section: 'Administration', page: 'Rôles & Permissions' },
-  '/audit': { section: 'Administration', page: 'Journal d’audit' },
-  '/settings': { section: 'Système', page: 'Paramètres de l’établissement' },
-  '/profile': { section: 'Système', page: 'Mon profil' },
+  '/audit': { section: 'Sécurité', page: 'Journal d’audit' },
+  '/settings': { section: 'Configuration', page: 'Établissement' },
+  '/profile': { section: 'Compte', page: 'Mon profil' },
 };
 
-const MOBILE_PRIORITY_ROUTES = ['/', '/attendance', '/students', '/grades', '/timetable', '/profile'];
+const MOBILE_PRIORITY_ROUTES = ['/', '/timetable', '/students', '/grades', '/classes', '/report-cards', '/profile'];
 const SIDEBAR_STORAGE_KEY = 'academia-sidebar-collapsed';
 
-interface PaletteOptionItem {
+interface PaletteOption {
   id: string;
   href: string;
   section: 'students' | 'teachers' | 'classes' | 'routes';
@@ -131,18 +123,13 @@ interface PaletteOptionItem {
 
 export function AppLayout({
   children,
-  title,
-  subtitle,
-  actions,
   headerAction,
 }: {
   children: ReactNode;
-  title?: string;
-  subtitle?: string;
-  actions?: ReactNode;
   headerAction?: ReactNode;
 }) {
   const { profile, signOut, hasPermission } = useAuth();
+  const { isDark, toggleTheme } = useTheme();
   const location = useLocation();
   const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -182,20 +169,10 @@ export function AppLayout({
     setMobileMenuOpen(false);
   }, [location.pathname]);
 
-  const canReadSettings = hasPermission('settings:read');
   const canReadYears = hasPermission('academic_years:read');
   const canReadStudents = hasPermission('students:read');
   const canReadTeachers = hasPermission('teachers:read');
   const canReadClasses = hasPermission('classes:read');
-  const canReadAttendance = hasPermission('attendance:read') && canReadStudents;
-  const canReadEvents = hasPermission('announcements:read');
-
-  const settingsQuery = useQuery({
-    queryKey: ['settings'],
-    queryFn: () => apiFetch<SchoolSettings>('/settings'),
-    enabled: canReadSettings,
-    staleTime: 120_000,
-  });
 
   const yearsQuery = useQuery({
     queryKey: ['academic-years'],
@@ -204,25 +181,8 @@ export function AppLayout({
     staleTime: 60_000,
   });
 
-  const todayIso = useMemo(() => new Date().toISOString().slice(0, 10), []);
-
-  const dailyAttendanceQuery = useQuery({
-    queryKey: ['header-attendance-alerts', todayIso],
-    queryFn: () => apiFetch<DailyAttendanceSummary>(`/attendance/daily-summary?date=${todayIso}`),
-    enabled: canReadAttendance,
-    staleTime: 60_000,
-  });
-
-  const upcomingEventsQuery = useQuery({
-    queryKey: ['header-upcoming-events'],
-    queryFn: () => apiFetch<UpcomingEventsResponse>('/events/upcoming?limit=5'),
-    enabled: canReadEvents,
-    staleTime: 60_000,
-  });
-
   const activeYear = yearsQuery.data?.items.find((y) => y.status === 'ACTIVE');
   const currentTerm = activeYear?.terms.find((t) => t.isCurrent);
-  const schoolDisplayName = settingsQuery.data?.schoolName?.trim() || 'Académia';
 
   const trimmedQuery = paletteQuery.trim();
   const studentSearchQuery = useQuery({
@@ -266,16 +226,12 @@ export function AppLayout({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [paletteOpen, mobileMenuOpen]);
 
-  const visibleGroups = useMemo(
-    () =>
-      NAV_GROUPS.map((group) => ({
-        ...group,
-        items: group.items.filter((item) => !item.permission || hasPermission(item.permission)),
-      })).filter((group) => group.items.length > 0),
-    [hasPermission]
-  );
+  const visibleGroups = NAV_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => !item.permission || hasPermission(item.permission)),
+  })).filter((group) => group.items.length > 0);
 
-  const flatVisibleItems = useMemo(() => visibleGroups.flatMap((g) => g.items), [visibleGroups]);
+  const flatVisibleItems = visibleGroups.flatMap((g) => g.items);
   const filteredRoutes = trimmedQuery
     ? flatVisibleItems.filter((item) =>
         item.label.toLowerCase().includes(trimmedQuery.toLowerCase())
@@ -302,8 +258,8 @@ export function AppLayout({
     return prioritized;
   }, [flatVisibleItems]);
 
-  const paletteOptions = useMemo<PaletteOptionItem[]>(() => {
-    const list: PaletteOptionItem[] = [];
+  const paletteOptions = useMemo<PaletteOption[]>(() => {
+    const list: PaletteOption[] = [];
     if (trimmedQuery.length >= 2) {
       for (const st of studentSearchQuery.data?.items ?? []) {
         list.push({ id: `st-${st.id}`, href: `/students?studentId=${st.id}`, section: 'students' });
@@ -333,13 +289,6 @@ export function AppLayout({
 
   const breadcrumb = BREADCRUMB_MAP[location.pathname] ?? { section: 'Académia', page: 'Espace' };
   const primaryRoleName = profile?.roles[0]?.name ?? 'Utilisateur';
-
-  const unjustifiedCount = dailyAttendanceQuery.data?.unjustifiedAbsentCount ?? 0;
-  const urgentEvents = useMemo(
-    () => (upcomingEventsQuery.data?.items ?? []).filter((ev) => ev.isUrgent || ev.isOngoing),
-    [upcomingEventsQuery.data]
-  );
-  const alertsTotalCount = (unjustifiedCount > 0 ? 1 : 0) + urgentEvents.length;
 
   const openPalette = () => {
     setPaletteQuery('');
@@ -377,33 +326,27 @@ export function AppLayout({
   const renderSidebar = (isMobileDrawer: boolean) => {
     const collapsed = !isMobileDrawer && sidebarCollapsed;
     return (
-      <div className="flex flex-col h-full bg-[var(--ui-sidebar)] text-[var(--ui-text)] select-none">
-        {/* Top brand lockup */}
+      <div className="flex flex-col h-full bg-[#11151D] dark:bg-[#080B10] text-slate-300 select-none">
         <div
-          className={`h-16 flex items-center border-b border-[var(--ui-border)] shrink-0 ${
-            collapsed ? 'justify-center px-2' : 'justify-between px-4'
+          className={`h-16 flex items-center border-b border-white/[0.07] shrink-0 ${
+            collapsed ? 'justify-center px-2' : 'justify-between px-4 sm:px-5'
           }`}
         >
           {!collapsed ? (
             <Link
               to="/"
               onClick={() => setMobileMenuOpen(false)}
-              className="min-w-0 rounded-lg focus-visible:outline-indigo-500"
+              className="whitespace-nowrap shrink-0 rounded-lg focus-visible:outline-indigo-400"
             >
-              <AcademiaLogo
-                size="md"
-                title={schoolDisplayName}
-                subtitle="Gestion scolaire"
-                tone="auto"
-              />
+              <AcademiaLogo size="md" subtitle="Gestion scolaire" tone="dark-surface" />
             </Link>
           ) : (
             <Link
               to="/"
-              title={`${schoolDisplayName} — Tableau de bord`}
+              title="Académia — Tableau de bord"
               className="flex items-center justify-center rounded-lg hover:opacity-90 transition-opacity"
             >
-              <AcademiaLogo size="md" showWordmark={false} tone="auto" />
+              <AcademiaLogo size="md" showWordmark={false} tone="dark-surface" />
             </Link>
           )}
 
@@ -412,7 +355,7 @@ export function AppLayout({
               type="button"
               onClick={() => setMobileMenuOpen(false)}
               aria-label="Fermer le menu"
-              className="min-h-[40px] min-w-[40px] flex items-center justify-center text-[var(--ui-text-secondary)] hover:text-[var(--ui-text)] hover:bg-[var(--ui-surface-subtle)] rounded-lg cursor-pointer"
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center text-slate-400 hover:text-white rounded-lg cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
@@ -423,7 +366,7 @@ export function AppLayout({
                 onClick={toggleSidebar}
                 aria-label="Réduire la barre latérale"
                 title="Réduire la barre latérale"
-                className="hidden lg:flex items-center justify-center w-7 h-7 text-[var(--ui-text-secondary)] hover:text-[var(--ui-text)] hover:bg-[var(--ui-surface-subtle)] rounded-md transition-colors cursor-pointer shrink-0"
+                className="hidden lg:flex items-center justify-center w-8 h-8 text-slate-400 hover:text-white hover:bg-white/[0.06] rounded-lg transition-colors cursor-pointer"
               >
                 <PanelLeftClose className="w-4 h-4" />
               </button>
@@ -431,21 +374,20 @@ export function AppLayout({
           )}
         </div>
 
-        {/* Categorized Navigation */}
         <nav
-          className={`flex-1 py-4 space-y-5 overflow-y-auto overscroll-contain ${
-            collapsed ? 'px-2.5' : 'px-3'
+          className={`flex-1 py-5 space-y-6 overflow-y-auto overscroll-contain ${
+            collapsed ? 'px-2.5' : 'px-3.5'
           }`}
           aria-label="Navigation principale"
         >
           {visibleGroups.map((group) => (
             <div key={group.label}>
               {!collapsed ? (
-                <p className="px-2.5 mb-1.5 text-[11px] font-semibold tracking-[0.04em] text-[var(--ui-text-secondary)]">
+                <p className="px-3 mb-2 text-[10px] font-mono font-semibold tracking-[0.14em] text-slate-500 uppercase">
                   {group.label}
                 </p>
               ) : (
-                <div className="mx-2 mb-2 border-t border-[var(--ui-border)]" aria-hidden="true" />
+                <div className="mx-2 mb-2 border-t border-white/[0.08]" aria-hidden="true" />
               )}
               <div className="space-y-0.5">
                 {group.items.map((item) => {
@@ -462,26 +404,32 @@ export function AppLayout({
                       title={collapsed ? item.label : undefined}
                       aria-label={collapsed ? item.label : undefined}
                       onClick={() => setMobileMenuOpen(false)}
-                      className={`group flex items-center rounded-lg text-[13.5px] transition-colors whitespace-nowrap ${
+                      className={`group flex items-center rounded-lg text-[13.5px] font-medium transition-all whitespace-nowrap ${
                         collapsed
                           ? 'justify-center p-2.5'
-                          : 'justify-between gap-2.5 px-2.5 py-2 min-h-[40px] lg:min-h-0'
+                          : 'justify-between gap-2.5 px-3 py-2.5 lg:py-2 min-h-[44px] lg:min-h-0'
                       } ${
                         isActive
-                          ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-semibold'
-                          : 'font-medium text-[var(--ui-text-secondary)] hover:bg-[var(--ui-surface-subtle)] hover:text-[var(--ui-text)]'
+                          ? 'bg-indigo-600/20 text-white ring-1 ring-inset ring-indigo-400/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
+                          : 'text-slate-300/90 hover:bg-white/[0.05] hover:text-white'
                       }`}
                     >
                       <span className="flex items-center gap-2.5 min-w-0">
                         <Icon
                           className={`w-4 h-4 shrink-0 transition-colors ${
                             isActive
-                              ? 'text-indigo-600 dark:text-indigo-400'
-                              : 'text-[var(--ui-text-secondary)] group-hover:text-[var(--ui-text)]'
+                              ? 'text-indigo-400'
+                              : 'text-slate-400 group-hover:text-slate-200'
                           }`}
                         />
                         {!collapsed && <span className="truncate">{item.label}</span>}
                       </span>
+                      {!collapsed && isActive && (
+                        <span
+                          className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0"
+                          aria-hidden="true"
+                        />
+                      )}
                     </Link>
                   );
                 })}
@@ -490,52 +438,57 @@ export function AppLayout({
           ))}
         </nav>
 
-        {/* Bottom user profile & collapse trigger */}
-        <div className={`border-t border-[var(--ui-border)] shrink-0 ${collapsed ? 'p-2.5 space-y-2' : 'p-3 space-y-2'}`}>
+        <div className={`border-t border-white/[0.07] shrink-0 ${collapsed ? 'p-2.5 space-y-2' : 'p-3.5'}`}>
           {collapsed && (
             <button
               type="button"
               onClick={toggleSidebar}
               aria-label="Déplier la barre latérale"
               title="Déplier la barre latérale"
-              className="w-full flex items-center justify-center p-2 text-[var(--ui-text-secondary)] hover:text-[var(--ui-text)] hover:bg-[var(--ui-surface-subtle)] rounded-lg transition-colors cursor-pointer"
+              className="w-full flex items-center justify-center p-2 text-slate-400 hover:text-white hover:bg-white/[0.06] rounded-lg transition-colors cursor-pointer"
             >
               <PanelLeftOpen className="w-4 h-4" />
             </button>
           )}
 
-          <Link
-            to="/profile"
-            onClick={() => setMobileMenuOpen(false)}
-            title={collapsed ? `${profile?.firstName ?? ''} ${profile?.lastName ?? ''} (${primaryRoleName})` : undefined}
-            className={`flex items-center rounded-lg hover:bg-[var(--ui-surface-subtle)] transition-colors ${
-              collapsed ? 'justify-center p-1.5' : 'gap-2.5 p-2'
+          <div
+            className={`flex items-center rounded-xl bg-white/[0.03] border border-white/[0.06] ${
+              collapsed ? 'justify-center p-1.5' : 'gap-2.5 p-2.5 mb-2.5'
             }`}
           >
-            <Avatar
-              src={profile?.avatarUrl}
-              firstName={profile?.firstName}
-              lastName={profile?.lastName}
-              size="sm"
-            />
-            {!collapsed && (
-              <div className="min-w-0 flex-1">
-                <p className="text-[13px] font-semibold text-[var(--ui-text)] truncate leading-tight">
-                  {profile?.firstName} {profile?.lastName}
-                </p>
-                <p className="text-[11px] text-[var(--ui-text-secondary)] truncate mt-0.5">
-                  {primaryRoleName}
-                </p>
+            {sanitizeImageSrc(profile?.avatarUrl) ? (
+              <img
+                src={sanitizeImageSrc(profile?.avatarUrl)!}
+                alt={`${profile?.firstName ?? ''} ${profile?.lastName ?? ''}`}
+                referrerPolicy="no-referrer"
+                title={collapsed ? `${profile?.firstName ?? ''} ${profile?.lastName ?? ''} (${primaryRoleName})` : undefined}
+                className="w-8 h-8 rounded-lg object-cover border border-white/15 shrink-0"
+              />
+            ) : (
+              <div
+                title={collapsed ? `${profile?.firstName ?? ''} ${profile?.lastName ?? ''} (${primaryRoleName})` : undefined}
+                className="w-8 h-8 rounded-lg bg-indigo-600/25 border border-indigo-400/30 text-indigo-200 flex items-center justify-center text-xs font-mono font-semibold shrink-0"
+              >
+                {profile?.firstName?.[0] ?? 'A'}
+                {profile?.lastName?.[0] ?? 'C'}
               </div>
             )}
-          </Link>
+            {!collapsed && (
+              <div className="min-w-0 flex-1">
+                <p className="text-[13px] font-medium text-white truncate leading-tight">
+                  {profile?.firstName} {profile?.lastName}
+                </p>
+                <p className="text-[11px] text-slate-400 truncate mt-0.5">{primaryRoleName}</p>
+              </div>
+            )}
+          </div>
 
           <button
             type="button"
             onClick={() => signOut()}
             title={collapsed ? 'Se déconnecter' : undefined}
             aria-label="Se déconnecter"
-            className="w-full flex items-center justify-center gap-2 min-h-[36px] px-3 py-1.5 text-xs font-medium text-[var(--ui-text-secondary)] hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50/70 dark:hover:bg-red-950/30 border border-[var(--ui-border)] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+            className="w-full flex items-center justify-center gap-2 min-h-[40px] lg:min-h-0 px-3 py-2 text-xs font-medium text-slate-300 bg-white/[0.04] hover:bg-white/[0.09] hover:text-white border border-white/[0.08] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5 shrink-0" />
             {!collapsed && <span>Se déconnecter</span>}
@@ -546,281 +499,120 @@ export function AppLayout({
   };
 
   return (
-    <div className="min-h-screen flex bg-[var(--ui-canvas)] text-[var(--ui-text)]">
-      {/* Desktop Sticky Sidebar */}
+    <div className="min-h-screen flex bg-[#F7F6F2] dark:bg-[#0B0E14] text-[#14181F] dark:text-slate-100">
       <aside
-        className={`hidden lg:block shrink-0 border-r border-[var(--ui-border)] transition-[width] duration-200 ease-out ${
-          sidebarCollapsed ? 'w-[72px]' : 'w-[256px]'
+        className={`hidden lg:block shrink-0 border-r border-black/10 dark:border-white/[0.07] transition-[width] duration-200 ease-out ${
+          sidebarCollapsed ? 'w-[74px]' : 'w-[258px]'
         }`}
       >
         <div className="sticky top-0 h-screen">{renderSidebar(false)}</div>
       </aside>
 
-      {/* Mobile Drawer Sidebar */}
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div
-            className="fixed inset-0 bg-slate-950/60 backdrop-blur-[2px] animate-fade-in"
+            className="fixed inset-0 bg-slate-950/65 backdrop-blur-[2px] animate-fade-in"
             onClick={() => setMobileMenuOpen(false)}
             aria-hidden="true"
           />
-          <div className="relative w-72 max-w-[85vw] h-[100dvh] z-10 shadow-2xl border-r border-[var(--ui-border)]">
+          <div className="relative w-72 max-w-[85vw] h-[100dvh] z-10 shadow-2xl">
             {renderSidebar(true)}
           </div>
         </div>
       )}
 
-      {/* Main Workspace */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="h-14 lg:h-16 bg-[var(--ui-surface)]/92 backdrop-blur-md border-b border-[var(--ui-border)] px-3.5 sm:px-6 lg:px-8 flex items-center justify-between gap-3 sticky top-0 z-30">
-          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+        <header className="h-14 lg:h-16 bg-[#FAF9F5]/90 dark:bg-[#0E1219]/90 backdrop-blur-md border-b border-[#E5E2D9] dark:border-[#1E2533] px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-2 sm:gap-4 sticky top-0 z-30">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Ouvrir le menu"
-              className="lg:hidden min-h-[40px] min-w-[40px] -ml-1.5 flex items-center justify-center text-[var(--ui-text-secondary)] hover:text-[var(--ui-text)] rounded-lg cursor-pointer shrink-0"
+              className="lg:hidden min-h-[44px] min-w-[44px] -ml-1.5 flex items-center justify-center text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white rounded-lg cursor-pointer shrink-0"
             >
               <Menu className="w-5 h-5" />
             </button>
 
-            <Breadcrumb
-              items={[
-                { label: breadcrumb.section, to: '/' },
-                { label: breadcrumb.page },
-              ]}
-            />
+            <nav aria-label="Fil d'Ariane" className="flex items-center gap-1.5 text-sm min-w-0">
+              <span className="hidden sm:inline text-xs font-mono uppercase tracking-[0.08em] text-slate-400 dark:text-slate-500 shrink-0">
+                {breadcrumb.section}
+              </span>
+              <ChevronRight className="hidden sm:inline w-3.5 h-3.5 text-slate-300 dark:text-slate-600 shrink-0" />
+              <span className="font-display font-semibold text-slate-900 dark:text-slate-100 truncate">
+                {breadcrumb.page}
+              </span>
+            </nav>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             {canReadYears && activeYear && (
               <Link
                 to="/academic-years"
-                className="hidden md:inline-flex items-center gap-1.5 text-xs text-[var(--ui-text-secondary)] hover:text-[var(--ui-text)] pr-3 mr-0.5 border-r border-[var(--ui-border)] whitespace-nowrap transition-colors"
+                className="hidden md:inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white pr-3 mr-0.5 border-r border-[#E5E2D9] dark:border-[#232B3B] whitespace-nowrap transition-colors"
               >
-                <span className="font-mono font-semibold text-[var(--ui-text)] tabular-nums">
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-600 dark:bg-amber-400 shrink-0" aria-hidden="true" />
+                <span className="font-mono font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
                   {activeYear.name}
                 </span>
                 {currentTerm && (
                   <>
-                    <span className="opacity-50">·</span>
+                    <span className="text-slate-300 dark:text-slate-600">·</span>
                     <span>{currentTerm.name}</span>
                   </>
                 )}
               </Link>
             )}
 
-            {/* Global Search Trigger */}
             <button
               type="button"
               onClick={openPalette}
-              className="inline-flex items-center justify-center gap-2 min-h-[36px] px-2.5 sm:px-3 py-1.5 text-xs text-[var(--ui-text-secondary)] hover:text-[var(--ui-text)] bg-[var(--ui-surface)] hover:bg-[var(--ui-surface-subtle)] border border-[var(--ui-border)] rounded-lg transition-colors cursor-pointer whitespace-nowrap"
-              aria-label="Recherche globale"
+              className="inline-flex items-center justify-center gap-2 min-h-[38px] sm:min-h-0 px-2.5 sm:px-3 py-1.5 text-xs text-slate-600 dark:text-slate-300 bg-white dark:bg-[#151B26] hover:bg-[#F0EEE8] dark:hover:bg-[#1C2331] border border-[#E5E2D9] dark:border-[#252E3F] rounded-lg transition-colors cursor-pointer whitespace-nowrap shadow-[0_1px_1px_rgba(0,0,0,0.02)]"
+              aria-label="Recherche rapide"
             >
-              <Search className="w-3.5 h-3.5 shrink-0" />
+              <Search className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
               <span className="hidden sm:inline">Rechercher...</span>
-              <kbd className="hidden sm:inline-flex items-center gap-0.5 text-[10px] font-mono text-[var(--ui-text-secondary)] pl-1.5 border-l border-[var(--ui-border)]">
+              <kbd className="hidden sm:inline-flex items-center gap-0.5 text-[10px] font-mono text-slate-500 dark:text-slate-400 pl-1.5 border-l border-[#E5E2D9] dark:border-[#252E3F]">
                 <Command className="w-2.5 h-2.5" />K
               </kbd>
             </button>
 
-            {/* Real Alerts & Upcoming Events Popover */}
-            {(canReadAttendance || canReadEvents) && (
-              <Dropdown
-                align="right"
-                widthClass="w-80"
-                trigger={({ toggle }) => (
-                  <button
-                    type="button"
-                    onClick={toggle}
-                    aria-label="Alertes et événements réels"
-                    title="Alertes et échéances"
-                    className="relative inline-flex items-center justify-center min-h-[36px] min-w-[36px] p-1.5 text-[var(--ui-text-secondary)] hover:text-[var(--ui-text)] bg-[var(--ui-surface)] hover:bg-[var(--ui-surface-subtle)] border border-[var(--ui-border)] rounded-lg transition-colors cursor-pointer shrink-0"
-                  >
-                    <Bell className="w-4 h-4" />
-                    {alertsTotalCount > 0 && (
-                      <span className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-indigo-600 text-white text-[10px] font-mono font-semibold flex items-center justify-center tabular-nums">
-                        {alertsTotalCount}
-                      </span>
-                    )}
-                  </button>
-                )}
-              >
-                {({ close }) => (
-                  <div className="p-3 space-y-2.5">
-                    <div className="flex items-center justify-between border-b border-[var(--ui-border-subtle)] pb-2">
-                      <p className="text-xs font-semibold text-[var(--ui-text)]">
-                        Alertes &amp; Échéances
-                      </p>
-                      <span className="text-[11px] font-mono text-[var(--ui-text-secondary)] tabular-nums">
-                        {alertsTotalCount} actif(s)
-                      </span>
-                    </div>
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={isDark ? 'Passer en mode clair' : 'Passer en mode sombre'}
+              title={isDark ? 'Passer en mode clair' : 'Passer en mode sombre'}
+              className="inline-flex items-center justify-center gap-1.5 min-h-[38px] sm:min-h-0 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-[#151B26] hover:bg-[#F0EEE8] dark:hover:bg-[#1C2331] border border-[#E5E2D9] dark:border-[#252E3F] rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 shadow-[0_1px_1px_rgba(0,0,0,0.02)]"
+            >
+              {isDark ? (
+                <Sun className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              ) : (
+                <Moon className="w-3.5 h-3.5 text-slate-600 shrink-0" />
+              )}
+              <span className="hidden md:inline">{isDark ? 'Clair' : 'Sombre'}</span>
+            </button>
 
-                    {alertsTotalCount === 0 ? (
-                      <p className="py-4 text-center text-xs text-[var(--ui-text-secondary)]">
-                        Aucune absence non justifiée ni échéance urgente aujourd’hui.
-                      </p>
-                    ) : (
-                      <div className="space-y-2 max-h-72 overflow-y-auto">
-                        {canReadAttendance && unjustifiedCount > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              close();
-                              navigate('/attendance');
-                            }}
-                            className="w-full flex items-start gap-2.5 p-2.5 rounded-lg bg-amber-50/80 dark:bg-amber-950/35 border border-amber-200/80 dark:border-amber-800/60 text-left hover:opacity-90 transition-opacity cursor-pointer"
-                          >
-                            <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                            <div className="min-w-0">
-                              <p className="text-xs font-semibold text-[var(--ui-text)]">
-                                {unjustifiedCount} absence(s) non justifiée(s)
-                              </p>
-                              <p className="text-[11px] text-[var(--ui-text-secondary)] mt-0.5">
-                                Enregistrées aujourd’hui — ouvrir le suivi des présences
-                              </p>
-                            </div>
-                          </button>
-                        )}
-
-                        {urgentEvents.map((ev) => (
-                          <button
-                            key={ev.id}
-                            type="button"
-                            onClick={() => {
-                              close();
-                              navigate('/');
-                            }}
-                            className="w-full flex items-start gap-2.5 p-2.5 rounded-lg bg-[var(--ui-surface-subtle)]/70 hover:bg-[var(--ui-surface-subtle)] text-left transition-colors cursor-pointer"
-                          >
-                            <Calendar className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" />
-                            <div className="min-w-0">
-                              <p className="text-xs font-semibold text-[var(--ui-text)] truncate">
-                                {ev.title}
-                              </p>
-                              <p className="text-[11px] text-[var(--ui-text-secondary)] mt-0.5 font-mono tabular-nums">
-                                {ev.startDate}
-                                {ev.location ? ` · ${ev.location}` : ''}
-                              </p>
-                            </div>
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </Dropdown>
-            )}
-
-            <PaletteSwitcher compact />
             <PWAInstallButton compact />
 
-            {!title && headerAction && (
+            {headerAction && (
               <div className="hidden sm:flex items-center gap-2 shrink-0">{headerAction}</div>
             )}
-
-            {/* User quick menu */}
-            <Dropdown
-              align="right"
-              widthClass="w-56"
-              trigger={({ toggle }) => (
-                <button
-                  type="button"
-                  onClick={toggle}
-                  aria-label="Menu utilisateur"
-                  className="hidden sm:inline-flex items-center gap-2 p-1 rounded-lg hover:bg-[var(--ui-surface-subtle)] transition-colors cursor-pointer"
-                >
-                  <Avatar
-                    src={profile?.avatarUrl}
-                    firstName={profile?.firstName}
-                    lastName={profile?.lastName}
-                    size="sm"
-                  />
-                </button>
-              )}
-            >
-              {({ close }) => (
-                <>
-                  <div className="px-3 py-2 border-b border-[var(--ui-border-subtle)]">
-                    <p className="text-xs font-semibold text-[var(--ui-text)] truncate">
-                      {profile?.firstName} {profile?.lastName}
-                    </p>
-                    <p className="text-[11px] text-[var(--ui-text-secondary)] truncate">
-                      {profile?.email}
-                    </p>
-                  </div>
-                  <div className="py-1">
-                    <DropdownItem
-                      icon={<UserCircle className="w-3.5 h-3.5" />}
-                      onClick={() => {
-                        close();
-                        navigate('/profile');
-                      }}
-                    >
-                      Mon profil
-                    </DropdownItem>
-                    {canReadSettings && (
-                      <DropdownItem
-                        icon={<Settings className="w-3.5 h-3.5" />}
-                        onClick={() => {
-                          close();
-                          navigate('/settings');
-                        }}
-                      >
-                        Paramètres
-                      </DropdownItem>
-                    )}
-                  </div>
-                  <div className="border-t border-[var(--ui-border-subtle)] pt-1">
-                    <DropdownItem
-                      danger
-                      icon={<LogOut className="w-3.5 h-3.5" />}
-                      onClick={() => {
-                        close();
-                        void signOut();
-                      }}
-                    >
-                      Se déconnecter
-                    </DropdownItem>
-                  </div>
-                </>
-              )}
-            </Dropdown>
           </div>
         </header>
 
-        <main className="flex-1 px-4 py-5 sm:p-6 lg:p-8 pb-24 lg:pb-10 max-w-[1440px] w-full mx-auto">
-          {title ? (
-            <div className="mb-6 flex flex-col sm:flex-row sm:items-end justify-between gap-4 print:hidden">
-              <div className="min-w-0 space-y-1">
-                <h1 className="text-xl sm:text-2xl font-display font-bold tracking-tight text-[var(--ui-text)]">
-                  {title}
-                </h1>
-                {subtitle && (
-                  <p className="text-sm text-[var(--ui-text-secondary)]">{subtitle}</p>
-                )}
-              </div>
-              {(actions || headerAction) && (
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  {actions ?? headerAction}
-                </div>
-              )}
+        <main className="flex-1 px-3.5 py-5 sm:p-6 lg:p-8 pb-24 lg:pb-10 max-w-[1440px] w-full mx-auto">
+          {headerAction && (
+            <div className="sm:hidden mb-4 flex flex-wrap items-center justify-end gap-2">
+              {headerAction}
             </div>
-          ) : (
-            headerAction && (
-              <div className="sm:hidden mb-4 flex flex-wrap items-center justify-end gap-2 print:hidden">
-                {headerAction}
-              </div>
-            )
           )}
           {children}
         </main>
       </div>
 
-      {/* Mobile Bottom Navigation */}
+      {/* Barre de navigation rapide mobile */}
       <nav
         aria-label="Accès rapide mobile"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-[var(--ui-surface)]/95 backdrop-blur-md border-t border-[var(--ui-border)] pb-[env(safe-area-inset-bottom)]"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-[#FAF9F5]/95 dark:bg-[#0E1219]/95 backdrop-blur-md border-t border-[#E5E2D9] dark:border-[#1E2533] pb-[env(safe-area-inset-bottom)]"
       >
         <div className="h-14 grid grid-cols-5 items-stretch">
           {mobileBottomItems.map((item) => {
@@ -836,7 +628,7 @@ export function AppLayout({
                 className={`relative flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors px-1 ${
                   isActive
                     ? 'text-indigo-600 dark:text-indigo-400'
-                    : 'text-[var(--ui-text-secondary)] hover:text-[var(--ui-text)]'
+                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
               >
                 {isActive && (
@@ -853,7 +645,7 @@ export function AppLayout({
           <button
             type="button"
             onClick={() => setMobileMenuOpen(true)}
-            className="flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-[var(--ui-text-secondary)] hover:text-[var(--ui-text)] cursor-pointer px-1"
+            className="flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 cursor-pointer px-1"
             aria-label="Tout le menu"
           >
             <Menu className="w-4 h-4 shrink-0" />
@@ -862,10 +654,10 @@ export function AppLayout({
         </div>
       </nav>
 
-      {/* Command Palette (Ctrl+K / Cmd+K) */}
+      {/* Palette de recherche globale (Ctrl+K / Cmd+K) */}
       {paletteOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-start justify-center pt-[max(1rem,8vh)] px-3 sm:px-4 bg-slate-950/60 backdrop-blur-[2px] animate-fade-in"
+          className="fixed inset-0 z-50 flex items-start justify-center pt-[max(1rem,8vh)] px-3 sm:px-4 bg-slate-950/65 backdrop-blur-[2px] animate-fade-in"
           onClick={(e) => {
             if (e.target === e.currentTarget) setPaletteOpen(false);
           }}
@@ -873,10 +665,10 @@ export function AppLayout({
           <div
             role="dialog"
             aria-modal="true"
-            aria-label="Recherche globale"
-            className="w-full max-w-xl bg-[var(--ui-surface)] border border-[var(--ui-border)] rounded-2xl shadow-2xl overflow-hidden animate-slide-up"
+            aria-label="Recherche rapide"
+            className="w-full max-w-xl bg-white dark:bg-[#121721] border border-[#E5E2D9] dark:border-[#232B3B] rounded-2xl shadow-2xl overflow-hidden animate-slide-up"
           >
-            <div className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--ui-border)]">
+            <div className="flex items-center gap-3 px-4 py-3.5 border-b border-[#E5E2D9] dark:border-[#232B3B]">
               <Search className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
               <input
                 type="search"
@@ -885,20 +677,20 @@ export function AppLayout({
                 onChange={(e) => setPaletteQuery(e.target.value)}
                 onKeyDown={handlePaletteKeyDown}
                 placeholder="Rechercher un élève, un enseignant, une classe ou une page..."
-                className="flex-1 bg-transparent text-sm text-[var(--ui-text)] placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none"
+                className="flex-1 bg-transparent text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none"
               />
               <button
                 type="button"
                 onClick={() => setPaletteOpen(false)}
-                className="text-[11px] font-mono text-[var(--ui-text-secondary)] hover:text-[var(--ui-text)] px-2 py-1 bg-[var(--ui-surface-subtle)] border border-[var(--ui-border)] rounded-md cursor-pointer"
+                className="min-h-[36px] sm:min-h-0 text-[11px] font-mono text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 px-2 py-1 bg-[#F7F6F2] dark:bg-[#181F2C] border border-[#E5E2D9] dark:border-[#252E3F] rounded-md cursor-pointer"
               >
                 Échap
               </button>
             </div>
 
-            <div className="max-h-[65dvh] overflow-y-auto divide-y divide-[var(--ui-border-subtle)] overscroll-contain">
+            <div className="max-h-[65dvh] overflow-y-auto divide-y divide-[#F0EEE8] dark:divide-[#1D2432] overscroll-contain">
               {isSearchingEntities && (
-                <p className="px-4 py-2.5 text-xs font-mono text-[var(--ui-text-secondary)]">
+                <p className="px-4 py-2.5 text-xs font-mono text-slate-400 dark:text-slate-500">
                   Recherche dans la base...
                 </p>
               )}
@@ -907,7 +699,7 @@ export function AppLayout({
                 studentSearchQuery.data &&
                 studentSearchQuery.data.items.length > 0 && (
                   <div className="p-2">
-                    <p className="px-2.5 py-1 text-[11px] font-semibold text-[var(--ui-text-secondary)]">
+                    <p className="px-2.5 py-1 text-[10px] font-mono font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-[0.12em]">
                       Élèves
                     </p>
                     {studentSearchQuery.data.items.map((st) => {
@@ -919,21 +711,21 @@ export function AppLayout({
                           type="button"
                           onMouseEnter={() => idx >= 0 && setActiveResultIndex(idx)}
                           onClick={() => navigateAndClose(`/students?studentId=${st.id}`)}
-                          className={`w-full flex items-center justify-between gap-2 px-3 py-2 text-left text-sm rounded-lg cursor-pointer transition-colors ${
+                          className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 sm:py-2 text-left text-sm rounded-lg cursor-pointer transition-colors ${
                             isSelected
-                              ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-900 dark:text-indigo-100'
-                              : 'hover:bg-[var(--ui-surface-subtle)]'
+                              ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-950 dark:text-indigo-100'
+                              : 'hover:bg-[#F7F6F2] dark:hover:bg-[#181F2C]'
                           }`}
                         >
                           <div className="min-w-0 truncate">
-                            <span className="font-medium text-[var(--ui-text)]">
+                            <span className="font-medium text-slate-900 dark:text-slate-100">
                               {st.lastName} {st.firstName}
                             </span>
-                            <span className="ml-2 font-mono text-xs text-[var(--ui-text-secondary)]">
+                            <span className="ml-2 font-mono text-xs text-slate-500 dark:text-slate-400">
                               {st.matricule}
                             </span>
                           </div>
-                          <span className="text-xs text-[var(--ui-text-secondary)] shrink-0">
+                          <span className="text-xs text-slate-500 dark:text-slate-400 shrink-0">
                             {st.currentEnrollment?.className ?? 'Non inscrit'}
                           </span>
                         </button>
@@ -946,7 +738,7 @@ export function AppLayout({
                 teacherSearchQuery.data &&
                 teacherSearchQuery.data.items.length > 0 && (
                   <div className="p-2">
-                    <p className="px-2.5 py-1 text-[11px] font-semibold text-[var(--ui-text-secondary)]">
+                    <p className="px-2.5 py-1 text-[10px] font-mono font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-[0.12em]">
                       Enseignants
                     </p>
                     {teacherSearchQuery.data.items.map((t) => {
@@ -958,21 +750,21 @@ export function AppLayout({
                           type="button"
                           onMouseEnter={() => idx >= 0 && setActiveResultIndex(idx)}
                           onClick={() => navigateAndClose(`/teachers?teacherId=${t.id}`)}
-                          className={`w-full flex items-center justify-between gap-2 px-3 py-2 text-left text-sm rounded-lg cursor-pointer transition-colors ${
+                          className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 sm:py-2 text-left text-sm rounded-lg cursor-pointer transition-colors ${
                             isSelected
-                              ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-900 dark:text-indigo-100'
-                              : 'hover:bg-[var(--ui-surface-subtle)]'
+                              ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-950 dark:text-indigo-100'
+                              : 'hover:bg-[#F7F6F2] dark:hover:bg-[#181F2C]'
                           }`}
                         >
                           <div className="min-w-0 truncate">
-                            <span className="font-medium text-[var(--ui-text)]">
+                            <span className="font-medium text-slate-900 dark:text-slate-100">
                               {t.lastName} {t.firstName}
                             </span>
-                            <span className="ml-2 font-mono text-xs text-[var(--ui-text-secondary)]">
+                            <span className="ml-2 font-mono text-xs text-slate-500 dark:text-slate-400">
                               {t.employeeCode}
                             </span>
                           </div>
-                          <span className="text-xs text-[var(--ui-text-secondary)] shrink-0">
+                          <span className="text-xs text-slate-500 dark:text-slate-400 shrink-0">
                             {t.specialty}
                           </span>
                         </button>
@@ -985,7 +777,7 @@ export function AppLayout({
                 classSearchQuery.data &&
                 classSearchQuery.data.items.length > 0 && (
                   <div className="p-2">
-                    <p className="px-2.5 py-1 text-[11px] font-semibold text-[var(--ui-text-secondary)]">
+                    <p className="px-2.5 py-1 text-[10px] font-mono font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-[0.12em]">
                       Classes
                     </p>
                     {classSearchQuery.data.items.map((c) => {
@@ -997,14 +789,14 @@ export function AppLayout({
                           type="button"
                           onMouseEnter={() => idx >= 0 && setActiveResultIndex(idx)}
                           onClick={() => navigateAndClose('/classes')}
-                          className={`w-full flex items-center justify-between gap-2 px-3 py-2 text-left text-sm rounded-lg cursor-pointer transition-colors ${
+                          className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 sm:py-2 text-left text-sm rounded-lg cursor-pointer transition-colors ${
                             isSelected
-                              ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-900 dark:text-indigo-100'
-                              : 'hover:bg-[var(--ui-surface-subtle)]'
+                              ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-950 dark:text-indigo-100'
+                              : 'hover:bg-[#F7F6F2] dark:hover:bg-[#181F2C]'
                           }`}
                         >
-                          <span className="font-medium text-[var(--ui-text)]">{c.name}</span>
-                          <span className="text-xs text-[var(--ui-text-secondary)] tabular-nums">
+                          <span className="font-medium text-slate-900 dark:text-slate-100">{c.name}</span>
+                          <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                             {c.levelName} · {c.enrolledCount}/{c.capacity} élèves
                           </span>
                         </button>
@@ -1014,11 +806,11 @@ export function AppLayout({
                 )}
 
               <div className="p-2">
-                <p className="px-2.5 py-1 text-[11px] font-semibold text-[var(--ui-text-secondary)]">
+                <p className="px-2.5 py-1 text-[10px] font-mono font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-[0.12em]">
                   Navigation directe
                 </p>
                 {filteredRoutes.length === 0 ? (
-                  <p className="px-3 py-4 text-xs text-[var(--ui-text-secondary)] text-center">
+                  <p className="px-3 py-4 text-xs text-slate-500 dark:text-slate-400 text-center">
                     Aucun résultat correspondant.
                   </p>
                 ) : (
@@ -1032,23 +824,17 @@ export function AppLayout({
                         type="button"
                         onMouseEnter={() => idx >= 0 && setActiveResultIndex(idx)}
                         onClick={() => navigateAndClose(item.to)}
-                        className={`w-full flex items-center justify-between px-3 py-2 text-sm rounded-lg cursor-pointer transition-colors ${
+                        className={`w-full flex items-center justify-between px-3 py-2.5 sm:py-2 text-sm rounded-lg cursor-pointer transition-colors ${
                           isSelected
-                            ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-200 font-medium'
-                            : 'text-[var(--ui-text)] hover:bg-[var(--ui-surface-subtle)]'
+                            ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-900 dark:text-indigo-100'
+                            : 'text-slate-700 dark:text-slate-300 hover:bg-[#F7F6F2] dark:hover:bg-[#181F2C] hover:text-slate-950 dark:hover:text-white'
                         }`}
                       >
                         <span className="flex items-center gap-2.5">
-                          <Icon
-                            className={`w-4 h-4 ${
-                              isSelected
-                                ? 'text-indigo-600 dark:text-indigo-400'
-                                : 'text-[var(--ui-text-secondary)]'
-                            }`}
-                          />
+                          <Icon className={`w-4 h-4 ${isSelected ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-400'}`} />
                           {item.label}
                         </span>
-                        <ArrowRight className="w-3.5 h-3.5 text-[var(--ui-text-secondary)]" />
+                        <ArrowRight className="w-3.5 h-3.5 text-slate-400" />
                       </button>
                     );
                   })
@@ -1056,9 +842,9 @@ export function AppLayout({
               </div>
             </div>
 
-            <div className="hidden sm:flex items-center justify-between px-4 py-2.5 border-t border-[var(--ui-border)] bg-[var(--ui-surface-subtle)]/60 text-[11px] text-[var(--ui-text-secondary)]">
+            <div className="hidden sm:flex items-center justify-between px-4 py-2.5 border-t border-[#E5E2D9] dark:border-[#232B3B] bg-[#FAF9F5] dark:bg-[#0D1118] text-[11px] text-slate-500 dark:text-slate-400">
               <span>Utilisez ↑ ↓ pour naviguer, Entrée pour ouvrir</span>
-              <span className="font-mono tabular-nums">{paletteOptions.length} résultat(s)</span>
+              <span className="font-mono">{paletteOptions.length} résultat(s)</span>
             </div>
           </div>
         </div>

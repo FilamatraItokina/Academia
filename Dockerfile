@@ -28,8 +28,6 @@ COPY --from=build --chown=node:node /app/drizzle ./drizzle
 COPY --from=build --chown=node:node /app/dist ./dist
 COPY --from=build --chown=node:node /app/firebase-applet-config.json ./firebase-applet-config.json
 
-RUN mkdir -p /app/data && chown -R node:node /app/data
-
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=5 \

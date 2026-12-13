@@ -11,20 +11,6 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  Badge,
-  Button,
-  Card,
-  ConfirmModal,
-  DetailDrawer,
-  EmptyState,
-  ErrorBanner,
-  FormField,
-  Input,
-  Modal,
-  Select,
-  TableSkeleton,
-} from '../../components/ui/index.ts';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { useToast } from '../../context/ToastContext.tsx';
 import { initBackendBaseUrl, isTauri } from '../../lib/tauri.ts';
@@ -36,6 +22,8 @@ import type {
   DailyAbsenteeItem,
   DailyAttendanceSummary,
 } from '../../types/api.ts';
+import { DetailDrawer } from '../../components/ui/DetailDrawer.tsx';
+import { ConfirmModal, ErrorBanner, TableSkeleton } from '../../components/ui/States.tsx';
 
 function getTodayDateString(): string {
   return new Date().toISOString().slice(0, 10);
@@ -49,12 +37,12 @@ const STATUS_BUTTONS: Array<{
   {
     value: 'PRESENT',
     label: 'Présent',
-    activeClass: 'bg-emerald-600 text-white border-emerald-600',
+    activeClass: 'bg-emerald-700 text-white border-emerald-700',
   },
   {
     value: 'ABSENT',
     label: 'Absent',
-    activeClass: 'bg-red-600 text-white border-red-600',
+    activeClass: 'bg-red-700 text-white border-red-700',
   },
   {
     value: 'LATE',
@@ -64,7 +52,7 @@ const STATUS_BUTTONS: Array<{
   {
     value: 'EXCUSED',
     label: 'Justifié',
-    activeClass: 'bg-slate-800 dark:bg-slate-600 text-white border-slate-800 dark:border-slate-600',
+    activeClass: 'bg-slate-800 dark:bg-slate-700 text-white border-slate-800 dark:border-slate-600',
   },
 ];
 
@@ -81,12 +69,14 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
   const [statusFilter, setStatusFilter] = useState<'all' | 'unjustified' | 'justified'>('all');
   const [streamConnected, setStreamConnected] = useState(false);
 
+  // Roll call drawer state
   const [rollDrawerOpen, setRollDrawerOpen] = useState(false);
   const [rollClassId, setRollClassId] = useState<number>(0);
   const [rollDraft, setRollDraft] = useState<
     Record<number, { status: AttendanceStatus; reason: string }>
   >({});
 
+  // Justify inline modal/prompt state
   const [justifyTarget, setJustifyTarget] = useState<DailyAbsenteeItem | null>(null);
   const [justifyReason, setJustifyReason] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<DailyAbsenteeItem | null>(null);
@@ -102,6 +92,7 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
     refetchInterval: 30_000,
   });
 
+  // Real-time Server-Sent Events (SSE) subscription with authenticated fetch stream
   useEffect(() => {
     if (!canRead) return;
     let cancelled = false;
@@ -144,7 +135,6 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
                 queryClient.invalidateQueries({ queryKey: ['attendance-daily'] });
                 queryClient.invalidateQueries({ queryKey: ['attendance-roll'] });
                 queryClient.invalidateQueries({ queryKey: ['dashboard-attendance-analytics'] });
-                queryClient.invalidateQueries({ queryKey: ['header-attendance-alerts'] });
               }
             } catch {
               // Ignore malformed heartbeat frames
@@ -164,6 +154,7 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
     };
   }, [canRead, profile?.id, queryClient]);
 
+  // Roll call query when drawer opens
   const openClasses = classes.filter((c) => !c.isArchived && c.academicYearStatus !== 'CLOSED');
   useEffect(() => {
     if (rollDrawerOpen && rollClassId === 0 && openClasses.length > 0) {
@@ -220,7 +211,6 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
       queryClient.invalidateQueries({ queryKey: ['attendance-daily'] });
       queryClient.invalidateQueries({ queryKey: ['attendance-roll'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard-attendance-analytics'] });
-      queryClient.invalidateQueries({ queryKey: ['header-attendance-alerts'] });
       setRollDrawerOpen(false);
       toast.success(`Appel enregistré pour ${res.savedCount} élève(s).`);
     },
@@ -249,10 +239,9 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
       queryClient.invalidateQueries({ queryKey: ['attendance-daily'] });
       queryClient.invalidateQueries({ queryKey: ['attendance-roll'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard-attendance-analytics'] });
-      queryClient.invalidateQueries({ queryKey: ['header-attendance-alerts'] });
       setJustifyTarget(null);
       setJustifyReason('');
-      toast.success('Statut d’absence mis à jour.');
+      toast.success('Statut d’absence mis à jour en temps réel.');
     },
     onError: (err) => {
       toast.error(err instanceof ApiClientError ? err.message : 'Mise à jour refusée.');
@@ -268,7 +257,6 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
       queryClient.invalidateQueries({ queryKey: ['attendance-daily'] });
       queryClient.invalidateQueries({ queryKey: ['attendance-roll'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard-attendance-analytics'] });
-      queryClient.invalidateQueries({ queryKey: ['header-attendance-alerts'] });
       setDeleteTarget(null);
       toast.success('Pointage supprimé.');
     },
@@ -293,31 +281,35 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
   const rate = summary?.absenteeismRate ?? 0;
   const rateColor =
     rate >= 10
-      ? 'text-red-600 dark:text-red-400'
+      ? 'text-red-700 dark:text-red-400'
       : rate >= 5
-        ? 'text-amber-600 dark:text-amber-400'
-        : 'text-[var(--ui-text)]';
+        ? 'text-amber-700 dark:text-amber-400'
+        : 'text-slate-900 dark:text-slate-100';
 
   return (
-    <Card className="overflow-hidden">
-      <div className="px-5 py-4 border-b border-[var(--ui-border-subtle)] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+    <section
+      aria-label="Suivi temps réel de l’absentéisme"
+      className="bg-white dark:bg-[#121721] border border-[#E5E2D9] dark:border-[#232B3B] rounded-2xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
+    >
+      {/* En-tête du module */}
+      <div className="px-4 py-4 sm:px-6 sm:py-5 border-b border-[#E5E2D9] dark:border-[#232B3B] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
-            <h2 className="font-display text-[15px] font-semibold text-[var(--ui-text)]">
+            <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
               Absentéisme &amp; Absents du jour
             </h2>
-            <span className="inline-flex items-center gap-1.5 text-xs text-[var(--ui-text-secondary)]">
+            <span className="inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
               <Radio
                 className={`w-3.5 h-3.5 ${
-                  streamConnected ? 'text-emerald-600 dark:text-emerald-400' : 'text-[var(--ui-text-secondary)]'
+                  streamConnected ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'
                 }`}
               />
               {streamConnected ? 'Temps réel actif' : 'Actualisation auto'}
             </span>
           </div>
-          <p className="mt-0.5 text-xs text-[var(--ui-text-secondary)] font-mono tabular-nums">
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
             {summary
-              ? `${summary.recordedCount} appel(s) saisi(s) sur ${summary.totalEnrolledStudents} élève(s) · Synchro ${new Date(
+              ? `${summary.recordedCount} appel(s) saisi(s) sur ${summary.totalEnrolledStudents} élève(s) · Dernière synchro ${new Date(
                   summary.lastUpdatedAt
                 ).toLocaleTimeString('fr-FR', {
                   hour: '2-digit',
@@ -329,21 +321,19 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Input
+          <input
             type="date"
-            controlSize="sm"
             aria-label="Date du suivi d’absentéisme"
             value={selectedDate}
             onChange={(e) => e.target.value && setSelectedDate(e.target.value)}
-            className="w-auto font-mono"
+            className="min-h-[40px] sm:min-h-0 px-2.5 py-1.5 text-xs font-mono bg-[#FAF9F5] dark:bg-[#181F2C] border border-[#E5E2D9] dark:border-[#252E3F] rounded-lg text-slate-700 dark:text-slate-300"
           />
 
-          <Select
-            controlSize="sm"
+          <select
             aria-label="Filtrer les absents par classe"
             value={classFilter}
             onChange={(e) => setClassFilter(e.target.value)}
-            className="w-auto min-w-[155px]"
+            className="min-h-[40px] sm:min-h-0 px-2.5 py-1.5 text-xs bg-[#FAF9F5] dark:bg-[#181F2C] border border-[#E5E2D9] dark:border-[#252E3F] rounded-lg text-slate-700 dark:text-slate-300"
           >
             <option value="">Toutes les classes</option>
             {openClasses.map((c) => (
@@ -351,47 +341,42 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
                 {c.name}
               </option>
             ))}
-          </Select>
+          </select>
 
-          <Button
-            variant="secondary"
-            size="sm"
+          <button
+            type="button"
             onClick={() => summaryQuery.refetch()}
             aria-label="Actualiser les présences"
+            className="min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 flex items-center justify-center p-2 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 bg-[#FAF9F5] dark:bg-[#181F2C] border border-[#E5E2D9] dark:border-[#252E3F] hover:bg-[#F0EEE8] dark:hover:bg-[#1E2738] rounded-lg cursor-pointer transition-colors"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${summaryQuery.isFetching ? 'animate-spin' : ''}`} />
-          </Button>
-
-          <Link
-            to="/attendance"
-            className="inline-flex items-center h-8 px-3 text-xs font-medium text-[var(--ui-text-secondary)] hover:text-[var(--ui-text)] border border-[var(--ui-border)] rounded-lg hover:bg-[var(--ui-surface-subtle)] transition-colors whitespace-nowrap"
-          >
-            Vue complète
-          </Link>
+            <RefreshCw
+              className={`w-3.5 h-3.5 ${summaryQuery.isFetching ? 'animate-spin' : ''}`}
+            />
+          </button>
 
           {canWrite && (
-            <Button
-              variant="primary"
-              size="sm"
-              leftIcon={<ClipboardCheck className="w-3.5 h-3.5" />}
+            <button
+              type="button"
               onClick={() => setRollDrawerOpen(true)}
+              className="inline-flex items-center justify-center gap-1.5 min-h-[40px] sm:min-h-0 px-3.5 py-1.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg whitespace-nowrap cursor-pointer transition-colors"
             >
+              <ClipboardCheck className="w-3.5 h-3.5" />
               Saisir l’appel
-            </Button>
+            </button>
           )}
         </div>
       </div>
 
-      {/* Real-time KPI strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 divide-x divide-y lg:divide-y-0 divide-[var(--ui-border-subtle)] border-b border-[var(--ui-border)] bg-[var(--ui-surface-subtle)]/50">
-        <div className="px-5 py-3.5">
-          <p className="text-[11px] font-mono uppercase tracking-[0.06em] text-[var(--ui-text-secondary)]">
+      {/* Bandeau d'indicateurs temps réel */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 divide-x divide-y lg:divide-y-0 divide-[#EAE7DF] dark:divide-[#1F2736] border-b border-[#E5E2D9] dark:border-[#232B3B] bg-[#FAF9F5]/80 dark:bg-[#151B27]">
+        <div className="px-4 py-3.5 sm:px-6 sm:py-4">
+          <p className="text-[11px] font-mono uppercase tracking-[0.06em] text-slate-500 dark:text-slate-400">
             Taux d’absentéisme
           </p>
           <p className={`mt-1 text-xl sm:text-2xl font-bold font-mono tabular-nums ${rateColor}`}>
             {summaryQuery.isLoading ? '—' : `${rate.toFixed(1)} %`}
           </p>
-          <p className="mt-0.5 text-xs text-[var(--ui-text-secondary)]">
+          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
             {rate >= 10
               ? 'Seuil d’alerte dépassé'
               : rate >= 5
@@ -400,47 +385,48 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
           </p>
         </div>
 
-        <div className="px-5 py-3.5">
-          <p className="text-[11px] font-mono uppercase tracking-[0.06em] text-[var(--ui-text-secondary)]">
+        <div className="px-4 py-3.5 sm:px-6 sm:py-4">
+          <p className="text-[11px] font-mono uppercase tracking-[0.06em] text-slate-500 dark:text-slate-400">
             Absents du jour
           </p>
-          <p className="mt-1 text-xl sm:text-2xl font-bold text-[var(--ui-text)] font-mono tabular-nums">
+          <p className="mt-1 text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
             {summaryQuery.isLoading ? '—' : summary?.absentCount ?? 0}
           </p>
-          <p className="mt-0.5 text-xs text-[var(--ui-text-secondary)] font-mono tabular-nums">
-            {summary?.unjustifiedAbsentCount ?? 0} non justifié(s) · {summary?.excusedCount ?? 0} justifié(s)
+          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+            {summary?.unjustifiedAbsentCount ?? 0} non justifié(s) ·{' '}
+            {summary?.excusedCount ?? 0} justifié(s)
           </p>
         </div>
 
-        <div className="px-5 py-3.5">
-          <p className="text-[11px] font-mono uppercase tracking-[0.06em] text-[var(--ui-text-secondary)]">
+        <div className="px-4 py-3.5 sm:px-6 sm:py-4">
+          <p className="text-[11px] font-mono uppercase tracking-[0.06em] text-slate-500 dark:text-slate-400">
             Présents pointés
           </p>
-          <p className="mt-1 text-xl sm:text-2xl font-bold text-emerald-600 dark:text-emerald-400 font-mono tabular-nums">
+          <p className="mt-1 text-xl sm:text-2xl font-bold text-emerald-700 dark:text-emerald-400 font-mono tabular-nums">
             {summaryQuery.isLoading ? '—' : summary?.presentCount ?? 0}
           </p>
-          <p className="mt-0.5 text-xs text-[var(--ui-text-secondary)] font-mono tabular-nums">
+          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
             sur {summary?.totalEnrolledStudents ?? 0} élève(s) inscrit(s)
           </p>
         </div>
 
-        <div className="px-5 py-3.5">
-          <p className="text-[11px] font-mono uppercase tracking-[0.06em] text-[var(--ui-text-secondary)]">
+        <div className="px-4 py-3.5 sm:px-6 sm:py-4">
+          <p className="text-[11px] font-mono uppercase tracking-[0.06em] text-slate-500 dark:text-slate-400">
             Retards signalés
           </p>
-          <p className="mt-1 text-xl sm:text-2xl font-bold text-[var(--ui-text)] font-mono tabular-nums">
+          <p className="mt-1 text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
             {summaryQuery.isLoading ? '—' : summary?.lateCount ?? 0}
           </p>
-          <p className="mt-0.5 text-xs text-[var(--ui-text-secondary)]">Arrivées tardives enregistrées</p>
+          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Arrivées tardives enregistrées</p>
         </div>
       </div>
 
-      {/* Filter bar */}
-      <div className="px-5 py-3 border-b border-[var(--ui-border-subtle)] flex flex-wrap items-center justify-between gap-3">
-        <span className="text-xs font-medium text-[var(--ui-text)]">
+      {/* Barre de filtre de la liste des absents */}
+      <div className="px-4 sm:px-6 py-3 border-b border-[#EFECE4] dark:border-[#1E2533] flex flex-wrap items-center justify-between gap-3">
+        <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
           Liste nominative des absents ({filteredAbsentees.length})
         </span>
-        <div className="flex items-center gap-1 p-0.5 bg-[var(--ui-surface-subtle)] border border-[var(--ui-border)] rounded-lg overflow-x-auto no-scrollbar max-w-full">
+        <div className="flex items-center gap-1 p-0.5 bg-[#F2EFE8] dark:bg-[#181F2C] rounded-lg overflow-x-auto no-scrollbar max-w-full">
           {(
             [
               { id: 'all', label: `Tous (${allAbsentees.length})` },
@@ -457,8 +443,8 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
               onClick={() => setStatusFilter(tab.id)}
               className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                 statusFilter === tab.id
-                  ? 'bg-[var(--ui-surface)] text-[var(--ui-text)] shadow-xs'
-                  : 'text-[var(--ui-text-secondary)] hover:text-[var(--ui-text)]'
+                  ? 'bg-white dark:bg-[#232B3B] text-slate-900 dark:text-slate-100 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
               }`}
             >
               {tab.label}
@@ -467,74 +453,83 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
         </div>
       </div>
 
+      {/* Corps : Tableau des absents */}
       {summaryQuery.isLoading ? (
-        <div className="p-5">
+        <div className="p-6">
           <TableSkeleton rows={4} cols={5} />
         </div>
       ) : summaryQuery.isError ? (
-        <div className="p-5">
+        <div className="p-6">
           <ErrorBanner
             message="Impossible de charger le suivi d’absentéisme."
             onRetry={() => summaryQuery.refetch()}
           />
         </div>
       ) : filteredAbsentees.length === 0 ? (
-        <div className="p-5">
-          <EmptyState
-            icon={<ClipboardCheck className="w-5 h-5" />}
-            title={
-              summary && summary.recordedCount === 0
-                ? 'Aucun appel enregistré pour cette date'
-                : 'Aucun élève absent sur ce filtre'
-            }
-            description={
-              summary && summary.recordedCount === 0
-                ? 'Démarrez l’appel d’une classe pour calculer automatiquement le taux d’absentéisme en temps réel.'
-                : 'Tous les élèves pointés correspondant aux filtres sont présents ou en règle.'
-            }
-            action={
-              canWrite && openClasses.length > 0 ? (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  leftIcon={<ClipboardCheck className="w-3.5 h-3.5" />}
-                  onClick={() => setRollDrawerOpen(true)}
-                >
-                  Faire l’appel d’une classe
-                </Button>
-              ) : undefined
-            }
-          />
+        <div className="px-6 py-10 text-center">
+          <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
+            {summary && summary.recordedCount === 0
+              ? 'Aucun appel enregistré pour cette date'
+              : 'Aucun élève absent sur ce filtre'}
+          </p>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+            {summary && summary.recordedCount === 0
+              ? 'Démarrez l’appel d’une classe pour calculer automatiquement le taux d’absentéisme et alerter la vie scolaire en temps réel.'
+              : 'Tous les élèves pointés correspondant aux filtres sont présents ou en règle.'}
+          </p>
+          {canWrite && openClasses.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setRollDrawerOpen(true)}
+              className="mt-4 inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/70 hover:bg-indigo-100 dark:hover:bg-indigo-950/80 rounded-md cursor-pointer"
+            >
+              <ClipboardCheck className="w-3.5 h-3.5" />
+              Faire l’appel d’une classe
+            </button>
+          )}
         </div>
       ) : (
         <>
-          <ul className="md:hidden divide-y divide-[var(--ui-border-subtle)]">
+          {/* Mobile card list */}
+          <ul className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
             {filteredAbsentees.map((item) => (
               <li key={item.attendanceId} className="p-4 space-y-2.5">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <Link
                       to={`/students?studentId=${item.studentId}`}
-                      className="text-sm font-semibold text-[var(--ui-text)] hover:text-indigo-600 dark:hover:text-indigo-400 block truncate"
+                      className="text-sm font-semibold text-slate-900 dark:text-slate-100 hover:text-indigo-600 dark:hover:text-indigo-400 block truncate"
                     >
                       {item.lastName} {item.firstName}
                     </Link>
-                    <p className="text-xs font-mono text-[var(--ui-text-secondary)]">
+                    <p className="text-xs font-mono text-slate-500 dark:text-slate-400">
                       {item.matricule} · {item.className}
                     </p>
                   </div>
-                  <Badge variant={item.isJustified || item.status === 'EXCUSED' ? 'success' : 'danger'}>
-                    {item.isJustified || item.status === 'EXCUSED' ? 'Justifiée' : 'Non justifiée'}
-                  </Badge>
+                  <div className="shrink-0">
+                    {item.isJustified || item.status === 'EXCUSED' ? (
+                      <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                        Justifiée
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-xs font-medium text-red-700 dark:text-red-300">
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                        Non justifiée
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 {item.reason && (
-                  <p className="text-xs text-[var(--ui-text-secondary)]">Motif : {item.reason}</p>
+                  <p className="text-xs text-slate-600 dark:text-slate-400">
+                    Motif : {item.reason}
+                  </p>
                 )}
 
                 {item.primaryGuardianPhone && (
-                  <p className="text-xs text-[var(--ui-text-secondary)] inline-flex items-center gap-1.5 font-mono tabular-nums">
-                    <Phone className="w-3 h-3 shrink-0" />
+                  <p className="text-xs text-slate-600 dark:text-slate-400 inline-flex items-center gap-1.5 font-mono tabular-nums">
+                    <Phone className="w-3 h-3 text-slate-400 shrink-0" />
                     <span className="font-sans">{item.primaryGuardianName} ·</span>
                     {item.primaryGuardianPhone}
                   </p>
@@ -543,22 +538,19 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
                 {canWrite && (
                   <div className="flex flex-wrap items-center gap-2 pt-1">
                     {!item.isJustified && (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        className="flex-1"
+                      <button
+                        type="button"
                         onClick={() => {
                           setJustifyTarget(item);
                           setJustifyReason(item.reason || '');
                         }}
+                        className="flex-1 min-h-[40px] px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md cursor-pointer"
                       >
                         Justifier
-                      </Button>
+                      </button>
                     )}
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="flex-1 text-emerald-700 dark:text-emerald-300"
+                    <button
+                      type="button"
                       disabled={updateAttendanceMutation.isPending}
                       onClick={() =>
                         updateAttendanceMutation.mutate({
@@ -567,98 +559,101 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
                           isJustified: false,
                         })
                       }
+                      className="flex-1 min-h-[40px] px-3 py-1.5 text-xs font-medium text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/70 rounded-md cursor-pointer"
                     >
                       Arrivé présent
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      size="sm"
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => setDeleteTarget(item)}
                       aria-label={`Supprimer le pointage de ${item.firstName} ${item.lastName}`}
-                      className="text-red-600 dark:text-red-400"
+                      className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center px-2.5 py-1.5 text-xs font-medium text-red-700 dark:text-red-400 bg-white dark:bg-slate-900 border border-red-200 dark:border-red-800/70 hover:bg-red-50 dark:hover:bg-red-950/50 rounded-md cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
-                    </Button>
+                    </button>
                   </div>
                 )}
               </li>
             ))}
           </ul>
 
+          {/* Desktop table */}
           <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-[var(--ui-border)] bg-[var(--ui-surface-subtle)]/70 text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ui-text-secondary)]">
-                  <th className="py-3 px-5">Élève</th>
-                  <th className="py-3 px-4">Classe</th>
-                  <th className="py-3 px-4">Statut</th>
-                  <th className="py-3 px-4">Motif</th>
-                  <th className="py-3 px-4">Responsable à contacter</th>
-                  {canWrite && <th className="py-3 px-5 text-right">Action</th>}
+                <tr className="border-b border-[#E5E2D9] dark:border-[#232B3B] bg-[#FAF9F5] dark:bg-[#151B27] text-[11px] font-mono uppercase tracking-[0.06em] text-slate-500 dark:text-slate-400">
+                  <th className="py-2.5 px-6 font-semibold">Élève</th>
+                  <th className="py-2.5 px-4 font-semibold">Classe</th>
+                  <th className="py-2.5 px-4 font-semibold">Statut</th>
+                  <th className="py-2.5 px-4 font-semibold">Motif</th>
+                  <th className="py-2.5 px-4 font-semibold">Responsable à contacter</th>
+                  {canWrite && <th className="py-2.5 px-6 text-right font-semibold">Action</th>}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[var(--ui-border-subtle)] text-[13px]">
+              <tbody className="divide-y divide-[#F0EEE8] dark:divide-[#1D2432] text-sm">
                 {filteredAbsentees.map((item) => (
-                  <tr key={item.attendanceId} className="hover:bg-[var(--ui-surface-subtle)]/60 transition-colors">
-                    <td className="py-3 px-5">
+                  <tr key={item.attendanceId} className="hover:bg-[#FAF9F5] dark:hover:bg-[#171E2C] transition-colors">
+                    <td className="py-3 px-6">
                       <Link
                         to={`/students?studentId=${item.studentId}`}
-                        className="font-medium text-[var(--ui-text)] hover:text-indigo-600 dark:hover:text-indigo-400"
+                        className="font-medium text-slate-900 dark:text-slate-100 hover:text-indigo-700 dark:hover:text-indigo-300"
                       >
                         {item.lastName} {item.firstName}
                       </Link>
-                      <p className="text-xs font-mono text-[var(--ui-text-secondary)]">{item.matricule}</p>
+                      <p className="text-xs font-mono text-slate-500 dark:text-slate-400">{item.matricule}</p>
                     </td>
-                    <td className="py-3 px-4 text-xs whitespace-nowrap">
-                      <span className="font-medium text-[var(--ui-text)]">{item.className}</span>
-                      <span className="text-[var(--ui-text-secondary)]"> · {item.levelName}</span>
+                    <td className="py-3 px-4 text-xs text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                      <span className="font-medium text-slate-900 dark:text-slate-100">{item.className}</span>
+                      <span className="text-slate-400"> · {item.levelName}</span>
                     </td>
                     <td className="py-3 px-4 text-xs whitespace-nowrap">
                       {item.isJustified || item.status === 'EXCUSED' ? (
-                        <Badge variant="success" icon={<CheckCircle2 className="w-3 h-3" />}>
+                        <span className="inline-flex items-center gap-1.5 font-medium text-emerald-800 dark:text-emerald-300">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                           Absence justifiée
-                        </Badge>
+                        </span>
                       ) : (
-                        <Badge variant="danger" icon={<AlertCircle className="w-3 h-3" />}>
+                        <span className="inline-flex items-center gap-1.5 font-medium text-red-800 dark:text-red-300">
+                          <AlertCircle className="w-3.5 h-3.5 text-red-600 dark:text-red-400 shrink-0" />
                           Non justifiée
-                        </Badge>
+                        </span>
                       )}
                     </td>
-                    <td className="py-3 px-4 text-xs text-[var(--ui-text-secondary)] max-w-xs truncate">
+                    <td className="py-3 px-4 text-xs text-slate-600 dark:text-slate-400 max-w-xs truncate">
                       {item.reason || '—'}
                     </td>
                     <td className="py-3 px-4 text-xs">
                       {item.primaryGuardianPhone ? (
                         <div>
-                          <p className="font-medium text-[var(--ui-text)]">{item.primaryGuardianName}</p>
-                          <p className="font-mono text-[var(--ui-text-secondary)] tabular-nums inline-flex items-center gap-1">
+                          <p className="font-medium text-slate-800 dark:text-slate-200">
+                            {item.primaryGuardianName}
+                          </p>
+                          <p className="font-mono text-slate-500 dark:text-slate-400 tabular-nums inline-flex items-center gap-1">
                             <Phone className="w-3 h-3" />
                             {item.primaryGuardianPhone}
                           </p>
                         </div>
                       ) : (
-                        <span className="text-[var(--ui-text-secondary)]">Non renseigné</span>
+                        <span className="text-slate-400">Non renseigné</span>
                       )}
                     </td>
                     {canWrite && (
-                      <td className="py-3 px-5 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center gap-1.5">
+                      <td className="py-3 px-6 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-2">
                           {!item.isJustified && (
-                            <Button
-                              variant="secondary"
-                              size="xs"
+                            <button
+                              type="button"
                               onClick={() => {
                                 setJustifyTarget(item);
                                 setJustifyReason(item.reason || '');
                               }}
+                              className="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded cursor-pointer"
                             >
                               Justifier
-                            </Button>
+                            </button>
                           )}
-                          <Button
-                            variant="outline"
-                            size="xs"
-                            className="text-emerald-700 dark:text-emerald-300"
+                          <button
+                            type="button"
                             disabled={updateAttendanceMutation.isPending}
                             onClick={() =>
                               updateAttendanceMutation.mutate({
@@ -667,18 +662,19 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
                                 isJustified: false,
                               })
                             }
+                            className="px-2.5 py-1 text-xs font-medium text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/70 hover:bg-emerald-100 dark:hover:bg-emerald-950/70 rounded cursor-pointer"
                           >
                             Arrivé présent
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="xs"
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => setDeleteTarget(item)}
                             aria-label={`Supprimer le pointage de ${item.firstName} ${item.lastName}`}
-                            className="text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40"
+                            title="Supprimer ce pointage"
+                            className="inline-flex items-center justify-center p-1.5 text-red-700 dark:text-red-400 bg-white dark:bg-slate-900 border border-red-200 dark:border-red-800/70 hover:bg-red-50 dark:hover:bg-red-950/50 rounded cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
-                          </Button>
+                          </button>
                         </div>
                       </td>
                     )}
@@ -690,7 +686,7 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
         </>
       )}
 
-      {/* Roll Call Drawer */}
+      {/* Tiroir latéral : Saisir l'appel d'une classe */}
       <DetailDrawer
         open={rollDrawerOpen}
         onClose={() => setRollDrawerOpen(false)}
@@ -698,27 +694,36 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
         subtitle={`Date du relevé : ${selectedDate}`}
         footer={
           <>
-            <Button variant="secondary" onClick={() => setRollDrawerOpen(false)}>
-              Fermer
-            </Button>
-            <Button
-              variant="primary"
-              loading={saveRollMutation.isPending}
-              disabled={!rollQuery.data || rollQuery.data.students.length === 0}
-              onClick={() => saveRollMutation.mutate()}
+            <button
+              type="button"
+              onClick={() => setRollDrawerOpen(false)}
+              className="px-4 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-md cursor-pointer"
             >
-              Valider l’appel
-            </Button>
+              Fermer
+            </button>
+            <button
+              type="button"
+              disabled={
+                saveRollMutation.isPending ||
+                !rollQuery.data ||
+                rollQuery.data.students.length === 0
+              }
+              onClick={() => saveRollMutation.mutate()}
+              className="px-4 py-2 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md cursor-pointer disabled:opacity-50"
+            >
+              {saveRollMutation.isPending ? 'Enregistrement...' : 'Valider l’appel'}
+            </button>
           </>
         }
       >
         <div className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <FormField label="Classe" htmlFor="dash-roll-class">
-              <Select
-                id="dash-roll-class"
+            <div>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Classe</label>
+              <select
                 value={rollClassId}
                 onChange={(e) => setRollClassId(Number(e.target.value))}
+                className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md"
               >
                 {openClasses.length === 0 && <option value={0}>Aucune classe ouverte</option>}
                 {openClasses.map((c) => (
@@ -726,40 +731,42 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
                     {c.name} ({c.enrolledCount} élèves)
                   </option>
                 ))}
-              </Select>
-            </FormField>
-            <FormField label="Date" htmlFor="dash-roll-date">
-              <Input
-                id="dash-roll-date"
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Date</label>
+              <input
                 type="date"
                 value={selectedDate}
                 onChange={(e) => e.target.value && setSelectedDate(e.target.value)}
-                className="font-mono"
+                className="w-full px-3 py-2 text-sm font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md"
               />
-            </FormField>
+            </div>
           </div>
 
           {rollQuery.isLoading ? (
             <TableSkeleton rows={5} cols={3} />
           ) : rollQuery.data && rollQuery.data.students.length === 0 ? (
-            <EmptyState
-              title="Aucun élève inscrit dans cette classe"
-              description="Affectez d’abord des élèves depuis le module Élèves."
-            />
+            <div className="py-8 text-center border border-dashed border-slate-200 dark:border-slate-700/80 rounded-md">
+              <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                Aucun élève inscrit dans cette classe
+              </p>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                Affectez d’abord des élèves depuis le module Élèves.
+              </p>
+            </div>
           ) : (
-            <div className="divide-y divide-[var(--ui-border-subtle)] border border-[var(--ui-border)] rounded-xl overflow-hidden">
+            <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-700/80 rounded-md">
               {rollQuery.data?.students.map((st) => {
                 const draft = rollDraft[st.studentId] ?? { status: 'PRESENT', reason: '' };
                 return (
-                  <div key={st.studentId} className="p-3.5 space-y-2.5 bg-[var(--ui-surface)]">
+                  <div key={st.studentId} className="p-3.5 space-y-2.5">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                       <div>
-                        <p className="text-sm font-semibold text-[var(--ui-text)]">
+                        <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                           {st.lastName} {st.firstName}
                         </p>
-                        <p className="text-xs font-mono text-[var(--ui-text-secondary)]">
-                          {st.matricule}
-                        </p>
+                        <p className="text-xs font-mono text-slate-500 dark:text-slate-400">{st.matricule}</p>
                       </div>
                       <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5 sm:gap-1">
                         {STATUS_BUTTONS.map((btn) => (
@@ -772,10 +779,10 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
                                 [st.studentId]: { ...draft, status: btn.value },
                               }))
                             }
-                            className={`min-h-[36px] sm:min-h-0 px-2.5 py-1.5 sm:py-1 text-xs font-medium border rounded-md transition-colors cursor-pointer ${
+                            className={`min-h-[40px] sm:min-h-0 px-2.5 py-1.5 sm:py-1 text-xs font-medium border rounded transition-colors cursor-pointer ${
                               draft.status === btn.value
                                 ? btn.activeClass
-                                : 'bg-[var(--ui-surface)] text-[var(--ui-text-secondary)] border-[var(--ui-border)] hover:bg-[var(--ui-surface-subtle)]'
+                                : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70'
                             }`}
                           >
                             {btn.label}
@@ -784,8 +791,7 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
                       </div>
                     </div>
                     {draft.status !== 'PRESENT' && (
-                      <Input
-                        controlSize="sm"
+                      <input
                         type="text"
                         value={draft.reason}
                         onChange={(e) =>
@@ -795,6 +801,7 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
                           }))
                         }
                         placeholder="Motif ou observation (ex: Certificat médical, transport...)"
+                        className="w-full px-2.5 py-1.5 text-xs bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                       />
                     )}
                   </div>
@@ -805,51 +812,62 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
         </div>
       </DetailDrawer>
 
-      {/* Quick Justify Modal */}
-      <Modal
-        open={Boolean(justifyTarget)}
-        onClose={() => setJustifyTarget(null)}
-        size="md"
-        title={
-          justifyTarget
-            ? `Justifier l’absence de ${justifyTarget.firstName} ${justifyTarget.lastName}`
-            : 'Justifier une absence'
-        }
-        subtitle={justifyTarget ? `${justifyTarget.className} · ${selectedDate}` : undefined}
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setJustifyTarget(null)}>
-              Annuler
-            </Button>
-            <Button
-              variant="primary"
-              loading={updateAttendanceMutation.isPending}
-              onClick={() =>
-                justifyTarget &&
-                updateAttendanceMutation.mutate({
-                  attendanceId: justifyTarget.attendanceId,
-                  status: 'EXCUSED',
-                  isJustified: true,
-                  reason: justifyReason.trim(),
-                })
-              }
-            >
-              Enregistrer le justificatif
-            </Button>
-          </>
-        }
-      >
-        <FormField label="Motif du justificatif" htmlFor="dash-justify-reason">
-          <Input
-            id="dash-justify-reason"
-            type="text"
-            value={justifyReason}
-            onChange={(e) => setJustifyReason(e.target.value)}
-            leftIcon={<Clock className="w-3.5 h-3.5" />}
-            placeholder="ex: Certificat médical, rendez-vous familial..."
-          />
-        </FormField>
-      </Modal>
+      {/* Modal Justification rapide */}
+      {justifyTarget && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/65 backdrop-blur-[2px] p-0 sm:p-4 animate-fade-in">
+          <div className="w-full sm:max-w-md bg-white dark:bg-[#121721] border-t sm:border border-[#E5E2D9] dark:border-[#232B3B] rounded-t-2xl sm:rounded-2xl shadow-2xl p-5 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pb-6 space-y-4 animate-slide-up">
+            <div className="flex items-start gap-3">
+              <Clock className="w-5 h-5 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" />
+              <div>
+                <h3 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+                  Justifier l’absence de {justifyTarget.firstName} {justifyTarget.lastName}
+                </h3>
+                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                  {justifyTarget.className} · {selectedDate}
+                </p>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                Motif du justificatif
+              </label>
+              <input
+                type="text"
+                value={justifyReason}
+                onChange={(e) => setJustifyReason(e.target.value)}
+                placeholder="ex: Certificat médical, rendez-vous familial..."
+                className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-sm bg-[#FAF9F5] dark:bg-[#181F2C] border border-[#E5E2D9] dark:border-[#252E3F] rounded-lg"
+              />
+            </div>
+
+            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setJustifyTarget(null)}
+                className="min-h-[44px] sm:min-h-0 px-4 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 border border-[#E5E2D9] dark:border-[#252E3F] rounded-lg cursor-pointer"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                disabled={updateAttendanceMutation.isPending}
+                onClick={() =>
+                  updateAttendanceMutation.mutate({
+                    attendanceId: justifyTarget.attendanceId,
+                    status: 'EXCUSED',
+                    isJustified: true,
+                    reason: justifyReason.trim(),
+                  })
+                }
+                className="min-h-[44px] sm:min-h-0 px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg cursor-pointer"
+              >
+                Enregistrer le justificatif
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <ConfirmModal
         open={Boolean(deleteTarget)}
@@ -865,6 +883,6 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
         onConfirm={() => deleteTarget && deleteAttendanceMutation.mutate(deleteTarget.attendanceId)}
         onCancel={() => setDeleteTarget(null)}
       />
-    </Card>
+    </section>
   );
 }

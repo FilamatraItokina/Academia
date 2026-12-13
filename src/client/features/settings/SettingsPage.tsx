@@ -1,28 +1,12 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Database, Download, FileCode2, HardDrive, Moon, Palette, Save, Sun } from 'lucide-react';
+import { Database, Download, FileCode2, HardDrive, Save } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { AppLayout } from '../../components/layout/AppLayout.tsx';
-import {
-  Badge,
-  Button,
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-  ErrorBanner,
-  FormField,
-  FormSection,
-  Input,
-  Select,
-  TableSkeleton,
-} from '../../components/ui/index.ts';
+import { ErrorBanner, TableSkeleton } from '../../components/ui/States.tsx';
 import { useAuth } from '../../context/AuthContext.tsx';
-import { PALETTE_OPTIONS, useTheme } from '../../context/ThemeContext.tsx';
-import { useToast } from '../../context/ToastContext.tsx';
 import { getDesktopInfo, saveBinaryFile, type DesktopInfo } from '../../lib/tauri.ts';
 import { apiFetch, apiFetchBlob, ApiClientError } from '../../services/apiClient.ts';
 import type { SchoolSettings } from '../../types/api.ts';
@@ -47,12 +31,11 @@ interface OpenApiResponse {
 
 export function SettingsPage() {
   const { hasPermission } = useAuth();
-  const { theme, setTheme, palette, setPalette, isDark } = useTheme();
-  const toast = useToast();
   const queryClient = useQueryClient();
   const canManage = hasPermission('settings:manage');
 
   const [activeTab, setActiveTab] = useState<'general' | 'openapi'>('general');
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [backingUp, setBackingUp] = useState(false);
   const [desktopInfo, setDesktopInfo] = useState<DesktopInfo | null>(null);
 
@@ -118,47 +101,70 @@ export function SettingsPage() {
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['settings'] });
-      toast.success('Les paramètres de l’établissement ont été enregistrés.');
+      setFeedback({
+        type: 'success',
+        text: 'Les paramètres de l’établissement ont été enregistrés.',
+      });
     },
     onError: (err) => {
-      toast.error(err instanceof ApiClientError ? err.message : 'Erreur lors de l’enregistrement.');
+      setFeedback({
+        type: 'error',
+        text: err instanceof ApiClientError ? err.message : 'Erreur lors de l’enregistrement.',
+      });
     },
   });
 
   return (
-    <AppLayout
-      title="Paramètres de l’établissement"
-      subtitle="Identité, découpage académique, palette visuelle, sauvegarde SQLite et API"
-      actions={
-        <div className="flex items-center gap-1 p-1 bg-[var(--ui-surface-subtle)] border border-[var(--ui-border)] rounded-lg overflow-x-auto no-scrollbar max-w-full">
-          <button
-            type="button"
-            onClick={() => setActiveTab('general')}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
-              activeTab === 'general'
-                ? 'bg-[var(--ui-surface)] text-[var(--ui-text)] shadow-xs'
-                : 'text-[var(--ui-text-secondary)] hover:text-[var(--ui-text)]'
-            }`}
-          >
-            Configuration générale
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('openapi')}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
-              activeTab === 'openapi'
-                ? 'bg-[var(--ui-surface)] text-[var(--ui-text)] shadow-xs'
-                : 'text-[var(--ui-text-secondary)] hover:text-[var(--ui-text)]'
-            }`}
-          >
-            Documentation API
-          </button>
-        </div>
-      }
-    >
+    <AppLayout>
       <div className="space-y-6">
-        {activeTab === 'general' &&
-          (settingsQuery.isLoading ? (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Paramètres de l’établissement</h1>
+            <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+              Identité, découpage des périodes académiques, barème de notation et documentation API.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-1 p-1 bg-slate-200/70 dark:bg-slate-800 rounded-md overflow-x-auto no-scrollbar max-w-full shrink-0 self-start sm:self-auto">
+            <button
+              type="button"
+              onClick={() => setActiveTab('general')}
+              className={`px-3 py-1.5 min-h-[36px] text-xs font-medium rounded transition-colors whitespace-nowrap cursor-pointer ${
+                activeTab === 'general'
+                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+              }`}
+            >
+              Configuration générale
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('openapi')}
+              className={`px-3 py-1.5 min-h-[36px] text-xs font-medium rounded transition-colors whitespace-nowrap cursor-pointer ${
+                activeTab === 'openapi'
+                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+              }`}
+            >
+              Documentation API
+            </button>
+          </div>
+        </div>
+
+        {feedback && activeTab === 'general' && (
+          <div
+            className={`px-4 py-3 rounded-lg border text-sm ${
+              feedback.type === 'success'
+                ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800/70 text-emerald-900 dark:text-emerald-200'
+                : 'bg-red-50 dark:bg-red-950/50 border-red-200 dark:border-red-800/70 text-red-900 dark:text-red-200'
+            }`}
+          >
+            {feedback.text}
+          </div>
+        )}
+
+        {activeTab === 'general' && (
+          settingsQuery.isLoading ? (
             <TableSkeleton rows={4} cols={2} />
           ) : settingsQuery.isError ? (
             <ErrorBanner
@@ -166,302 +172,246 @@ export function SettingsPage() {
               onRetry={() => settingsQuery.refetch()}
             />
           ) : (
-            <>
-              <Card>
-                <CardContent className="p-5 sm:p-6">
-                  <form
-                    onSubmit={form.handleSubmit((vals) => saveMutation.mutate(vals))}
-                    className="space-y-6"
-                  >
-                    <FormSection
-                      title="Identité & Système scolaire"
-                      description="Ces informations figurent sur les bulletins officiels et l’en-tête de l’application."
-                    >
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
-                        <FormField
-                          label="Nom officiel de l’établissement"
-                          required
-                          htmlFor="set-schoolName"
-                          error={form.formState.errors.schoolName?.message}
-                        >
-                          <Input
-                            id="set-schoolName"
-                            type="text"
-                            disabled={!canManage}
-                            hasError={Boolean(form.formState.errors.schoolName)}
-                            {...form.register('schoolName')}
-                          />
-                        </FormField>
-
-                        <FormField label="Type d’établissement" htmlFor="set-schoolType">
-                          <Select
-                            id="set-schoolType"
-                            disabled={!canManage}
-                            {...form.register('schoolType')}
-                          >
-                            <option value="COLLEGE">Collège</option>
-                            <option value="LYCEE">Lycée</option>
-                            <option value="LYCEE_COLLEGE">Collège &amp; Lycée</option>
-                          </Select>
-                        </FormField>
-
-                        <FormField label="Système de périodes scolaires" htmlFor="set-system">
-                          <Select
-                            id="set-system"
-                            disabled={!canManage}
-                            {...form.register('academicSystem')}
-                          >
-                            <option value="TRIMESTER">Trimestres (3 périodes / an)</option>
-                            <option value="SEMESTER">Semestres (2 périodes / an)</option>
-                          </Select>
-                        </FormField>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                          <FormField label="Barème par défaut" htmlFor="set-scale">
-                            <Input
-                              id="set-scale"
-                              type="number"
-                              disabled={!canManage}
-                              className="font-mono tabular-nums"
-                              {...form.register('gradingScale', { valueAsNumber: true })}
-                            />
-                          </FormField>
-
-                          <FormField label="Devise (ISO)" htmlFor="set-currency">
-                            <Input
-                              id="set-currency"
-                              type="text"
-                              disabled={!canManage}
-                              className="font-mono uppercase"
-                              {...form.register('currency')}
-                            />
-                          </FormField>
-                        </div>
-                      </div>
-                    </FormSection>
-
-                    <FormSection
-                      title="Coordonnées administratives"
-                      description="Adresse, téléphone et courriel de contact de l’établissement."
-                    >
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
-                        <FormField
-                          label="E-mail administratif"
-                          htmlFor="set-email"
-                          error={form.formState.errors.email?.message}
-                        >
-                          <Input
-                            id="set-email"
-                            type="email"
-                            disabled={!canManage}
-                            hasError={Boolean(form.formState.errors.email)}
-                            {...form.register('email')}
-                          />
-                        </FormField>
-
-                        <FormField label="Téléphone" htmlFor="set-phone">
-                          <Input
-                            id="set-phone"
-                            type="text"
-                            disabled={!canManage}
-                            {...form.register('phone')}
-                          />
-                        </FormField>
-
-                        <div className="md:col-span-2">
-                          <FormField label="Adresse postale" htmlFor="set-address">
-                            <Input
-                              id="set-address"
-                              type="text"
-                              disabled={!canManage}
-                              {...form.register('address')}
-                            />
-                          </FormField>
-                        </div>
-                      </div>
-                    </FormSection>
-
-                    {canManage && (
-                      <div className="pt-4 border-t border-[var(--ui-border-subtle)] flex justify-end">
-                        <Button
-                          type="submit"
-                          variant="primary"
-                          loading={saveMutation.isPending}
-                          leftIcon={<Save className="w-4 h-4" />}
-                          className="w-full sm:w-auto"
-                        >
-                          Enregistrer les paramètres
-                        </Button>
-                      </div>
-                    )}
-                  </form>
-                </CardContent>
-              </Card>
-
-              {/* Appearance & Theme Settings */}
-              <Card>
-                <CardHeader>
-                  <div className="flex items-center gap-2">
-                    <Palette className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                    <CardTitle>Interface &amp; Thème visuel</CardTitle>
-                  </div>
-                  <CardDescription>
-                    Sélectionnez le thème et la palette colorimétrique utilisés sur ce poste.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                      variant={theme === 'light' ? 'primary' : 'secondary'}
-                      size="sm"
-                      leftIcon={<Sun className="w-3.5 h-3.5" />}
-                      onClick={() => setTheme('light')}
-                    >
-                      Mode clair
-                    </Button>
-                    <Button
-                      variant={theme === 'dark' ? 'primary' : 'secondary'}
-                      size="sm"
-                      leftIcon={<Moon className="w-3.5 h-3.5" />}
-                      onClick={() => setTheme('dark')}
-                    >
-                      Mode sombre
-                    </Button>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                    {PALETTE_OPTIONS.map((opt) => {
-                      const active = palette === opt.key;
-                      return (
-                        <button
-                          key={opt.key}
-                          type="button"
-                          onClick={() => setPalette(opt.key)}
-                          className={`flex items-center justify-between gap-2.5 p-3 rounded-xl border text-left transition-colors cursor-pointer ${
-                            active
-                              ? 'bg-indigo-50/70 dark:bg-indigo-950/40 border-indigo-400 dark:border-indigo-600'
-                              : 'bg-[var(--ui-surface)] border-[var(--ui-border)] hover:bg-[var(--ui-surface-subtle)]'
-                          }`}
-                        >
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <span
-                              className="w-3.5 h-3.5 rounded-full shrink-0 ring-2 ring-black/10 dark:ring-white/15"
-                              style={{ backgroundColor: isDark ? opt.darkSwatch : opt.swatch }}
-                              aria-hidden="true"
-                            />
-                            <span className="text-xs font-semibold text-[var(--ui-text)] truncate">
-                              {opt.label}
-                            </span>
-                          </div>
-                          {active && (
-                            <Check className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </CardContent>
-              </Card>
-
-              {/* SQLite Backup Card */}
-              <Card className="p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="flex items-start gap-3">
-                  <div className="p-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 shrink-0">
-                    {desktopInfo ? (
-                      <HardDrive className="w-5 h-5" />
-                    ) : (
-                      <Database className="w-5 h-5" />
-                    )}
-                  </div>
-                  <div className="space-y-1">
-                    <h2 className="text-sm font-semibold text-[var(--ui-text)]">
-                      Base de données SQLite &amp; Sauvegarde locale
-                    </h2>
-                    <p className="text-xs text-[var(--ui-text-secondary)]">
-                      Moteur actif :{' '}
-                      <span className="font-mono font-semibold text-[var(--ui-text)]">
-                        {runtimeInfoQuery.data?.engine?.toUpperCase() || 'SQLITE'} (WAL)
-                      </span>
-                      {desktopInfo ? ` · Logiciel bureau v${desktopInfo.version}` : ''}
+            <form
+              onSubmit={form.handleSubmit((vals) => saveMutation.mutate(vals))}
+              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg p-4 sm:p-6 space-y-6"
+            >
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Nom officiel de l’établissement
+                  </label>
+                  <input
+                    type="text"
+                    disabled={!canManage}
+                    {...form.register('schoolName')}
+                    className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md disabled:bg-slate-50 dark:disabled:bg-slate-800/50 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                  {form.formState.errors.schoolName && (
+                    <p className="mt-1 text-xs text-red-700 dark:text-red-400">
+                      {form.formState.errors.schoolName.message}
                     </p>
-                    {desktopInfo?.dbPath && (
-                      <p className="text-[11px] font-mono text-[var(--ui-text-secondary)] break-all">
-                        Fichier local : {desktopInfo.dbPath}
-                      </p>
-                    )}
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Type d’établissement
+                  </label>
+                  <select
+                    disabled={!canManage}
+                    {...form.register('schoolType')}
+                    className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md disabled:bg-slate-50 dark:disabled:bg-slate-800/50 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  >
+                    <option value="COLLEGE">Collège</option>
+                    <option value="LYCEE">Lycée</option>
+                    <option value="LYCEE_COLLEGE">Collège & Lycée</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Système de périodes scolaires
+                  </label>
+                  <select
+                    disabled={!canManage}
+                    {...form.register('academicSystem')}
+                    className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md disabled:bg-slate-50 dark:disabled:bg-slate-800/50 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  >
+                    <option value="TRIMESTER">Trimestres (3 périodes / an)</option>
+                    <option value="SEMESTER">Semestres (2 périodes / an)</option>
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      Barème par défaut
+                    </label>
+                    <input
+                      type="number"
+                      disabled={!canManage}
+                      {...form.register('gradingScale', { valueAsNumber: true })}
+                      className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm font-mono tabular-nums bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md disabled:bg-slate-50 dark:disabled:bg-slate-800/50 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      Devise (ISO)
+                    </label>
+                    <input
+                      type="text"
+                      disabled={!canManage}
+                      {...form.register('currency')}
+                      className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm font-mono uppercase bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md disabled:bg-slate-50 dark:disabled:bg-slate-800/50 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
                   </div>
                 </div>
 
-                {canManage && (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    loading={backingUp}
-                    leftIcon={<Download className="w-3.5 h-3.5" />}
-                    onClick={async () => {
-                      setBackingUp(true);
-                      try {
-                        const blob = await apiFetchBlob('/settings/database-backup');
-                        const filename = `academia-backup-${new Date().toISOString().slice(0, 10)}.db`;
-                        const saved = await saveBinaryFile(blob, filename);
-                        if (saved) {
-                          toast.success('Sauvegarde SQLite exportée avec succès.');
-                        }
-                      } catch (err) {
-                        toast.error(
-                          err instanceof ApiClientError
-                            ? err.message
-                            : 'Impossible d’exporter la sauvegarde SQLite.'
-                        );
-                      } finally {
-                        setBackingUp(false);
-                      }
-                    }}
-                    className="shrink-0"
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    E-mail administratif
+                  </label>
+                  <input
+                    type="email"
+                    disabled={!canManage}
+                    {...form.register('email')}
+                    className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md disabled:bg-slate-50 dark:disabled:bg-slate-800/50 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                  {form.formState.errors.email && (
+                    <p className="mt-1 text-xs text-red-700 dark:text-red-400">
+                      {form.formState.errors.email.message}
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Téléphone
+                  </label>
+                  <input
+                    type="text"
+                    disabled={!canManage}
+                    {...form.register('phone')}
+                    className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md disabled:bg-slate-50 dark:disabled:bg-slate-800/50 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+
+                <div className="md:col-span-2">
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Adresse postale
+                  </label>
+                  <input
+                    type="text"
+                    disabled={!canManage}
+                    {...form.register('address')}
+                    className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md disabled:bg-slate-50 dark:disabled:bg-slate-800/50 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+              </div>
+
+              {canManage && (
+                <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={saveMutation.isPending}
+                    className="inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 w-full sm:w-auto text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md transition-colors cursor-pointer disabled:opacity-60"
                   >
-                    Exporter sauvegarde (.db)
-                  </Button>
+                    <Save className="w-4 h-4 shrink-0" />
+                    {saveMutation.isPending ? 'Enregistrement...' : 'Enregistrer les paramètres'}
+                  </button>
+                </div>
+              )}
+            </form>
+          )
+        )}
+
+        {activeTab === 'general' && !settingsQuery.isLoading && !settingsQuery.isError && (
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="p-2.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 shrink-0">
+                {desktopInfo ? (
+                  <HardDrive className="w-5 h-5" />
+                ) : (
+                  <Database className="w-5 h-5" />
                 )}
-              </Card>
-            </>
-          ))}
+              </div>
+              <div className="space-y-1">
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  Base de données SQLite &amp; Sauvegarde locale
+                </h2>
+                <p className="text-xs text-slate-600 dark:text-slate-400">
+                  Moteur actif :{' '}
+                  <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">
+                    {runtimeInfoQuery.data?.engine?.toUpperCase() || 'SQLITE'} (WAL)
+                  </span>
+                  {desktopInfo ? ` · Logiciel bureau v${desktopInfo.version}` : ''}
+                </p>
+                {desktopInfo?.dbPath && (
+                  <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400 break-all">
+                    Fichier local : {desktopInfo.dbPath}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {canManage && (
+              <button
+                type="button"
+                disabled={backingUp}
+                onClick={async () => {
+                  setBackingUp(true);
+                  setFeedback(null);
+                  try {
+                    const blob = await apiFetchBlob('/settings/database-backup');
+                    const filename = `academia-backup-${new Date().toISOString().slice(0, 10)}.db`;
+                    const saved = await saveBinaryFile(blob, filename);
+                    if (saved) {
+                      setFeedback({
+                        type: 'success',
+                        text: 'Sauvegarde SQLite exportée avec succès.',
+                      });
+                    }
+                  } catch (err) {
+                    setFeedback({
+                      type: 'error',
+                      text:
+                        err instanceof ApiClientError
+                          ? err.message
+                          : 'Impossible d’exporter la sauvegarde SQLite.',
+                    });
+                  } finally {
+                    setBackingUp(false);
+                  }
+                }}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-xs font-semibold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/70 hover:bg-indigo-100 dark:hover:bg-indigo-950/80 rounded-md whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
+              >
+                <Download className="w-3.5 h-3.5 shrink-0" />
+                {backingUp ? 'Export en cours...' : 'Exporter sauvegarde (.db)'}
+              </button>
+            )}
+          </div>
+        )}
 
         {activeTab !== 'general' && (
-          <Card className="p-5 sm:p-6 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 pb-4 border-b border-[var(--ui-border-subtle)]">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg p-4 sm:p-6 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
               <div className="flex items-start sm:items-center gap-2.5">
                 <FileCode2 className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5 sm:mt-0" />
                 <div>
-                  <h2 className="text-sm font-semibold text-[var(--ui-text)]">
+                  <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                     Spécification OpenAPI 3.0 (/api/v1)
                   </h2>
-                  <p className="text-xs text-[var(--ui-text-secondary)]">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
                     Endpoints REST actifs et schémas de sécurité Bearer JWT
                   </p>
                 </div>
               </div>
-              <Button
-                variant="secondary"
-                size="sm"
-                leftIcon={<Download className="w-3.5 h-3.5" />}
+              <button
+                type="button"
                 onClick={async () => {
                   try {
                     const blob = await apiFetchBlob('/docs/openapi.json');
                     await saveBinaryFile(blob, 'academia-openapi.json');
-                    toast.success('Spécification OpenAPI téléchargée.');
                   } catch {
-                    toast.error('Impossible de télécharger la spécification OpenAPI.');
+                    setFeedback({
+                      type: 'error',
+                      text: 'Impossible de télécharger la spécification OpenAPI.',
+                    });
                   }
                 }}
+                className="inline-flex items-center justify-center sm:justify-start gap-1.5 px-3 py-2 sm:p-0 min-h-[40px] sm:min-h-0 rounded-md sm:rounded-none border border-slate-200 dark:border-slate-700 sm:border-0 text-xs font-mono text-indigo-600 dark:text-indigo-400 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
               >
+                <Download className="w-3.5 h-3.5 shrink-0" />
                 Télécharger openapi.json
-              </Button>
+              </button>
             </div>
 
             {openApiQuery.isLoading ? (
               <TableSkeleton rows={5} cols={3} />
             ) : openApiQuery.data ? (
-              <div className="divide-y divide-[var(--ui-border-subtle)]">
+              <div className="divide-y divide-slate-100 dark:divide-slate-800">
                 {Object.entries(openApiQuery.data.paths).map(([path, methods]) =>
                   Object.entries(methods).map(([method, meta]) => (
                     <div
@@ -469,22 +419,20 @@ export function SettingsPage() {
                       className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-4"
                     >
                       <div className="flex items-start sm:items-center gap-3 min-w-0">
-                        <Badge variant="primary" className="w-16 justify-center font-mono uppercase">
+                        <span className="text-xs font-mono font-semibold uppercase text-indigo-700 dark:text-indigo-300 w-14 shrink-0">
                           {method}
-                        </Badge>
-                        <span className="text-xs font-mono text-[var(--ui-text)] break-all sm:truncate">
+                        </span>
+                        <span className="text-xs font-mono text-slate-900 dark:text-slate-100 break-all sm:truncate">
                           /api/v1{path}
                         </span>
                       </div>
-                      <span className="text-xs text-[var(--ui-text-secondary)] sm:text-right">
-                        {meta.summary}
-                      </span>
+                      <span className="text-xs text-slate-600 dark:text-slate-400 sm:text-right">{meta.summary}</span>
                     </div>
                   ))
                 )}
               </div>
             ) : null}
-          </Card>
+          </div>
         )}
       </div>
     </AppLayout>

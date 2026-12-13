@@ -7,30 +7,24 @@ import {
   Clock,
   Copy,
   Edit3,
+  GraduationCap,
   Layers,
   Plus,
   Printer,
   Trash2,
   UserCheck,
   Users,
+  X,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AppLayout } from '../../components/layout/AppLayout.tsx';
 import {
-  Badge,
-  Button,
-  Card,
-  CardContent,
   ConfirmModal,
   EmptyState,
   ErrorBanner,
-  FormField,
-  Input,
-  Modal,
-  Select,
   TableSkeleton,
-} from '../../components/ui/index.ts';
+} from '../../components/ui/States.tsx';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { useToast } from '../../context/ToastContext.tsx';
 import { apiFetch, ApiClientError } from '../../services/apiClient.ts';
@@ -64,8 +58,8 @@ const SLOT_TYPE_LABELS: Record<SlotType, string> = {
   EXAM_PREP: 'Révision',
 };
 
-const GRID_START_HOUR = 7;
-const GRID_END_HOUR = 19;
+const GRID_START_HOUR = 7; // 07:00
+const GRID_END_HOUR = 19; // 19:00
 const HOUR_HEIGHT_PX = 62;
 
 function toMinutes(hhmm: string): number {
@@ -128,9 +122,9 @@ function getDepartmentPalette(department: string): {
     };
   }
   return {
-    card: 'bg-[var(--ui-surface-subtle)] border-[var(--ui-border)] hover:border-[var(--ui-accent)]/60',
-    accent: 'bg-[var(--ui-text-secondary)]',
-    codeText: 'text-[var(--ui-text-secondary)]',
+    card: 'bg-slate-50/95 dark:bg-slate-900/80 border-slate-200 dark:border-slate-700/80 hover:border-slate-400 dark:hover:border-slate-500',
+    accent: 'bg-slate-600 dark:bg-slate-400',
+    codeText: 'text-slate-700 dark:text-slate-300',
   };
 }
 
@@ -164,7 +158,7 @@ function WeeklyScheduleGrid({
   onEmptyCellClick,
 }: WeeklyGridProps) {
   const [mobileDay, setMobileDay] = useState<number>(() => {
-    const today = new Date().getDay();
+    const today = new Date().getDay(); // 0=Sun, 1=Mon...6=Sat
     return today >= 1 && today <= 6 ? today : 1;
   });
 
@@ -193,8 +187,9 @@ function WeeklyScheduleGrid({
 
   return (
     <div className="space-y-4">
+      {/* Mobile Day Selector (< lg) */}
       <div className="lg:hidden space-y-3">
-        <div className="grid grid-cols-6 gap-1.5 bg-[var(--ui-surface-subtle)] p-1.5 rounded-[var(--radius-lg)] border border-[var(--ui-border)]">
+        <div className="grid grid-cols-6 gap-1.5 bg-[#F7F6F2] dark:bg-[#0D1119] p-1.5 rounded-xl border border-[#E5E2D9] dark:border-[#232B3B]">
           {DAYS.map((day) => {
             const count = slotsByDay.get(day.value)?.length ?? 0;
             const active = mobileDay === day.value;
@@ -203,16 +198,16 @@ function WeeklyScheduleGrid({
                 key={day.value}
                 type="button"
                 onClick={() => setMobileDay(day.value)}
-                className={`min-h-[44px] flex flex-col items-center justify-center rounded-[var(--radius-md)] text-xs font-medium transition-all cursor-pointer ${
+                className={`min-h-[44px] flex flex-col items-center justify-center rounded-lg text-xs font-medium transition-all cursor-pointer ${
                   active
-                    ? 'bg-[var(--ui-accent)] text-white shadow-xs'
-                    : 'text-[var(--ui-text-secondary)] hover:bg-[var(--ui-surface)]'
+                    ? 'bg-indigo-600 text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800'
                 }`}
               >
                 <span>{day.short}</span>
                 <span
                   className={`text-[10px] font-mono tabular-nums ${
-                    active ? 'text-white/80' : 'text-[var(--ui-text-secondary)]/70'
+                    active ? 'text-indigo-100' : 'text-slate-400 dark:text-slate-500'
                   }`}
                 >
                   {count}
@@ -224,19 +219,19 @@ function WeeklyScheduleGrid({
 
         <div className="space-y-2.5">
           {mobileDaySlots.length === 0 ? (
-            <div className="rounded-[var(--radius-lg)] border border-dashed border-[var(--ui-border)] bg-[var(--ui-surface)] p-6 text-center">
-              <p className="text-sm text-[var(--ui-text-secondary)]">
+            <div className="rounded-2xl border border-dashed border-[#D8D3C6] dark:border-[#2A3346] bg-[#FFFFFF] dark:bg-[#121721] p-6 text-center">
+              <p className="text-sm text-slate-600 dark:text-slate-400">
                 Aucun cours planifié le {DAYS.find((d) => d.value === mobileDay)?.label.toLowerCase()}.
               </p>
               {canManage && onEmptyCellClick && (
-                <Button
-                  size="sm"
-                  className="mt-3"
-                  leftIcon={<Plus className="w-3.5 h-3.5" />}
+                <button
+                  type="button"
                   onClick={() => onEmptyCellClick(mobileDay, '08:00')}
+                  className="mt-3 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer"
                 >
+                  <Plus className="w-3.5 h-3.5" />
                   Ajouter un créneau
-                </Button>
+                </button>
               )}
             </div>
           ) : (
@@ -247,7 +242,7 @@ function WeeklyScheduleGrid({
                   key={slot.id}
                   type="button"
                   onClick={() => onSelectSlot?.(slot)}
-                  className={`w-full text-left rounded-[var(--radius-md)] border p-3.5 transition-all cursor-pointer ${palette.card}`}
+                  className={`w-full text-left rounded-xl border p-3.5 transition-all cursor-pointer ${palette.card}`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
@@ -297,9 +292,11 @@ function WeeklyScheduleGrid({
         </div>
       </div>
 
-      <div className="hidden lg:block rounded-[var(--radius-lg)] border border-[var(--ui-border)] bg-[var(--ui-surface)] overflow-hidden shadow-xs">
-        <div className="grid grid-cols-[68px_repeat(6,minmax(0,1fr))] border-b border-[var(--ui-border)] bg-[var(--ui-surface-subtle)]">
-          <div className="px-2 py-3 text-[10px] font-mono uppercase tracking-wider text-[var(--ui-text-secondary)] flex items-center justify-center border-r border-[var(--ui-border)]">
+      {/* Desktop Weekly Grid (lg+) */}
+      <div className="hidden lg:block rounded-2xl border border-[#E5E2D9] dark:border-[#232B3B] bg-[#FFFFFF] dark:bg-[#121721] overflow-hidden shadow-xs">
+        {/* Header Row */}
+        <div className="grid grid-cols-[68px_repeat(6,minmax(0,1fr))] border-b border-[#E5E2D9] dark:border-[#232B3B] bg-[#FAF9F5] dark:bg-[#0D1119]">
+          <div className="px-2 py-3 text-[10px] font-mono uppercase tracking-wider text-slate-400 dark:text-slate-500 flex items-center justify-center border-r border-[#E5E2D9] dark:border-[#232B3B]">
             Heure
           </div>
           {DAYS.map((day) => {
@@ -307,10 +304,12 @@ function WeeklyScheduleGrid({
             return (
               <div
                 key={day.value}
-                className="px-3 py-3 border-r last:border-r-0 border-[var(--ui-border)] flex items-center justify-between"
+                className="px-3 py-3 border-r last:border-r-0 border-[#E5E2D9] dark:border-[#232B3B] flex items-center justify-between"
               >
-                <span className="text-xs font-semibold text-[var(--ui-text)]">{day.label}</span>
-                <span className="text-[11px] font-mono tabular-nums text-[var(--ui-text-secondary)]">
+                <span className="text-xs font-display font-semibold text-slate-900 dark:text-slate-100">
+                  {day.label}
+                </span>
+                <span className="text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500">
                   {count}
                 </span>
               </div>
@@ -318,31 +317,35 @@ function WeeklyScheduleGrid({
           })}
         </div>
 
+        {/* Time Grid Body */}
         <div
           className="grid grid-cols-[68px_repeat(6,minmax(0,1fr))] relative"
           style={{ height: `${totalHeightPx}px` }}
         >
-          <div className="relative border-r border-[var(--ui-border)] bg-[var(--ui-surface-subtle)]/60">
+          {/* Left Hour Axis */}
+          <div className="relative border-r border-[#E5E2D9] dark:border-[#232B3B] bg-[#FAF9F5]/60 dark:bg-[#0D1119]/60">
             {hours.map((hour, idx) => (
               <div
                 key={hour}
-                className="absolute inset-x-0 border-b border-[var(--ui-border-subtle)] flex items-start justify-center pt-1.5"
+                className="absolute inset-x-0 border-b border-[#EFECE4] dark:border-[#1D2433] flex items-start justify-center pt-1.5"
                 style={{ top: `${idx * HOUR_HEIGHT_PX}px`, height: `${HOUR_HEIGHT_PX}px` }}
               >
-                <span className="text-[11px] font-mono tabular-nums text-[var(--ui-text-secondary)]">
+                <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
                   {`${String(hour).padStart(2, '0')}:00`}
                 </span>
               </div>
             ))}
           </div>
 
+          {/* Day Columns */}
           {DAYS.map((day) => {
             const daySlots = slotsByDay.get(day.value) ?? [];
             return (
               <div
                 key={day.value}
-                className="relative border-r last:border-r-0 border-[var(--ui-border)]"
+                className="relative border-r last:border-r-0 border-[#E5E2D9] dark:border-[#232B3B]"
               >
+                {/* Hour Grid Cells (clickable when canManage) */}
                 {hours.map((hour, idx) => {
                   const hhmm = `${String(hour).padStart(2, '0')}:00`;
                   return (
@@ -353,18 +356,16 @@ function WeeklyScheduleGrid({
                           onEmptyCellClick(day.value, hhmm);
                         }
                       }}
-                      title={
+                      title={canManage ? `Cliquer pour ajouter un cours le ${day.label} à ${hhmm}` : undefined}
+                      className={`absolute inset-x-0 border-b border-[#EFECE4] dark:border-[#1D2433] transition-colors ${
                         canManage
-                          ? `Cliquer pour ajouter un cours le ${day.label} à ${hhmm}`
-                          : undefined
-                      }
-                      className={`absolute inset-x-0 border-b border-[var(--ui-border-subtle)] transition-colors ${
-                        canManage ? 'hover:bg-[var(--ui-accent-soft)]/70 cursor-pointer group' : ''
+                          ? 'hover:bg-indigo-50/45 dark:hover:bg-indigo-950/25 cursor-pointer group'
+                          : ''
                       }`}
                       style={{ top: `${idx * HOUR_HEIGHT_PX}px`, height: `${HOUR_HEIGHT_PX}px` }}
                     >
                       {canManage && (
-                        <span className="opacity-0 group-hover:opacity-100 transition-opacity absolute right-1.5 top-1 text-[10px] font-mono text-[var(--ui-accent)]">
+                        <span className="opacity-0 group-hover:opacity-100 transition-opacity absolute right-1.5 top-1 text-[10px] font-mono text-indigo-500 dark:text-indigo-400">
                           + {hhmm}
                         </span>
                       )}
@@ -372,6 +373,7 @@ function WeeklyScheduleGrid({
                   );
                 })}
 
+                {/* Positioned Slots */}
                 {daySlots.map((slot) => {
                   const startMin = Math.max(GRID_START_HOUR * 60, toMinutes(slot.startTime));
                   const endMin = Math.min(GRID_END_HOUR * 60, toMinutes(slot.endTime));
@@ -390,7 +392,7 @@ function WeeklyScheduleGrid({
                         onSelectSlot?.(slot);
                       }}
                       style={{ top: `${topPx}px`, height: `${heightPx}px` }}
-                      className={`absolute left-1 right-1 rounded-[var(--radius-md)] border px-2 py-1.5 text-left transition-all overflow-hidden flex flex-col justify-between shadow-xs z-10 cursor-pointer ${palette.card}`}
+                      className={`absolute left-1 right-1 rounded-xl border px-2 py-1.5 text-left transition-all overflow-hidden flex flex-col justify-between shadow-[0_1px_2px_rgba(15,23,42,0.04)] z-10 cursor-pointer ${palette.card}`}
                     >
                       <div className="min-w-0">
                         <div className="flex items-center justify-between gap-1">
@@ -412,8 +414,8 @@ function WeeklyScheduleGrid({
                             {perspective === 'teacher'
                               ? slot.className
                               : perspective === 'classroom'
-                                ? `${slot.className}${slot.teacherFullName ? ` · ${slot.teacherFullName}` : ''}`
-                                : slot.teacherFullName ?? 'Prof. à affecter'}
+                              ? `${slot.className}${slot.teacherFullName ? ` · ${slot.teacherFullName}` : ''}`
+                              : slot.teacherFullName ?? 'Prof. à affecter'}
                           </span>
                           {perspective !== 'classroom' && slot.effectiveClassroomCode && (
                             <span className="font-mono text-[10px] text-slate-500 dark:text-slate-400 shrink-0">
@@ -457,6 +459,7 @@ function StaffTimetableView() {
   const [selectedTeacherId, setSelectedTeacherId] = useState<number>(0);
   const [selectedClassroomId, setSelectedClassroomId] = useState<number>(0);
 
+  // Slot Modal state
   const [slotModalOpen, setSlotModalOpen] = useState(false);
   const [editingSlot, setEditingSlot] = useState<TimetableSlotItem | null>(null);
   const [slotError, setSlotError] = useState<string | null>(null);
@@ -468,12 +471,14 @@ function StaffTimetableView() {
   const [formSlotType, setFormSlotType] = useState<SlotType>('COURSE');
   const [formNotes, setFormNotes] = useState<string>('');
 
+  // Copy & Clear Modals
   const [copyModalOpen, setCopyModalOpen] = useState(false);
   const [copySourceClassId, setCopySourceClassId] = useState<number>(0);
   const [copyReplaceExisting, setCopyReplaceExisting] = useState<boolean>(false);
   const [deleteSlotTarget, setDeleteSlotTarget] = useState<TimetableSlotItem | null>(null);
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
 
+  // Read-only detail drawer for viewers
   const [inspectSlot, setInspectSlot] = useState<TimetableSlotItem | null>(null);
 
   const yearsQuery = useQuery({
@@ -538,6 +543,7 @@ function StaffTimetableView() {
     }
   }, [classroomsList, selectedClassroomId]);
 
+  // Main timetable queries depending on mode
   const classTimetableQuery = useQuery({
     queryKey: ['timetable-class', selectedClassId],
     queryFn: () => apiFetch<ClassTimetableResponse>(`/timetable/classes/${selectedClassId}`),
@@ -577,8 +583,7 @@ function StaffTimetableView() {
 
   const activeClassTimetable = classTimetableQuery.data;
   const isClosedYear = activeClassTimetable?.classInfo.academicYearStatus === 'CLOSED';
-  const canEditCurrentClass =
-    mode === 'class' && canManage && Boolean(activeClassTimetable) && !isClosedYear;
+  const canEditCurrentClass = mode === 'class' && canManage && Boolean(activeClassTimetable) && !isClosedYear;
 
   const invalidateAllTimetables = () => {
     void queryClient.invalidateQueries({ queryKey: ['timetable-class'] });
@@ -661,7 +666,9 @@ function StaffTimetableView() {
     },
     onError: (err) => {
       const msg =
-        err instanceof ApiClientError ? err.message : 'Impossible d’enregistrer ce créneau.';
+        err instanceof ApiClientError
+          ? err.message
+          : 'Impossible d’enregistrer ce créneau.';
       setSlotError(msg);
       toast.error(msg);
     },
@@ -728,10 +735,10 @@ function StaffTimetableView() {
     mode === 'class'
       ? activeClassTimetable?.slots ?? []
       : mode === 'teacher'
-        ? teacherTimetableQuery.data?.slots ?? []
-        : mode === 'classroom'
-          ? classroomTimetableQuery.data?.slots ?? []
-          : myTimetableQuery.data?.slots ?? [];
+      ? teacherTimetableQuery.data?.slots ?? []
+      : mode === 'classroom'
+      ? classroomTimetableQuery.data?.slots ?? []
+      : myTimetableQuery.data?.slots ?? [];
 
   const isLoadingActive =
     (mode === 'class' && (classesQuery.isLoading || classTimetableQuery.isLoading)) ||
@@ -745,213 +752,227 @@ function StaffTimetableView() {
     (mode === 'classroom' && classroomTimetableQuery.error) ||
     (mode === 'mine' && myTimetableQuery.error);
 
-  const headerActions = (
-    <div className="flex flex-wrap items-center gap-2.5 print:hidden">
-      <div className="inline-flex flex-wrap items-center gap-1 bg-[var(--ui-surface-subtle)] p-1 rounded-[var(--radius-md)] border border-[var(--ui-border)]">
-        {canReadClasses && (
-          <button
-            type="button"
-            onClick={() => setMode('class')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[calc(var(--radius-md)-2px)] text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-              mode === 'class'
-                ? 'bg-[var(--ui-surface)] text-[var(--ui-text)] shadow-xs'
-                : 'text-[var(--ui-text-secondary)] hover:text-[var(--ui-text)]'
-            }`}
-          >
-            <Layers className="w-3.5 h-3.5" />
-            Par classe
-          </button>
-        )}
-        {canReadTeachers && (
-          <button
-            type="button"
-            onClick={() => setMode('teacher')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[calc(var(--radius-md)-2px)] text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-              mode === 'teacher'
-                ? 'bg-[var(--ui-surface)] text-[var(--ui-text)] shadow-xs'
-                : 'text-[var(--ui-text-secondary)] hover:text-[var(--ui-text)]'
-            }`}
-          >
-            <Users className="w-3.5 h-3.5" />
-            Par enseignant
-          </button>
-        )}
-        {canReadClasses && (
-          <button
-            type="button"
-            onClick={() => setMode('classroom')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[calc(var(--radius-md)-2px)] text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-              mode === 'classroom'
-                ? 'bg-[var(--ui-surface)] text-[var(--ui-text)] shadow-xs'
-                : 'text-[var(--ui-text-secondary)] hover:text-[var(--ui-text)]'
-            }`}
-          >
-            <Building2 className="w-3.5 h-3.5" />
-            Par salle
-          </button>
-        )}
-        {isTeacherRole && (
-          <button
-            type="button"
-            onClick={() => setMode('mine')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[calc(var(--radius-md)-2px)] text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-              mode === 'mine'
-                ? 'bg-[var(--ui-surface)] text-[var(--ui-text)] shadow-xs'
-                : 'text-[var(--ui-text-secondary)] hover:text-[var(--ui-text)]'
-            }`}
-          >
-            <CalendarClock className="w-3.5 h-3.5" />
-            Mon planning
-          </button>
-        )}
-      </div>
-
-      <Button
-        size="sm"
-        variant="outline"
-        leftIcon={<Printer className="w-3.5 h-3.5" />}
-        onClick={() => window.print()}
-      >
-        <span className="hidden sm:inline">Imprimer</span>
-      </Button>
-
-      {canEditCurrentClass && (
-        <Button size="sm" leftIcon={<Plus className="w-4 h-4" />} onClick={() => openCreateModal()}>
-          Planifier un créneau
-        </Button>
-      )}
-    </div>
-  );
-
   return (
     <AppLayout
-      title="Emplois du temps"
-      subtitle="Planification hebdomadaire avec détection automatique des conflits de classe, d’enseignant et de salle."
-      actions={headerActions}
+      headerAction={
+        <div className="flex items-center gap-2 print:hidden">
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium border border-[#E5E2D9] dark:border-[#232B3B] bg-[#FFFFFF] dark:bg-[#121721] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Printer className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Imprimer</span>
+          </button>
+          {canEditCurrentClass && (
+            <button
+              type="button"
+              onClick={() => openCreateModal()}
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Planifier un créneau</span>
+            </button>
+          )}
+        </div>
+      }
     >
-      <div className="space-y-5">
-        <Card className="print:hidden">
-          <CardContent className="p-4 flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-            <div className="flex flex-wrap items-end gap-3.5">
-              {canReadYears && years.length > 0 && (
-                <FormField label="Année scolaire" htmlFor="tt-year" className="min-w-[170px]">
-                  <Select
-                    id="tt-year"
-                    controlSize="sm"
-                    value={selectedYearId}
-                    onChange={(e) => setSelectedYearId(Number(e.target.value))}
-                  >
-                    {years.map((y) => (
-                      <option key={y.id} value={y.id}>
-                        {y.name}{' '}
-                        {y.status === 'ACTIVE'
-                          ? '(Active)'
-                          : y.status === 'CLOSED'
-                            ? '(Clôturée)'
-                            : ''}
-                      </option>
-                    ))}
-                  </Select>
-                </FormField>
-              )}
+      <div className="space-y-6">
+        {/* Top Page Title & Mode Switcher */}
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 print:hidden">
+          <div>
+            <h1 className="text-2xl sm:text-[26px] font-display font-bold tracking-tight text-slate-900 dark:text-white">
+              Emplois du temps
+            </h1>
+            <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+              Planification hebdomadaire avec détection automatique des conflits de classe, d’enseignant et de salle.
+            </p>
+          </div>
 
-              {mode === 'class' && (
-                <FormField label="Classe" htmlFor="tt-class" className="min-w-[210px]">
-                  <Select
-                    id="tt-class"
-                    controlSize="sm"
-                    value={selectedClassId}
-                    onChange={(e) => setSelectedClassId(Number(e.target.value))}
-                  >
-                    {classes.length === 0 ? (
-                      <option value={0}>Aucune classe disponible</option>
-                    ) : (
-                      classes.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name} — {c.levelName}
-                        </option>
-                      ))
-                    )}
-                  </Select>
-                </FormField>
-              )}
+          <div className="flex flex-wrap items-center gap-1.5 bg-[#FFFFFF] dark:bg-[#121721] p-1 rounded-xl border border-[#E5E2D9] dark:border-[#232B3B]">
+            {canReadClasses && (
+              <button
+                type="button"
+                onClick={() => setMode('class')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                  mode === 'class'
+                    ? 'bg-indigo-600 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                <Layers className="w-3.5 h-3.5" />
+                Par classe
+              </button>
+            )}
+            {canReadTeachers && (
+              <button
+                type="button"
+                onClick={() => setMode('teacher')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                  mode === 'teacher'
+                    ? 'bg-indigo-600 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                <Users className="w-3.5 h-3.5" />
+                Par enseignant
+              </button>
+            )}
+            {canReadClasses && (
+              <button
+                type="button"
+                onClick={() => setMode('classroom')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                  mode === 'classroom'
+                    ? 'bg-indigo-600 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                <Building2 className="w-3.5 h-3.5" />
+                Par salle
+              </button>
+            )}
+            {isTeacherRole && (
+              <button
+                type="button"
+                onClick={() => setMode('mine')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                  mode === 'mine'
+                    ? 'bg-indigo-600 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                <CalendarClock className="w-3.5 h-3.5" />
+                Mon planning
+              </button>
+            )}
+          </div>
+        </div>
 
-              {mode === 'teacher' && (
-                <FormField label="Enseignant" htmlFor="tt-teacher" className="min-w-[230px]">
-                  <Select
-                    id="tt-teacher"
-                    controlSize="sm"
-                    value={selectedTeacherId}
-                    onChange={(e) => setSelectedTeacherId(Number(e.target.value))}
-                  >
-                    {teachersList.length === 0 ? (
-                      <option value={0}>Aucun enseignant actif</option>
-                    ) : (
-                      teachersList.map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.lastName} {t.firstName} ({t.specialty})
-                        </option>
-                      ))
-                    )}
-                  </Select>
-                </FormField>
-              )}
-
-              {mode === 'classroom' && (
-                <FormField label="Salle / Laboratoire" htmlFor="tt-room" className="min-w-[230px]">
-                  <Select
-                    id="tt-room"
-                    controlSize="sm"
-                    value={selectedClassroomId}
-                    onChange={(e) => setSelectedClassroomId(Number(e.target.value))}
-                  >
-                    {classroomsList.length === 0 ? (
-                      <option value={0}>Aucune salle active</option>
-                    ) : (
-                      classroomsList.map((r) => (
-                        <option key={r.id} value={r.id}>
-                          {r.code} — {r.name} ({r.capacity} places)
-                        </option>
-                      ))
-                    )}
-                  </Select>
-                </FormField>
-              )}
-            </div>
-
-            {canEditCurrentClass && (
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                {classes.length > 1 && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    leftIcon={<Copy className="w-3.5 h-3.5" />}
-                    onClick={() => {
-                      const other = classes.find((c) => c.id !== selectedClassId);
-                      setCopySourceClassId(other?.id ?? 0);
-                      setCopyReplaceExisting(false);
-                      setCopyModalOpen(true);
-                    }}
-                  >
-                    Copier depuis une classe
-                  </Button>
-                )}
-                {activeSlots.length > 0 && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="text-red-600 dark:text-red-400"
-                    leftIcon={<Trash2 className="w-3.5 h-3.5" />}
-                    onClick={() => setClearConfirmOpen(true)}
-                  >
-                    Réinitialiser
-                  </Button>
-                )}
+        {/* Filter Bar */}
+        <div className="rounded-2xl border border-[#E5E2D9] dark:border-[#232B3B] bg-[#FFFFFF] dark:bg-[#121721] p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 print:hidden">
+          <div className="flex flex-wrap items-center gap-3">
+            {canReadYears && years.length > 0 && (
+              <div className="flex flex-col gap-1">
+                <label className="text-[11px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Année scolaire
+                </label>
+                <select
+                  value={selectedYearId}
+                  onChange={(e) => setSelectedYearId(Number(e.target.value))}
+                  className="h-10 rounded-xl border border-[#E5E2D9] dark:border-[#232B3B] bg-[#FAF9F5] dark:bg-[#0D1119] px-3 text-sm text-slate-900 dark:text-slate-100"
+                >
+                  {years.map((y) => (
+                    <option key={y.id} value={y.id}>
+                      {y.name} {y.status === 'ACTIVE' ? '(Active)' : y.status === 'CLOSED' ? '(Clôturée)' : ''}
+                    </option>
+                  ))}
+                </select>
               </div>
             )}
-          </CardContent>
-        </Card>
 
+            {mode === 'class' && (
+              <div className="flex flex-col gap-1 min-w-[210px]">
+                <label className="text-[11px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Classe
+                </label>
+                <select
+                  value={selectedClassId}
+                  onChange={(e) => setSelectedClassId(Number(e.target.value))}
+                  className="h-10 rounded-xl border border-[#E5E2D9] dark:border-[#232B3B] bg-[#FAF9F5] dark:bg-[#0D1119] px-3 text-sm text-slate-900 dark:text-slate-100"
+                >
+                  {classes.length === 0 ? (
+                    <option value={0}>Aucune classe disponible</option>
+                  ) : (
+                    classes.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name} — {c.levelName}
+                      </option>
+                    ))
+                  )}
+                </select>
+              </div>
+            )}
+
+            {mode === 'teacher' && (
+              <div className="flex flex-col gap-1 min-w-[230px]">
+                <label className="text-[11px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Enseignant
+                </label>
+                <select
+                  value={selectedTeacherId}
+                  onChange={(e) => setSelectedTeacherId(Number(e.target.value))}
+                  className="h-10 rounded-xl border border-[#E5E2D9] dark:border-[#232B3B] bg-[#FAF9F5] dark:bg-[#0D1119] px-3 text-sm text-slate-900 dark:text-slate-100"
+                >
+                  {teachersList.length === 0 ? (
+                    <option value={0}>Aucun enseignant actif</option>
+                  ) : (
+                    teachersList.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.lastName} {t.firstName} ({t.specialty})
+                      </option>
+                    ))
+                  )}
+                </select>
+              </div>
+            )}
+
+            {mode === 'classroom' && (
+              <div className="flex flex-col gap-1 min-w-[230px]">
+                <label className="text-[11px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Salle / Laboratoire
+                </label>
+                <select
+                  value={selectedClassroomId}
+                  onChange={(e) => setSelectedClassroomId(Number(e.target.value))}
+                  className="h-10 rounded-xl border border-[#E5E2D9] dark:border-[#232B3B] bg-[#FAF9F5] dark:bg-[#0D1119] px-3 text-sm text-slate-900 dark:text-slate-100"
+                >
+                  {classroomsList.length === 0 ? (
+                    <option value={0}>Aucune salle active</option>
+                  ) : (
+                    classroomsList.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.code} — {r.name} ({r.capacity} places)
+                      </option>
+                    ))
+                  )}
+                </select>
+              </div>
+            )}
+          </div>
+
+          {canEditCurrentClass && (
+            <div className="flex flex-wrap items-center gap-2">
+              {classes.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const other = classes.find((c) => c.id !== selectedClassId);
+                    setCopySourceClassId(other?.id ?? 0);
+                    setCopyReplaceExisting(false);
+                    setCopyModalOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border border-[#E5E2D9] dark:border-[#232B3B] bg-[#FAF9F5] dark:bg-[#0D1119] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  Copier depuis une classe
+                </button>
+              )}
+              {activeSlots.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setClearConfirmOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border border-rose-200 dark:border-rose-900/60 bg-rose-50/70 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-950/50 whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Réinitialiser
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Error */}
         {activeError && (
           <ErrorBanner
             message={
@@ -962,81 +983,78 @@ function StaffTimetableView() {
           />
         )}
 
+        {/* Loading */}
         {isLoadingActive && <TableSkeleton rows={6} cols={5} />}
 
+        {/* CLASS VIEW CONTENT */}
         {!isLoadingActive && mode === 'class' && activeClassTimetable && (
           <>
+            {/* Summary Strip */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-              <Card>
-                <CardContent className="p-4">
-                  <p className="text-[11px] font-medium uppercase tracking-wider text-[var(--ui-text-secondary)]">
-                    Volume hebdomadaire
-                  </p>
-                  <p className="mt-1.5 text-xl font-mono font-bold tabular-nums text-[var(--ui-text)]">
-                    {formatHours(activeClassTimetable.summary.totalPlannedHours)}
-                    <span className="text-xs font-normal text-[var(--ui-text-secondary)] ml-1">
-                      / {formatHours(activeClassTimetable.summary.totalTargetHours)}
-                    </span>
-                  </p>
-                  <div className="mt-2.5 h-1.5 w-full rounded-full bg-[var(--ui-surface-subtle)] overflow-hidden">
-                    <div
-                      className="h-full bg-[var(--ui-accent)] rounded-full transition-all"
-                      style={{
-                        width: `${Math.min(
-                          100,
-                          activeClassTimetable.summary.totalTargetHours > 0
-                            ? (activeClassTimetable.summary.totalPlannedHours /
-                                activeClassTimetable.summary.totalTargetHours) *
-                                100
-                            : 0
-                        )}%`,
-                      }}
-                    />
-                  </div>
-                </CardContent>
-              </Card>
+              <div className="rounded-2xl border border-[#E5E2D9] dark:border-[#232B3B] bg-[#FFFFFF] dark:bg-[#121721] p-4">
+                <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Volume hebdomadaire
+                </p>
+                <p className="mt-1.5 text-xl font-mono font-bold tabular-nums text-slate-900 dark:text-white">
+                  {formatHours(activeClassTimetable.summary.totalPlannedHours)}
+                  <span className="text-xs font-normal text-slate-400 ml-1">
+                    / {formatHours(activeClassTimetable.summary.totalTargetHours)}
+                  </span>
+                </p>
+                <div className="mt-2.5 h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                  <div
+                    className="h-full bg-indigo-600 dark:bg-indigo-400 rounded-full transition-all"
+                    style={{
+                      width: `${Math.min(
+                        100,
+                        activeClassTimetable.summary.totalTargetHours > 0
+                          ? (activeClassTimetable.summary.totalPlannedHours /
+                              activeClassTimetable.summary.totalTargetHours) *
+                              100
+                          : 0
+                      )}%`,
+                    }}
+                  />
+                </div>
+              </div>
 
-              <Card>
-                <CardContent className="p-4">
-                  <p className="text-[11px] font-medium uppercase tracking-wider text-[var(--ui-text-secondary)]">
-                    Séances planifiées
-                  </p>
-                  <p className="mt-1.5 text-xl font-mono font-bold tabular-nums text-[var(--ui-text)]">
-                    {activeClassTimetable.summary.totalSlots}
-                  </p>
-                  <p className="mt-1 text-xs text-[var(--ui-text-secondary)]">Du lundi au samedi</p>
-                </CardContent>
-              </Card>
+              <div className="rounded-2xl border border-[#E5E2D9] dark:border-[#232B3B] bg-[#FFFFFF] dark:bg-[#121721] p-4">
+                <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Séances planifiées
+                </p>
+                <p className="mt-1.5 text-xl font-mono font-bold tabular-nums text-slate-900 dark:text-white">
+                  {activeClassTimetable.summary.totalSlots}
+                </p>
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                  Du lundi au samedi
+                </p>
+              </div>
 
-              <Card>
-                <CardContent className="p-4">
-                  <p className="text-[11px] font-medium uppercase tracking-wider text-[var(--ui-text-secondary)]">
-                    Couverture programme
-                  </p>
-                  <p className="mt-1.5 text-xl font-mono font-bold tabular-nums text-[var(--ui-text)]">
-                    {activeClassTimetable.summary.unassignedSubjectsCount === 0
-                      ? 'Complète'
-                      : `${activeClassTimetable.summary.unassignedSubjectsCount} à placer`}
-                  </p>
-                  <p className="mt-1 text-xs text-[var(--ui-text-secondary)]">
-                    {activeClassTimetable.allocations.length} matière(s) au programme
-                  </p>
-                </CardContent>
-              </Card>
+              <div className="rounded-2xl border border-[#E5E2D9] dark:border-[#232B3B] bg-[#FFFFFF] dark:bg-[#121721] p-4">
+                <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Couverture programme
+                </p>
+                <p className="mt-1.5 text-xl font-mono font-bold tabular-nums text-slate-900 dark:text-white">
+                  {activeClassTimetable.summary.unassignedSubjectsCount === 0
+                    ? 'Complète'
+                    : `${activeClassTimetable.summary.unassignedSubjectsCount} à placer`}
+                </p>
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                  {activeClassTimetable.allocations.length} matière(s) au programme
+                </p>
+              </div>
 
-              <Card>
-                <CardContent className="p-4">
-                  <p className="text-[11px] font-medium uppercase tracking-wider text-[var(--ui-text-secondary)]">
-                    Salle principale
-                  </p>
-                  <p className="mt-1.5 text-base font-semibold text-[var(--ui-text)] truncate">
-                    {activeClassTimetable.classInfo.homeroomName ?? 'Non rattachée'}
-                  </p>
-                  <p className="mt-1 text-xs text-[var(--ui-text-secondary)] font-mono">
-                    {activeClassTimetable.classInfo.homeroomCode ?? 'Salle par séance'}
-                  </p>
-                </CardContent>
-              </Card>
+              <div className="rounded-2xl border border-[#E5E2D9] dark:border-[#232B3B] bg-[#FFFFFF] dark:bg-[#121721] p-4">
+                <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Salle principale
+                </p>
+                <p className="mt-1.5 text-base font-display font-semibold text-slate-900 dark:text-white truncate">
+                  {activeClassTimetable.classInfo.homeroomName ?? 'Non rattachée'}
+                </p>
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 font-mono">
+                  {activeClassTimetable.classInfo.homeroomCode ?? 'Salle par séance'}
+                </p>
+              </div>
             </div>
 
             {activeClassTimetable.allocations.length === 0 ? (
@@ -1046,7 +1064,7 @@ function StaffTimetableView() {
                 action={
                   <Link
                     to="/subjects"
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-[var(--radius-md)] text-xs font-semibold bg-[var(--ui-accent)] text-white hover:bg-[var(--ui-accent-hover)]"
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-700"
                   >
                     Configurer les matières
                   </Link>
@@ -1072,93 +1090,94 @@ function StaffTimetableView() {
                   />
                 </div>
 
-                <Card className="print:hidden">
-                  <CardContent className="p-4 space-y-3.5">
+                {/* Subject Quota Progress Panel */}
+                <aside className="rounded-2xl border border-[#E5E2D9] dark:border-[#232B3B] bg-[#FFFFFF] dark:bg-[#121721] p-4 space-y-3.5 print:hidden">
+                  <div className="flex items-center justify-between">
                     <div>
-                      <h2 className="text-sm font-semibold text-[var(--ui-text)]">Quotas horaires</h2>
-                      <p className="text-xs text-[var(--ui-text-secondary)]">
+                      <h2 className="text-sm font-display font-semibold text-slate-900 dark:text-white">
+                        Quotas horaires
+                      </h2>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
                         Planifié vs. programme officiel
                       </p>
                     </div>
+                  </div>
 
-                    <div className="space-y-2.5 max-h-[600px] overflow-y-auto pr-1">
-                      {activeClassTimetable.allocations.map((alloc) => {
-                        const pct =
-                          alloc.targetHours > 0
-                            ? Math.min(100, (alloc.plannedHours / alloc.targetHours) * 100)
-                            : 0;
-                        const isMet = alloc.plannedHours >= alloc.targetHours;
-                        const isOver = alloc.plannedHours > alloc.targetHours + 0.01;
-                        const palette = getDepartmentPalette(alloc.subjectDepartment);
+                  <div className="space-y-2.5 max-h-[600px] overflow-y-auto pr-1">
+                    {activeClassTimetable.allocations.map((alloc) => {
+                      const pct =
+                        alloc.targetHours > 0
+                          ? Math.min(100, (alloc.plannedHours / alloc.targetHours) * 100)
+                          : 0;
+                      const isMet = alloc.plannedHours >= alloc.targetHours;
+                      const isOver = alloc.plannedHours > alloc.targetHours + 0.01;
+                      const palette = getDepartmentPalette(alloc.subjectDepartment);
 
-                        return (
-                          <div
-                            key={alloc.classSubjectId}
-                            className="rounded-[var(--radius-md)] border border-[var(--ui-border-subtle)] bg-[var(--ui-surface-subtle)]/70 p-3 space-y-2"
-                          >
-                            <div className="flex items-start justify-between gap-2">
-                              <div className="min-w-0">
-                                <div className="flex items-center gap-1.5">
-                                  <span
-                                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${palette.accent}`}
-                                  />
-                                  <p className="text-xs font-semibold text-[var(--ui-text)] truncate">
-                                    {alloc.subjectName}
-                                  </p>
-                                </div>
-                                <p className="text-[11px] text-[var(--ui-text-secondary)] truncate mt-0.5">
-                                  {alloc.teacherFullName ?? 'Aucun enseignant affecté'}
+                      return (
+                        <div
+                          key={alloc.classSubjectId}
+                          className="rounded-xl border border-[#EFECE4] dark:border-[#1E2534] bg-[#FAF9F5]/60 dark:bg-[#0D1119]/70 p-3 space-y-2"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${palette.accent}`} />
+                                <p className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                                  {alloc.subjectName}
                                 </p>
                               </div>
-                              <span
-                                className={`text-[11px] font-mono font-semibold tabular-nums shrink-0 ${
-                                  isOver
-                                    ? 'text-amber-600 dark:text-amber-400'
-                                    : isMet
-                                      ? 'text-emerald-600 dark:text-emerald-400'
-                                      : 'text-[var(--ui-text)]'
-                                }`}
-                              >
-                                {formatHours(alloc.plannedHours)} / {formatHours(alloc.targetHours)}
-                              </span>
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                                {alloc.teacherFullName ?? 'Aucun enseignant affecté'}
+                              </p>
                             </div>
-
-                            <div className="h-1.5 w-full rounded-full bg-[var(--ui-border)] overflow-hidden">
-                              <div
-                                className={`h-full rounded-full transition-all ${
-                                  isOver
-                                    ? 'bg-amber-500'
-                                    : isMet
-                                      ? 'bg-emerald-500'
-                                      : 'bg-[var(--ui-accent)]'
-                                }`}
-                                style={{ width: `${pct}%` }}
-                              />
-                            </div>
-
-                            {canEditCurrentClass && (
-                              <div className="flex items-center justify-between pt-0.5">
-                                <span className="text-[10.5px] font-mono text-[var(--ui-text-secondary)]">
-                                  {alloc.slotCount} séance(s)
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    openCreateModal({ classSubjectId: alloc.classSubjectId })
-                                  }
-                                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--ui-accent)] hover:underline cursor-pointer"
-                                >
-                                  <Plus className="w-3 h-3" />
-                                  Planifier
-                                </button>
-                              </div>
-                            )}
+                            <span
+                              className={`text-[11px] font-mono font-semibold tabular-nums shrink-0 ${
+                                isOver
+                                  ? 'text-amber-600 dark:text-amber-400'
+                                  : isMet
+                                  ? 'text-emerald-600 dark:text-emerald-400'
+                                  : 'text-slate-700 dark:text-slate-300'
+                              }`}
+                            >
+                              {formatHours(alloc.plannedHours)} / {formatHours(alloc.targetHours)}
+                            </span>
                           </div>
-                        );
-                      })}
-                    </div>
-                  </CardContent>
-                </Card>
+
+                          <div className="h-1.5 w-full rounded-full bg-slate-200/70 dark:bg-slate-800 overflow-hidden">
+                            <div
+                              className={`h-full rounded-full transition-all ${
+                                isOver
+                                  ? 'bg-amber-500'
+                                  : isMet
+                                  ? 'bg-emerald-500'
+                                  : 'bg-indigo-600 dark:bg-indigo-400'
+                              }`}
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+
+                          {canEditCurrentClass && (
+                            <div className="flex items-center justify-between pt-0.5">
+                              <span className="text-[10.5px] font-mono text-slate-400">
+                                {alloc.slotCount} séance(s)
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  openCreateModal({ classSubjectId: alloc.classSubjectId })
+                                }
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                              >
+                                <Plus className="w-3 h-3" />
+                                Planifier
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </aside>
               </div>
             )}
           </>
@@ -1171,48 +1190,43 @@ function StaffTimetableView() {
           />
         )}
 
+        {/* TEACHER VIEW CONTENT */}
         {!isLoadingActive && mode === 'teacher' && teacherTimetableQuery.data && (
           <div className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-              <Card>
-                <CardContent className="p-4">
-                  <p className="text-[11px] font-medium uppercase tracking-wider text-[var(--ui-text-secondary)]">
-                    Enseignant
-                  </p>
-                  <p className="mt-1 text-base font-semibold text-[var(--ui-text)]">
-                    {teacherTimetableQuery.data.teacherInfo.fullName}
-                  </p>
-                  <p className="text-xs text-[var(--ui-text-secondary)]">
-                    {teacherTimetableQuery.data.teacherInfo.specialty}
-                  </p>
-                </CardContent>
-              </Card>
-              <Card>
-                <CardContent className="p-4">
-                  <p className="text-[11px] font-medium uppercase tracking-wider text-[var(--ui-text-secondary)]">
-                    Charge hebdomadaire
-                  </p>
-                  <p className="mt-1 text-xl font-mono font-bold tabular-nums text-[var(--ui-text)]">
-                    {formatHours(teacherTimetableQuery.data.summary.totalPlannedHours)}
-                  </p>
-                  <p className="text-xs text-[var(--ui-text-secondary)]">
-                    {teacherTimetableQuery.data.summary.totalSlots} séance(s)
-                  </p>
-                </CardContent>
-              </Card>
-              <Card>
-                <CardContent className="p-4">
-                  <p className="text-[11px] font-medium uppercase tracking-wider text-[var(--ui-text-secondary)]">
-                    Classes suivies
-                  </p>
-                  <p className="mt-1 text-xl font-mono font-bold tabular-nums text-[var(--ui-text)]">
-                    {teacherTimetableQuery.data.summary.classesCount}
-                  </p>
-                  <p className="text-xs text-[var(--ui-text-secondary)]">
-                    {teacherTimetableQuery.data.academicYear?.name ?? ''}
-                  </p>
-                </CardContent>
-              </Card>
+              <div className="rounded-2xl border border-[#E5E2D9] dark:border-[#232B3B] bg-[#FFFFFF] dark:bg-[#121721] p-4">
+                <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Enseignant
+                </p>
+                <p className="mt-1 text-base font-display font-semibold text-slate-900 dark:text-white">
+                  {teacherTimetableQuery.data.teacherInfo.fullName}
+                </p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {teacherTimetableQuery.data.teacherInfo.specialty}
+                </p>
+              </div>
+              <div className="rounded-2xl border border-[#E5E2D9] dark:border-[#232B3B] bg-[#FFFFFF] dark:bg-[#121721] p-4">
+                <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Charge hebdomadaire
+                </p>
+                <p className="mt-1 text-xl font-mono font-bold tabular-nums text-slate-900 dark:text-white">
+                  {formatHours(teacherTimetableQuery.data.summary.totalPlannedHours)}
+                </p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {teacherTimetableQuery.data.summary.totalSlots} séance(s)
+                </p>
+              </div>
+              <div className="rounded-2xl border border-[#E5E2D9] dark:border-[#232B3B] bg-[#FFFFFF] dark:bg-[#121721] p-4">
+                <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Classes suivies
+                </p>
+                <p className="mt-1 text-xl font-mono font-bold tabular-nums text-slate-900 dark:text-white">
+                  {teacherTimetableQuery.data.summary.classesCount}
+                </p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {teacherTimetableQuery.data.academicYear?.name ?? ''}
+                </p>
+              </div>
             </div>
 
             {teacherTimetableQuery.data.slots.length === 0 ? (
@@ -1230,47 +1244,44 @@ function StaffTimetableView() {
           </div>
         )}
 
+        {/* CLASSROOM VIEW CONTENT */}
         {!isLoadingActive && mode === 'classroom' && classroomTimetableQuery.data && (
           <div className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-              <Card>
-                <CardContent className="p-4">
-                  <p className="text-[11px] font-medium uppercase tracking-wider text-[var(--ui-text-secondary)]">
-                    Salle sélectionnée
-                  </p>
-                  <p className="mt-1 text-base font-semibold text-[var(--ui-text)]">
-                    {classroomTimetableQuery.data.classroomInfo.name}
-                  </p>
-                  <p className="text-xs text-[var(--ui-text-secondary)]">
-                    {classroomTimetableQuery.data.classroomInfo.building} •{' '}
-                    {classroomTimetableQuery.data.classroomInfo.capacity} places
-                  </p>
-                </CardContent>
-              </Card>
-              <Card>
-                <CardContent className="p-4">
-                  <p className="text-[11px] font-medium uppercase tracking-wider text-[var(--ui-text-secondary)]">
-                    Occupation hebdomadaire
-                  </p>
-                  <p className="mt-1 text-xl font-mono font-bold tabular-nums text-[var(--ui-text)]">
-                    {formatHours(classroomTimetableQuery.data.summary.totalPlannedHours)}
-                  </p>
-                  <p className="text-xs text-[var(--ui-text-secondary)]">
-                    {classroomTimetableQuery.data.summary.totalSlots} créneau(x)
-                  </p>
-                </CardContent>
-              </Card>
-              <Card>
-                <CardContent className="p-4">
-                  <p className="text-[11px] font-medium uppercase tracking-wider text-[var(--ui-text-secondary)]">
-                    Taux d’utilisation
-                  </p>
-                  <p className="mt-1 text-xl font-mono font-bold tabular-nums text-[var(--ui-text)]">
-                    {classroomTimetableQuery.data.summary.occupancyRatePct}%
-                  </p>
-                  <p className="text-xs text-[var(--ui-text-secondary)]">Base 44h / semaine</p>
-                </CardContent>
-              </Card>
+              <div className="rounded-2xl border border-[#E5E2D9] dark:border-[#232B3B] bg-[#FFFFFF] dark:bg-[#121721] p-4">
+                <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Salle sélectionnée
+                </p>
+                <p className="mt-1 text-base font-display font-semibold text-slate-900 dark:text-white">
+                  {classroomTimetableQuery.data.classroomInfo.name}
+                </p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {classroomTimetableQuery.data.classroomInfo.building} •{' '}
+                  {classroomTimetableQuery.data.classroomInfo.capacity} places
+                </p>
+              </div>
+              <div className="rounded-2xl border border-[#E5E2D9] dark:border-[#232B3B] bg-[#FFFFFF] dark:bg-[#121721] p-4">
+                <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Occupation hebdomadaire
+                </p>
+                <p className="mt-1 text-xl font-mono font-bold tabular-nums text-slate-900 dark:text-white">
+                  {formatHours(classroomTimetableQuery.data.summary.totalPlannedHours)}
+                </p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {classroomTimetableQuery.data.summary.totalSlots} créneau(x)
+                </p>
+              </div>
+              <div className="rounded-2xl border border-[#E5E2D9] dark:border-[#232B3B] bg-[#FFFFFF] dark:bg-[#121721] p-4">
+                <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Taux d’utilisation
+                </p>
+                <p className="mt-1 text-xl font-mono font-bold tabular-nums text-slate-900 dark:text-white">
+                  {classroomTimetableQuery.data.summary.occupancyRatePct}%
+                </p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Base 44h / semaine
+                </p>
+              </div>
             </div>
 
             {classroomTimetableQuery.data.slots.length === 0 ? (
@@ -1288,6 +1299,7 @@ function StaffTimetableView() {
           </div>
         )}
 
+        {/* MY SCHEDULE (TEACHER SELF VIEW) */}
         {!isLoadingActive && mode === 'mine' && myTimetableQuery.data && (
           <div className="space-y-4">
             {myTimetableQuery.data.slots.length === 0 ? (
@@ -1297,25 +1309,22 @@ function StaffTimetableView() {
               />
             ) : (
               <>
-                <Card>
-                  <CardContent className="p-4 flex flex-wrap items-center justify-between gap-4">
-                    <div>
-                      <p className="text-xs uppercase tracking-wider text-[var(--ui-text-secondary)]">
-                        Mon planning d’enseignement
-                      </p>
-                      <p className="text-base font-semibold text-[var(--ui-text)] mt-0.5">
-                        {myTimetableQuery.data.teacherInfo?.fullName ?? 'Enseignant'}
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-xs text-[var(--ui-text-secondary)]">Total hebdomadaire</p>
-                      <p className="text-lg font-mono font-bold tabular-nums text-[var(--ui-accent)]">
-                        {formatHours(myTimetableQuery.data.totalPlannedHours)} (
-                        {myTimetableQuery.data.slots.length} séances)
-                      </p>
-                    </div>
-                  </CardContent>
-                </Card>
+                <div className="rounded-2xl border border-[#E5E2D9] dark:border-[#232B3B] bg-[#FFFFFF] dark:bg-[#121721] p-4 flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <p className="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      Mon planning d’enseignement
+                    </p>
+                    <p className="text-base font-display font-semibold text-slate-900 dark:text-white mt-0.5">
+                      {myTimetableQuery.data.teacherInfo?.fullName ?? 'Enseignant'}
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-xs text-slate-500 dark:text-slate-400">Total hebdomadaire</p>
+                    <p className="text-lg font-mono font-bold tabular-nums text-indigo-600 dark:text-indigo-400">
+                      {formatHours(myTimetableQuery.data.totalPlannedHours)} ({myTimetableQuery.data.slots.length} séances)
+                    </p>
+                  </div>
+                </div>
                 <WeeklyScheduleGrid
                   slots={myTimetableQuery.data.slots}
                   perspective="teacher"
@@ -1328,309 +1337,373 @@ function StaffTimetableView() {
       </div>
 
       {/* Create / Edit Slot Modal */}
-      <Modal
-        open={slotModalOpen && Boolean(activeClassTimetable)}
-        onClose={() => setSlotModalOpen(false)}
-        title={editingSlot ? 'Modifier le créneau' : 'Planifier un créneau'}
-        subtitle={
-          activeClassTimetable
-            ? `${activeClassTimetable.classInfo.name} — ${activeClassTimetable.classInfo.academicYearName}`
-            : undefined
-        }
-        size="lg"
-        footer={
-          <div className="w-full flex items-center justify-between gap-3">
-            {editingSlot ? (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="text-red-600 dark:text-red-400 hover:bg-red-500/10"
-                leftIcon={<Trash2 className="w-3.5 h-3.5" />}
-                onClick={() => setDeleteSlotTarget(editingSlot)}
-              >
-                Supprimer
-              </Button>
-            ) : (
-              <span />
-            )}
-            <div className="flex items-center gap-2">
-              <Button variant="outline" onClick={() => setSlotModalOpen(false)}>
-                Annuler
-              </Button>
-              <Button
-                type="submit"
-                form="timetable-slot-form"
-                loading={saveSlotMutation.isPending}
-                leftIcon={<CheckCircle2 className="w-3.5 h-3.5" />}
-              >
-                {editingSlot ? 'Mettre à jour' : 'Enregistrer'}
-              </Button>
-            </div>
-          </div>
-        }
-      >
-        {activeClassTimetable && (
-          <form
-            id="timetable-slot-form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              setSlotError(null);
-              saveSlotMutation.mutate();
-            }}
-            className="space-y-4"
-          >
-            {slotError && (
-              <div className="rounded-[var(--radius-md)] border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 flex items-start gap-2.5 text-xs text-red-700 dark:text-red-300">
-                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>{slotError}</span>
+      {slotModalOpen && activeClassTimetable && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-[2px]">
+          <div className="w-full max-w-lg rounded-2xl border border-[#E5E2D9] dark:border-[#232B3B] bg-[#FFFFFF] dark:bg-[#121721] shadow-xl overflow-hidden">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-[#E5E2D9] dark:border-[#232B3B]">
+              <div>
+                <h2 className="text-base font-display font-bold text-slate-900 dark:text-white">
+                  {editingSlot ? 'Modifier le créneau' : 'Planifier un créneau'}
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {activeClassTimetable.classInfo.name} — {activeClassTimetable.classInfo.academicYearName}
+                </p>
               </div>
-            )}
-
-            <FormField label="Matière & Enseignant" htmlFor="slot-subj" required>
-              <Select
-                id="slot-subj"
-                value={formClassSubjectId}
-                onChange={(e) => setFormClassSubjectId(Number(e.target.value))}
-                required
+              <button
+                type="button"
+                onClick={() => setSlotModalOpen(false)}
+                className="p-2 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
               >
-                {activeClassTimetable.allocations.map((alloc) => (
-                  <option key={alloc.classSubjectId} value={alloc.classSubjectId}>
-                    {alloc.subjectName} — {alloc.teacherFullName ?? 'Sans prof.'} (
-                    {formatHours(alloc.plannedHours)}/{formatHours(alloc.targetHours)})
-                  </option>
-                ))}
-              </Select>
-            </FormField>
+                <X className="w-4 h-4" />
+              </button>
+            </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              <FormField label="Jour de la semaine" htmlFor="slot-day" required>
-                <Select
-                  id="slot-day"
-                  value={formDayOfWeek}
-                  onChange={(e) => setFormDayOfWeek(Number(e.target.value))}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                setSlotError(null);
+                saveSlotMutation.mutate();
+              }}
+              className="p-5 space-y-4 max-h-[82vh] overflow-y-auto"
+            >
+              {slotError && (
+                <div className="rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 px-3.5 py-2.5 flex items-start gap-2.5 text-xs text-rose-800 dark:text-rose-200">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600 dark:text-rose-400" />
+                  <span>{slotError}</span>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                  Matière & Enseignant *
+                </label>
+                <select
+                  value={formClassSubjectId}
+                  onChange={(e) => setFormClassSubjectId(Number(e.target.value))}
+                  required
+                  className="w-full h-10 rounded-xl border border-[#E5E2D9] dark:border-[#232B3B] bg-[#FAF9F5] dark:bg-[#0D1119] px-3 text-sm text-slate-900 dark:text-slate-100"
                 >
-                  {DAYS.map((d) => (
-                    <option key={d.value} value={d.value}>
-                      {d.label}
+                  {activeClassTimetable.allocations.map((alloc) => (
+                    <option key={alloc.classSubjectId} value={alloc.classSubjectId}>
+                      {alloc.subjectName} — {alloc.teacherFullName ?? 'Sans prof.'} ({formatHours(alloc.plannedHours)}/{formatHours(alloc.targetHours)})
                     </option>
                   ))}
-                </Select>
-              </FormField>
+                </select>
+              </div>
 
-              <FormField label="Type de séance" htmlFor="slot-type">
-                <Select
-                  id="slot-type"
-                  value={formSlotType}
-                  onChange={(e) => setFormSlotType(e.target.value as SlotType)}
-                >
-                  <option value="COURSE">Cours magistral</option>
-                  <option value="LAB">Travaux pratiques / Labo</option>
-                  <option value="TUTORIAL">Travaux dirigés (TD)</option>
-                  <option value="EXAM_PREP">Préparation examen</option>
-                </Select>
-              </FormField>
-            </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                    Jour de la semaine *
+                  </label>
+                  <select
+                    value={formDayOfWeek}
+                    onChange={(e) => setFormDayOfWeek(Number(e.target.value))}
+                    className="w-full h-10 rounded-xl border border-[#E5E2D9] dark:border-[#232B3B] bg-[#FAF9F5] dark:bg-[#0D1119] px-3 text-sm text-slate-900 dark:text-slate-100"
+                  >
+                    {DAYS.map((d) => (
+                      <option key={d.value} value={d.value}>
+                        {d.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
-            <div className="grid grid-cols-2 gap-3.5">
-              <FormField label="Heure de début" htmlFor="slot-start" required>
-                <Input
-                  id="slot-start"
-                  type="time"
-                  min="06:00"
-                  max="20:30"
-                  step="900"
-                  value={formStartTime}
-                  onChange={(e) => setFormStartTime(e.target.value)}
-                  required
-                  className="font-mono"
-                />
-              </FormField>
-              <FormField label="Heure de fin" htmlFor="slot-end" required>
-                <Input
-                  id="slot-end"
-                  type="time"
-                  min="06:15"
-                  max="21:00"
-                  step="900"
-                  value={formEndTime}
-                  onChange={(e) => setFormEndTime(e.target.value)}
-                  required
-                  className="font-mono"
-                />
-              </FormField>
-            </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                    Type de séance
+                  </label>
+                  <select
+                    value={formSlotType}
+                    onChange={(e) => setFormSlotType(e.target.value as SlotType)}
+                    className="w-full h-10 rounded-xl border border-[#E5E2D9] dark:border-[#232B3B] bg-[#FAF9F5] dark:bg-[#0D1119] px-3 text-sm text-slate-900 dark:text-slate-100"
+                  >
+                    <option value="COURSE">Cours magistral</option>
+                    <option value="LAB">Travaux pratiques / Labo</option>
+                    <option value="TUTORIAL">Travaux dirigés (TD)</option>
+                    <option value="EXAM_PREP">Préparation examen</option>
+                  </select>
+                </div>
+              </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[11px] text-[var(--ui-text-secondary)]">Durée rapide :</span>
-              {[
-                { label: '1h', mins: 60 },
-                { label: '1h30', mins: 90 },
-                { label: '2h', mins: 120 },
-              ].map((preset) => (
-                <button
-                  key={preset.label}
-                  type="button"
-                  onClick={() => setFormEndTime(addMinutesToTime(formStartTime, preset.mins))}
-                  className="px-2.5 py-1 rounded-[var(--radius-sm)] text-[11px] font-mono font-medium border border-[var(--ui-border)] bg-[var(--ui-surface-subtle)] text-[var(--ui-text)] hover:border-[var(--ui-accent)] cursor-pointer"
-                >
-                  {preset.label}
-                </button>
-              ))}
-            </div>
+              <div className="grid grid-cols-2 gap-3.5">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                    Heure de début *
+                  </label>
+                  <input
+                    type="time"
+                    min="06:00"
+                    max="20:30"
+                    step="900"
+                    value={formStartTime}
+                    onChange={(e) => setFormStartTime(e.target.value)}
+                    required
+                    className="w-full h-10 rounded-xl border border-[#E5E2D9] dark:border-[#232B3B] bg-[#FAF9F5] dark:bg-[#0D1119] px-3 text-sm font-mono text-slate-900 dark:text-slate-100"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                    Heure de fin *
+                  </label>
+                  <input
+                    type="time"
+                    min="06:15"
+                    max="21:00"
+                    step="900"
+                    value={formEndTime}
+                    onChange={(e) => setFormEndTime(e.target.value)}
+                    required
+                    className="w-full h-10 rounded-xl border border-[#E5E2D9] dark:border-[#232B3B] bg-[#FAF9F5] dark:bg-[#0D1119] px-3 text-sm font-mono text-slate-900 dark:text-slate-100"
+                  />
+                </div>
+              </div>
 
-            <FormField label="Salle de cours" htmlFor="slot-room">
-              <Select
-                id="slot-room"
-                value={formClassroomId}
-                onChange={(e) => setFormClassroomId(e.target.value)}
-              >
-                <option value="">
-                  {activeClassTimetable.classInfo.homeroomName
-                    ? `Salle principale (${activeClassTimetable.classInfo.homeroomName})`
-                    : 'Aucune salle spécifique'}
-                </option>
-                {classroomsList.map((room) => (
-                  <option key={room.id} value={room.id}>
-                    {room.code} — {room.name} ({room.capacity} places)
-                  </option>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">Durée rapide :</span>
+                {[
+                  { label: '1h', mins: 60 },
+                  { label: '1h30', mins: 90 },
+                  { label: '2h', mins: 120 },
+                ].map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => setFormEndTime(addMinutesToTime(formStartTime, preset.mins))}
+                    className="px-2.5 py-1 rounded-lg text-[11px] font-mono font-medium border border-[#E5E2D9] dark:border-[#232B3B] bg-[#FAF9F5] dark:bg-[#0D1119] text-slate-700 dark:text-slate-300 hover:border-indigo-400 cursor-pointer"
+                  >
+                    {preset.label}
+                  </button>
                 ))}
-              </Select>
-            </FormField>
+              </div>
 
-            <FormField label="Précisions (optionnel)" htmlFor="slot-notes">
-              <Input
-                id="slot-notes"
-                maxLength={300}
-                value={formNotes}
-                onChange={(e) => setFormNotes(e.target.value)}
-                placeholder="Ex. Demi-groupe A, matériel informatique..."
-              />
-            </FormField>
-          </form>
-        )}
-      </Modal>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                  Salle de cours
+                </label>
+                <select
+                  value={formClassroomId}
+                  onChange={(e) => setFormClassroomId(e.target.value)}
+                  className="w-full h-10 rounded-xl border border-[#E5E2D9] dark:border-[#232B3B] bg-[#FAF9F5] dark:bg-[#0D1119] px-3 text-sm text-slate-900 dark:text-slate-100"
+                >
+                  <option value="">
+                    {activeClassTimetable.classInfo.homeroomName
+                      ? `Salle principale (${activeClassTimetable.classInfo.homeroomName})`
+                      : 'Aucune salle spécifique'}
+                  </option>
+                  {classroomsList.map((room) => (
+                    <option key={room.id} value={room.id}>
+                      {room.code} — {room.name} ({room.capacity} places)
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-      {/* Read-only Slot Detail Modal */}
-      <Modal
-        open={Boolean(inspectSlot)}
-        onClose={() => setInspectSlot(null)}
-        title={inspectSlot?.subjectName ?? ''}
-        subtitle={
-          inspectSlot
-            ? `${inspectSlot.subjectCode} • ${SLOT_TYPE_LABELS[inspectSlot.slotType]}`
-            : undefined
-        }
-        size="md"
-        footer={
-          <>
-            {canManage && inspectSlot?.academicYearStatus !== 'CLOSED' && mode === 'class' && (
-              <Button
-                size="sm"
-                leftIcon={<Edit3 className="w-3.5 h-3.5" />}
-                onClick={() => {
-                  if (!inspectSlot) return;
-                  const target = inspectSlot;
-                  setInspectSlot(null);
-                  openEditModal(target);
-                }}
-              >
-                Modifier
-              </Button>
-            )}
-            <Button variant="outline" size="sm" onClick={() => setInspectSlot(null)}>
-              Fermer
-            </Button>
-          </>
-        }
-      >
-        {inspectSlot && (
-          <div className="space-y-3 text-sm text-[var(--ui-text)]">
-            <div className="flex items-center gap-2.5">
-              <Clock className="w-4 h-4 text-[var(--ui-text-secondary)] shrink-0" />
-              <span>
-                {DAYS.find((d) => d.value === inspectSlot.dayOfWeek)?.label},{' '}
-                <strong className="font-mono">
-                  {inspectSlot.startTime} – {inspectSlot.endTime}
-                </strong>
-              </span>
-            </div>
-            <div className="flex items-center gap-2.5">
-              <Layers className="w-4 h-4 text-[var(--ui-text-secondary)] shrink-0" />
-              <span>
-                {inspectSlot.className} ({inspectSlot.levelName})
-              </span>
-            </div>
-            <div className="flex items-center gap-2.5">
-              <UserCheck className="w-4 h-4 text-[var(--ui-text-secondary)] shrink-0" />
-              <span>{inspectSlot.teacherFullName ?? 'Enseignant non affecté'}</span>
-            </div>
-            <div className="flex items-center gap-2.5">
-              <Building2 className="w-4 h-4 text-[var(--ui-text-secondary)] shrink-0" />
-              <span>
-                {inspectSlot.effectiveClassroomName
-                  ? `${inspectSlot.effectiveClassroomCode ?? ''} ${inspectSlot.effectiveClassroomName}`.trim()
-                  : 'Salle non renseignée'}
-              </span>
-            </div>
-            {inspectSlot.notes && (
-              <p className="text-xs rounded-[var(--radius-md)] bg-[var(--ui-surface-subtle)] p-3 border border-[var(--ui-border)]">
-                {inspectSlot.notes}
-              </p>
-            )}
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                  Précisions (optionnel)
+                </label>
+                <input
+                  type="text"
+                  maxLength={300}
+                  value={formNotes}
+                  onChange={(e) => setFormNotes(e.target.value)}
+                  placeholder="Ex. Demi-groupe A, matériel informatique..."
+                  className="w-full h-10 rounded-xl border border-[#E5E2D9] dark:border-[#232B3B] bg-[#FAF9F5] dark:bg-[#0D1119] px-3 text-sm text-slate-900 dark:text-slate-100"
+                />
+              </div>
+
+              <div className="pt-2 flex items-center justify-between gap-3 border-t border-[#EFECE4] dark:border-[#1E2534]">
+                {editingSlot ? (
+                  <button
+                    type="button"
+                    onClick={() => setDeleteSlotTarget(editingSlot)}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Supprimer
+                  </button>
+                ) : (
+                  <span />
+                )}
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSlotModalOpen(false)}
+                    className="px-4 py-2 rounded-xl text-xs font-medium border border-[#E5E2D9] dark:border-[#232B3B] text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                  >
+                    Annuler
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={saveSlotMutation.isPending}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white cursor-pointer"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    {saveSlotMutation.isPending
+                      ? 'Enregistrement...'
+                      : editingSlot
+                      ? 'Mettre à jour'
+                      : 'Enregistrer'}
+                  </button>
+                </div>
+              </div>
+            </form>
           </div>
-        )}
-      </Modal>
+        </div>
+      )}
+
+      {/* Read-only Slot Detail Modal (for Viewer / Teacher / Classroom tabs) */}
+      {inspectSlot && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-[2px]">
+          <div className="w-full max-w-md rounded-2xl border border-[#E5E2D9] dark:border-[#232B3B] bg-[#FFFFFF] dark:bg-[#121721] p-5 space-y-4 shadow-xl">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-mono font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+                  {inspectSlot.subjectCode} • {SLOT_TYPE_LABELS[inspectSlot.slotType]}
+                </p>
+                <h3 className="text-lg font-display font-bold text-slate-900 dark:text-white mt-0.5">
+                  {inspectSlot.subjectName}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInspectSlot(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2.5 text-sm text-slate-700 dark:text-slate-300">
+              <div className="flex items-center gap-2.5">
+                <Clock className="w-4 h-4 text-slate-400 shrink-0" />
+                <span>
+                  {DAYS.find((d) => d.value === inspectSlot.dayOfWeek)?.label},{' '}
+                  <strong className="font-mono">
+                    {inspectSlot.startTime} – {inspectSlot.endTime}
+                  </strong>
+                </span>
+              </div>
+              <div className="flex items-center gap-2.5">
+                <Layers className="w-4 h-4 text-slate-400 shrink-0" />
+                <span>
+                  {inspectSlot.className} ({inspectSlot.levelName})
+                </span>
+              </div>
+              <div className="flex items-center gap-2.5">
+                <UserCheck className="w-4 h-4 text-slate-400 shrink-0" />
+                <span>{inspectSlot.teacherFullName ?? 'Enseignant non affecté'}</span>
+              </div>
+              <div className="flex items-center gap-2.5">
+                <Building2 className="w-4 h-4 text-slate-400 shrink-0" />
+                <span>
+                  {inspectSlot.effectiveClassroomName
+                    ? `${inspectSlot.effectiveClassroomCode ?? ''} ${inspectSlot.effectiveClassroomName}`.trim()
+                    : 'Salle non renseignée'}
+                </span>
+              </div>
+              {inspectSlot.notes && (
+                <p className="text-xs rounded-xl bg-[#FAF9F5] dark:bg-[#0D1119] p-3 border border-[#E5E2D9] dark:border-[#232B3B]">
+                  {inspectSlot.notes}
+                </p>
+              )}
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-[#EFECE4] dark:border-[#1E2534]">
+              {canManage && inspectSlot.academicYearStatus !== 'CLOSED' && mode === 'class' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = inspectSlot;
+                    setInspectSlot(null);
+                    openEditModal(target);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer"
+                >
+                  <Edit3 className="w-3.5 h-3.5" />
+                  Modifier
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setInspectSlot(null)}
+                className="px-4 py-2 rounded-xl text-xs font-medium border border-[#E5E2D9] dark:border-[#232B3B] text-slate-700 dark:text-slate-300 cursor-pointer"
+              >
+                Fermer
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Copy Timetable Modal */}
-      <Modal
-        open={copyModalOpen}
-        onClose={() => setCopyModalOpen(false)}
-        title="Copier un emploi du temps"
-        subtitle="Les créneaux des matières communes seront copiés vers la classe cible si aucun conflit d’enseignant ou de salle n’est détecté."
-        size="md"
-        footer={
-          <>
-            <Button variant="outline" onClick={() => setCopyModalOpen(false)}>
-              Annuler
-            </Button>
-            <Button
-              loading={copyTimetableMutation.isPending}
-              disabled={copySourceClassId <= 0}
-              onClick={() => copyTimetableMutation.mutate()}
-            >
-              Lancer la copie
-            </Button>
-          </>
-        }
-      >
-        <div className="space-y-4">
-          <FormField label="Classe source" htmlFor="copy-src">
-            <Select
-              id="copy-src"
-              value={copySourceClassId}
-              onChange={(e) => setCopySourceClassId(Number(e.target.value))}
-            >
-              {classes
-                .filter((c) => c.id !== selectedClassId)
-                .map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} — {c.levelName}
-                  </option>
-                ))}
-            </Select>
-          </FormField>
-
-          <label className="flex items-center gap-2.5 text-xs text-[var(--ui-text)] cursor-pointer">
-            <input
-              type="checkbox"
-              checked={copyReplaceExisting}
-              onChange={(e) => setCopyReplaceExisting(e.target.checked)}
-              className="rounded border-[var(--ui-border)] accent-[var(--ui-accent)]"
-            />
-            <span>Remplacer les créneaux existants de la classe cible</span>
-          </label>
+      {copyModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-[2px]">
+          <div className="w-full max-w-md rounded-2xl border border-[#E5E2D9] dark:border-[#232B3B] bg-[#FFFFFF] dark:bg-[#121721] p-5 space-y-4 shadow-xl">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-display font-bold text-slate-900 dark:text-white">
+                Copier un emploi du temps
+              </h2>
+              <button
+                type="button"
+                onClick={() => setCopyModalOpen(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs text-slate-600 dark:text-slate-400">
+              Les créneaux des matières communes seront copiés vers la classe cible si aucun conflit d’enseignant ou de salle n’est détecté.
+            </p>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                Classe source
+              </label>
+              <select
+                value={copySourceClassId}
+                onChange={(e) => setCopySourceClassId(Number(e.target.value))}
+                className="w-full h-10 rounded-xl border border-[#E5E2D9] dark:border-[#232B3B] bg-[#FAF9F5] dark:bg-[#0D1119] px-3 text-sm text-slate-900 dark:text-slate-100"
+              >
+                {classes
+                  .filter((c) => c.id !== selectedClassId)
+                  .map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} — {c.levelName}
+                    </option>
+                  ))}
+              </select>
+            </div>
+            <label className="flex items-center gap-2.5 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={copyReplaceExisting}
+                onChange={(e) => setCopyReplaceExisting(e.target.checked)}
+                className="rounded border-slate-300 text-indigo-600"
+              />
+              <span>Remplacer les créneaux existants de la classe cible</span>
+            </label>
+            <div className="flex justify-end gap-2 pt-2 border-t border-[#EFECE4] dark:border-[#1E2534]">
+              <button
+                type="button"
+                onClick={() => setCopyModalOpen(false)}
+                className="px-4 py-2 rounded-xl text-xs font-medium border border-[#E5E2D9] dark:border-[#232B3B] text-slate-700 dark:text-slate-300 cursor-pointer"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                disabled={copySourceClassId <= 0 || copyTimetableMutation.isPending}
+                onClick={() => copyTimetableMutation.mutate()}
+                className="px-4 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white cursor-pointer"
+              >
+                {copyTimetableMutation.isPending ? 'Copie en cours...' : 'Lancer la copie'}
+              </button>
+            </div>
+          </div>
         </div>
-      </Modal>
+      )}
 
       <ConfirmModal
         open={Boolean(deleteSlotTarget)}
@@ -1683,40 +1756,50 @@ function StudentParentTimetableView() {
     }
   }, [data?.selectedStudentId, selectedStudentId]);
 
-  const actions = (
-    <div className="flex flex-wrap items-center gap-2.5 print:hidden">
-      {data && data.students.length > 1 && (
-        <Select
-          controlSize="sm"
-          value={selectedStudentId || data.selectedStudentId || 0}
-          onChange={(e) => setSelectedStudentId(Number(e.target.value))}
-          className="w-auto"
-        >
-          {data.students.map((st) => (
-            <option key={st.id} value={st.id}>
-              {st.lastName} {st.firstName} {st.className ? `(${st.className})` : ''}
-            </option>
-          ))}
-        </Select>
-      )}
-      <Button
-        size="sm"
-        variant="outline"
-        leftIcon={<Printer className="w-3.5 h-3.5" />}
-        onClick={() => window.print()}
-      >
-        Imprimer
-      </Button>
-    </div>
-  );
-
   return (
     <AppLayout
-      title="Mon emploi du temps"
-      subtitle="Consultez l’horaire hebdomadaire des cours, les enseignants et les salles associées."
-      actions={actions}
+      headerAction={
+        <button
+          type="button"
+          onClick={() => window.print()}
+          className="inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium border border-[#E5E2D9] dark:border-[#232B3B] bg-[#FFFFFF] dark:bg-[#121721] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap shrink-0 cursor-pointer print:hidden"
+        >
+          <Printer className="w-3.5 h-3.5" />
+          Imprimer
+        </button>
+      }
     >
-      <div className="space-y-5">
+      <div className="space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 print:hidden">
+          <div>
+            <h1 className="text-2xl sm:text-[26px] font-display font-bold tracking-tight text-slate-900 dark:text-white">
+              Mon emploi du temps
+            </h1>
+            <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+              Consultez l’horaire hebdomadaire des cours, les enseignants et les salles associées.
+            </p>
+          </div>
+
+          {data && data.students.length > 1 && (
+            <div className="flex flex-col gap-1">
+              <label className="text-[11px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Élève
+              </label>
+              <select
+                value={selectedStudentId || data.selectedStudentId || 0}
+                onChange={(e) => setSelectedStudentId(Number(e.target.value))}
+                className="h-10 rounded-xl border border-[#E5E2D9] dark:border-[#232B3B] bg-[#FFFFFF] dark:bg-[#121721] px-3 text-sm text-slate-900 dark:text-slate-100"
+              >
+                {data.students.map((st) => (
+                  <option key={st.id} value={st.id}>
+                    {st.lastName} {st.firstName} {st.className ? `(${st.className})` : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+        </div>
+
         {scheduleQuery.isLoading && <TableSkeleton rows={6} cols={5} />}
 
         {scheduleQuery.error && (
@@ -1739,42 +1822,36 @@ function StudentParentTimetableView() {
         {!scheduleQuery.isLoading && data && data.classInfo && (
           <>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-              <Card>
-                <CardContent className="p-4">
-                  <p className="text-[11px] font-medium uppercase tracking-wider text-[var(--ui-text-secondary)]">
-                    Classe
-                  </p>
-                  <p className="mt-1 text-lg font-bold text-[var(--ui-text)]">
-                    {data.classInfo.name}
-                  </p>
-                  <p className="text-xs text-[var(--ui-text-secondary)]">
-                    {data.classInfo.levelName} • {data.classInfo.academicYearName}
-                  </p>
-                </CardContent>
-              </Card>
-              <Card>
-                <CardContent className="p-4">
-                  <p className="text-[11px] font-medium uppercase tracking-wider text-[var(--ui-text-secondary)]">
-                    Volume hebdomadaire
-                  </p>
-                  <p className="mt-1 text-xl font-mono font-bold tabular-nums text-[var(--ui-accent)]">
-                    {formatHours(data.totalPlannedHours)}
-                  </p>
-                  <p className="text-xs text-[var(--ui-text-secondary)]">
-                    {data.slots.length} séance(s) par semaine
-                  </p>
-                </CardContent>
-              </Card>
-              <Card>
-                <CardContent className="p-4">
-                  <p className="text-[11px] font-medium uppercase tracking-wider text-[var(--ui-text-secondary)]">
-                    Salle de référence
-                  </p>
-                  <p className="mt-1 text-base font-semibold text-[var(--ui-text)]">
-                    {data.classInfo.homeroomName ?? 'Selon les séances'}
-                  </p>
-                </CardContent>
-              </Card>
+              <div className="rounded-2xl border border-[#E5E2D9] dark:border-[#232B3B] bg-[#FFFFFF] dark:bg-[#121721] p-4">
+                <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Classe
+                </p>
+                <p className="mt-1 text-lg font-display font-bold text-slate-900 dark:text-white">
+                  {data.classInfo.name}
+                </p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {data.classInfo.levelName} • {data.classInfo.academicYearName}
+                </p>
+              </div>
+              <div className="rounded-2xl border border-[#E5E2D9] dark:border-[#232B3B] bg-[#FFFFFF] dark:bg-[#121721] p-4">
+                <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Volume hebdomadaire
+                </p>
+                <p className="mt-1 text-xl font-mono font-bold tabular-nums text-indigo-600 dark:text-indigo-400">
+                  {formatHours(data.totalPlannedHours)}
+                </p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {data.slots.length} séance(s) par semaine
+                </p>
+              </div>
+              <div className="rounded-2xl border border-[#E5E2D9] dark:border-[#232B3B] bg-[#FFFFFF] dark:bg-[#121721] p-4">
+                <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Salle de référence
+                </p>
+                <p className="mt-1 text-base font-display font-semibold text-slate-900 dark:text-white">
+                  {data.classInfo.homeroomName ?? 'Selon les séances'}
+                </p>
+              </div>
             </div>
 
             {data.slots.length === 0 ? (
@@ -1793,49 +1870,62 @@ function StudentParentTimetableView() {
         )}
       </div>
 
-      <Modal
-        open={Boolean(inspectSlot)}
-        onClose={() => setInspectSlot(null)}
-        title={inspectSlot?.subjectName ?? ''}
-        subtitle={
-          inspectSlot
-            ? `${inspectSlot.subjectCode} • ${SLOT_TYPE_LABELS[inspectSlot.slotType]}`
-            : undefined
-        }
-        size="md"
-        footer={
-          <Button variant="outline" size="sm" onClick={() => setInspectSlot(null)}>
-            Fermer
-          </Button>
-        }
-      >
-        {inspectSlot && (
-          <div className="space-y-3 text-sm text-[var(--ui-text)]">
-            <div className="flex items-center gap-2.5">
-              <Clock className="w-4 h-4 text-[var(--ui-text-secondary)] shrink-0" />
-              <span>
-                {DAYS.find((d) => d.value === inspectSlot.dayOfWeek)?.label},{' '}
-                <strong className="font-mono">
-                  {inspectSlot.startTime} – {inspectSlot.endTime}
-                </strong>
-              </span>
+      {inspectSlot && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-[2px]">
+          <div className="w-full max-w-md rounded-2xl border border-[#E5E2D9] dark:border-[#232B3B] bg-[#FFFFFF] dark:bg-[#121721] p-5 space-y-4 shadow-xl">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-mono font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+                  {inspectSlot.subjectCode} • {SLOT_TYPE_LABELS[inspectSlot.slotType]}
+                </p>
+                <h3 className="text-lg font-display font-bold text-slate-900 dark:text-white mt-0.5">
+                  {inspectSlot.subjectName}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInspectSlot(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
-            <div className="flex items-center gap-2.5">
-              <UserCheck className="w-4 h-4 text-[var(--ui-text-secondary)] shrink-0" />
-              <span>{inspectSlot.teacherFullName ?? 'Enseignant à confirmer'}</span>
+            <div className="space-y-2.5 text-sm text-slate-700 dark:text-slate-300">
+              <div className="flex items-center gap-2.5">
+                <Clock className="w-4 h-4 text-slate-400 shrink-0" />
+                <span>
+                  {DAYS.find((d) => d.value === inspectSlot.dayOfWeek)?.label},{' '}
+                  <strong className="font-mono">
+                    {inspectSlot.startTime} – {inspectSlot.endTime}
+                  </strong>
+                </span>
+              </div>
+              <div className="flex items-center gap-2.5">
+                <UserCheck className="w-4 h-4 text-slate-400 shrink-0" />
+                <span>{inspectSlot.teacherFullName ?? 'Enseignant à confirmer'}</span>
+              </div>
+              <div className="flex items-center gap-2.5">
+                <Building2 className="w-4 h-4 text-slate-400 shrink-0" />
+                <span>{inspectSlot.effectiveClassroomName ?? 'Salle à confirmer'}</span>
+              </div>
+              {inspectSlot.notes && (
+                <p className="text-xs rounded-xl bg-[#FAF9F5] dark:bg-[#0D1119] p-3 border border-[#E5E2D9] dark:border-[#232B3B]">
+                  {inspectSlot.notes}
+                </p>
+              )}
             </div>
-            <div className="flex items-center gap-2.5">
-              <Building2 className="w-4 h-4 text-[var(--ui-text-secondary)] shrink-0" />
-              <span>{inspectSlot.effectiveClassroomName ?? 'Salle à confirmer'}</span>
+            <div className="flex justify-end pt-2 border-t border-[#EFECE4] dark:border-[#1E2534]">
+              <button
+                type="button"
+                onClick={() => setInspectSlot(null)}
+                className="px-4 py-2 rounded-xl text-xs font-medium border border-[#E5E2D9] dark:border-[#232B3B] text-slate-700 dark:text-slate-300 cursor-pointer"
+              >
+                Fermer
+              </button>
             </div>
-            {inspectSlot.notes && (
-              <p className="text-xs rounded-[var(--radius-md)] bg-[var(--ui-surface-subtle)] p-3 border border-[var(--ui-border)]">
-                {inspectSlot.notes}
-              </p>
-            )}
           </div>
-        )}
-      </Modal>
+        </div>
+      )}
     </AppLayout>
   );
 }

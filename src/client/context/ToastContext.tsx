@@ -66,10 +66,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         {toasts.map((toast) => {
           const styles =
             toast.variant === 'success'
-              ? 'bg-[var(--ui-surface)] border-emerald-200 dark:border-emerald-800/80 text-[var(--ui-text)] shadow-xl'
+              ? 'bg-white dark:bg-[#121721] border-emerald-200 dark:border-emerald-800/80 text-slate-900 dark:text-slate-100 shadow-xl'
               : toast.variant === 'error'
-                ? 'bg-[var(--ui-surface)] border-red-200 dark:border-red-800/80 text-red-900 dark:text-red-200 shadow-xl'
-                : 'bg-[var(--ui-surface)] border-[var(--ui-border)] text-[var(--ui-text)] shadow-xl';
+                ? 'bg-white dark:bg-[#121721] border-red-200 dark:border-red-800/80 text-red-950 dark:text-red-200 shadow-xl'
+                : 'bg-white dark:bg-[#121721] border-[#E5E2D9] dark:border-[#252E3F] text-slate-900 dark:text-slate-100 shadow-xl';
 
           const Icon =
             toast.variant === 'success'
@@ -97,7 +97,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 type="button"
                 onClick={() => dismiss(toast.id)}
                 aria-label="Fermer la notification"
-                className="text-[var(--ui-text-secondary)] hover:text-[var(--ui-text)] p-1.5 -m-1 rounded-lg cursor-pointer shrink-0"
+                className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1.5 -m-1 rounded-lg cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
               </button>

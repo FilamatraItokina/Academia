@@ -7,14 +7,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { closeDatabase, initializeSqliteDatabase } from './src/db/index.ts';
 import { createApiApp } from './src/server/app.ts';
-import { resolveStartupPort } from './src/server/config/port.ts';
 import { ensureFoundationSeeded } from './src/server/config/rbac.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const parsedPort = process.env.PORT !== undefined ? Number(process.env.PORT) : 3000;
+const PORT = Number.isFinite(parsedPort) && parsedPort >= 0 ? parsedPort : 3000;
 const isTauriSidecar = process.env.ACADEMIA_TAURI_SIDECAR === 'true';
 
 async function startServer() {
-  const PORT = await resolveStartupPort();
   const isProduction = process.env.NODE_ENV === 'production';
 
   if (isProduction && process.env.OPEN_TEST_ACCESS === 'true') {
@@ -52,15 +52,7 @@ async function startServer() {
               'transport.connect(createHMRHandler(handleMessage));',
               '/* HMR disabled (DISABLE_HMR=true): WebSocket transport skipped */'
             )
-            .replace('setupForwardConsoleHandler(transport, forwardConsole);', '')
-            .replace(
-              'else throw new SendBeforeConnectError("send was called before connect");',
-              'else return;'
-            )
-            .replace(
-              'else throw new SendBeforeConnectError("invoke was called before connect");',
-              'else return;'
-            );
+            .replace('setupForwardConsoleHandler(transport, forwardConsole);', '');
           res.type('application/javascript').send(patched);
         } catch (err) {
           next(err);
@@ -85,8 +77,8 @@ async function startServer() {
         },
       })
     );
-    app.use((req, res, next) => {
-      if ((req.method !== 'GET' && req.method !== 'HEAD') || req.path.startsWith('/api/')) {
+    app.get('*', (req, res, next) => {
+      if (req.path.startsWith('/api/')) {
         next();
         return;
       }
@@ -101,17 +93,6 @@ async function startServer() {
   }
 
   const host = isTauriSidecar ? '127.0.0.1' : '0.0.0.0';
-  server.on('error', (err: NodeJS.ErrnoException) => {
-    if (err.code === 'EADDRINUSE') {
-      console.error(
-        `Le port ${PORT} est déjà utilisé. Choisissez un autre port avec --port <PORT> ou PORT=<PORT>.`
-      );
-      process.exit(1);
-    }
-    console.error('HTTP server error:', err);
-    process.exit(1);
-  });
-
   server.listen(PORT, host, () => {
     const addr = server.address() as AddressInfo | null;
     const actualPort = addr ? addr.port : PORT;

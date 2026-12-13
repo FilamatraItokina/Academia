@@ -1,29 +1,19 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Edit3, FolderOpen, Plus, Search, Trash2 } from 'lucide-react';
+import { Edit3, FolderOpen, Plus, Search, Trash2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useSearchParams } from 'react-router-dom';
 import { z } from 'zod';
 import { AppLayout } from '../../components/layout/AppLayout.tsx';
+import { DetailDrawer } from '../../components/ui/DetailDrawer.tsx';
 import {
-  Avatar,
-  Badge,
-  Button,
-  Card,
-  CardContent,
   ConfirmModal,
-  DataTable,
-  DetailDrawer,
+  EmptyState,
   ErrorBanner,
-  FormField,
-  FormSection,
-  Input,
-  Modal,
-  Select,
   StatusIndicator,
-  type DataTableColumn,
-} from '../../components/ui/index.ts';
+  TableSkeleton,
+} from '../../components/ui/States.tsx';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { useToast } from '../../context/ToastContext.tsx';
 import { apiFetch, ApiClientError } from '../../services/apiClient.ts';
@@ -46,12 +36,6 @@ const CONTRACT_LABELS: Record<ContractType, string> = {
   PERMANENT: 'Titulaire',
   CONTRACT: 'Contractuel',
   PART_TIME: 'Vacataire',
-};
-
-const CONTRACT_BADGE_VARIANT: Record<ContractType, 'primary' | 'info' | 'neutral'> = {
-  PERMANENT: 'primary',
-  CONTRACT: 'info',
-  PART_TIME: 'neutral',
 };
 
 export function TeachersPage() {
@@ -200,259 +184,285 @@ export function TeachersPage() {
     setModalOpen(true);
   };
 
-  const columns: DataTableColumn<TeacherItem>[] = [
-    {
-      key: 'name',
-      header: 'Enseignant',
-      sortValue: (t) => `${t.lastName} ${t.firstName}`,
-      render: (t) => (
-        <div className="flex items-center gap-3 min-w-0">
-          <Avatar firstName={t.firstName} lastName={t.lastName} size="sm" />
-          <div className="min-w-0">
-            <p className="font-semibold text-[var(--ui-text)] truncate">
-              {t.lastName} {t.firstName}
-            </p>
-            <p className="text-xs text-[var(--ui-text-secondary)] truncate">{t.email}</p>
-          </div>
-        </div>
-      ),
-    },
-    {
-      key: 'employeeCode',
-      header: 'Matricule',
-      sortValue: (t) => t.employeeCode,
-      render: (t) => (
-        <span className="font-mono text-xs font-semibold text-[var(--ui-text)] tabular-nums whitespace-nowrap">
-          {t.employeeCode}
-        </span>
-      ),
-    },
-    {
-      key: 'specialty',
-      header: 'Spécialité',
-      sortValue: (t) => t.specialty,
-      render: (t) => (
-        <div className="text-xs">
-          <p className="font-medium text-[var(--ui-text)]">{t.specialty}</p>
-          {t.qualification && (
-            <p className="text-[var(--ui-text-secondary)]">{t.qualification}</p>
-          )}
-        </div>
-      ),
-    },
-    {
-      key: 'contractType',
-      header: 'Contrat',
-      sortValue: (t) => CONTRACT_LABELS[t.contractType],
-      render: (t) => (
-        <Badge variant={CONTRACT_BADGE_VARIANT[t.contractType]}>
-          {CONTRACT_LABELS[t.contractType]}
-        </Badge>
-      ),
-    },
-    {
-      key: 'status',
-      header: 'Statut',
-      sortValue: (t) => (t.isActive ? 1 : 0),
-      render: (t) => <StatusIndicator active={t.isActive} />,
-    },
-    {
-      key: 'actions',
-      header: 'Actions',
-      align: 'right',
-      render: (t) => (
-        <div
-          className="inline-flex items-center gap-1.5 justify-end"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <Button
-            size="xs"
-            variant="secondary"
-            leftIcon={<FolderOpen className="w-3.5 h-3.5" />}
-            onClick={() => setDrawerTeacher(t)}
-          >
-            Fiche
-          </Button>
-          {canWrite && (
-            <>
-              <Button
-                size="xs"
-                variant="outline"
-                leftIcon={<Edit3 className="w-3.5 h-3.5" />}
-                onClick={() => openEdit(t)}
-              >
-                Modifier
-              </Button>
-              <Button
-                size="xs"
-                variant="ghost"
-                aria-label={`Supprimer ${t.firstName} ${t.lastName}`}
-                title="Supprimer l’enseignant"
-                onClick={() => setDeleteTarget(t)}
-                className="text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-              </Button>
-            </>
-          )}
-        </div>
-      ),
-    },
-  ];
-
   return (
     <AppLayout
-      title="Corps enseignant"
-      subtitle="Répertoire des professeurs, spécialités disciplinaires, types de contrats et coordonnées professionnelles."
-      actions={
+      headerAction={
         canWrite ? (
-          <Button leftIcon={<Plus className="w-4 h-4" />} onClick={openCreate}>
+          <button
+            type="button"
+            onClick={openCreate}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Plus className="w-4 h-4 shrink-0" />
             Nouvel enseignant
-          </Button>
+          </button>
         ) : undefined
       }
     >
-      <div className="space-y-5">
-        <Card>
-          <CardContent className="p-3.5 sm:p-4 flex flex-col md:flex-row gap-3">
-            <div className="flex-1 min-w-0">
-              <Input
-                type="search"
-                value={search}
-                onChange={(e) => {
-                  setSearch(e.target.value);
-                  setPage(1);
-                }}
-                leftIcon={<Search className="w-4 h-4" />}
-                placeholder="Rechercher par code (ENS-...), nom, prénom ou e-mail..."
-              />
-            </div>
+      <div className="space-y-6">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100">Corps enseignant</h1>
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+            Répertoire des professeurs, spécialités disciplinaires, types de contrats et coordonnées professionnelles.
+          </p>
+        </div>
 
-            <Input
-              type="text"
-              value={specialtyFilter}
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg p-3.5 sm:p-4 flex flex-col md:flex-row gap-3">
+          <div className="relative flex-1 min-w-0">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="search"
+              value={search}
               onChange={(e) => {
-                setSpecialtyFilter(e.target.value);
+                setSearch(e.target.value);
                 setPage(1);
               }}
-              placeholder="Filtrer par spécialité..."
-              className="md:w-56"
+              placeholder="Rechercher par code (ENS-...), nom, prénom ou e-mail..."
+              className="w-full min-h-[42px] sm:min-h-0 pl-9 pr-3 py-2 text-sm bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white dark:focus:bg-slate-900"
             />
+          </div>
 
-            <Select
-              aria-label="Filtrer par statut"
-              value={statusFilter}
-              onChange={(e) => {
-                setStatusFilter(e.target.value as 'all' | 'true' | 'false');
-                setPage(1);
-              }}
-              className="md:w-44"
-            >
-              <option value="all">Tous les statuts</option>
-              <option value="true">Actifs uniquement</option>
-              <option value="false">Désactivés</option>
-            </Select>
-          </CardContent>
-        </Card>
+          <input
+            type="text"
+            value={specialtyFilter}
+            onChange={(e) => {
+              setSpecialtyFilter(e.target.value);
+              setPage(1);
+            }}
+            placeholder="Filtrer par spécialité..."
+            className="min-h-[42px] sm:min-h-0 px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md md:w-56"
+          />
 
-        {teachersQuery.isError ? (
+          <select
+            aria-label="Filtrer par statut"
+            value={statusFilter}
+            onChange={(e) => {
+              setStatusFilter(e.target.value as 'all' | 'true' | 'false');
+              setPage(1);
+            }}
+            className="min-h-[42px] sm:min-h-0 px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md"
+          >
+            <option value="all">Tous les statuts</option>
+            <option value="true">Actifs uniquement</option>
+            <option value="false">Désactivés</option>
+          </select>
+        </div>
+
+        {teachersQuery.isLoading ? (
+          <TableSkeleton rows={6} cols={5} />
+        ) : teachersQuery.isError ? (
           <ErrorBanner
             message="Impossible de charger la liste des enseignants."
             onRetry={() => teachersQuery.refetch()}
           />
-        ) : (
-          <DataTable
-            rows={teachersQuery.data?.items ?? []}
-            columns={columns}
-            getRowKey={(t) => t.id}
-            isLoading={teachersQuery.isLoading}
-            skeletonRows={6}
-            onRowClick={(t) => setDrawerTeacher(t)}
-            emptyTitle="Aucun enseignant enregistré"
-            emptyDescription="Ajoutez les membres du corps enseignant afin de préparer l’attribution des matières et emplois du temps."
-            emptyAction={
+        ) : teachersQuery.data && teachersQuery.data.items.length === 0 ? (
+          <EmptyState
+            title="Aucun enseignant enregistré"
+            description="Ajoutez les membres du corps enseignant afin de préparer l’attribution des matières et emplois du temps."
+            action={
               canWrite ? (
-                <Button leftIcon={<Plus className="w-4 h-4" />} onClick={openCreate}>
+                <button
+                  type="button"
+                  onClick={openCreate}
+                  className="px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md cursor-pointer"
+                >
                   Ajouter un enseignant
-                </Button>
+                </button>
               ) : undefined
             }
-            pagination={
-              teachersQuery.data
-                ? {
-                    page: teachersQuery.data.pagination.page,
-                    totalPages: teachersQuery.data.pagination.totalPages,
-                    total: teachersQuery.data.pagination.total,
-                    limit: 15,
-                    itemLabel: 'enseignant(s)',
-                    onPageChange: setPage,
-                  }
-                : undefined
-            }
-            renderMobileCard={(t) => (
-              <div className="space-y-3" onClick={() => setDrawerTeacher(t)}>
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <Avatar firstName={t.firstName} lastName={t.lastName} size="md" />
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-[var(--ui-text)] truncate">
-                        {t.lastName} {t.firstName}
-                      </p>
-                      <p className="text-xs font-mono text-[var(--ui-text-secondary)]">
-                        {t.employeeCode} · {CONTRACT_LABELS[t.contractType]}
-                      </p>
-                    </div>
-                  </div>
-                  <StatusIndicator active={t.isActive} />
-                </div>
-
-                <div className="text-xs text-[var(--ui-text-secondary)] space-y-0.5">
-                  <p className="font-medium text-[var(--ui-text)]">
-                    {t.specialty}
-                    {t.qualification ? ` · ${t.qualification}` : ''}
-                  </p>
-                  <p className="truncate">{t.email}</p>
-                </div>
-
-                <div
-                  className="flex items-center gap-2 pt-1"
-                  onClick={(e) => e.stopPropagation()}
+          />
+        ) : (
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg overflow-hidden">
+            {/* Mobile card list */}
+            <ul className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+              {teachersQuery.data?.items.map((t) => (
+                <li
+                  key={t.id}
+                  onClick={() => setDrawerTeacher(t)}
+                  className="p-4 space-y-2.5 hover:bg-slate-50/70 dark:hover:bg-slate-800/50 cursor-pointer"
                 >
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    className="flex-1"
-                    leftIcon={<FolderOpen className="w-3.5 h-3.5" />}
-                    onClick={() => setDrawerTeacher(t)}
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 flex items-center justify-center text-xs font-semibold shrink-0">
+                        {t.firstName[0]}
+                        {t.lastName[0]}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+                          {t.lastName} {t.firstName}
+                        </p>
+                        <p className="text-xs font-mono text-slate-500 dark:text-slate-400">
+                          {t.employeeCode} · {CONTRACT_LABELS[t.contractType]}
+                        </p>
+                      </div>
+                    </div>
+                    <StatusIndicator active={t.isActive} />
+                  </div>
+
+                  <div className="text-xs text-slate-600 dark:text-slate-400 space-y-0.5">
+                    <p className="font-medium text-slate-800 dark:text-slate-200">
+                      {t.specialty}
+                      {t.qualification ? ` · ${t.qualification}` : ''}
+                    </p>
+                    <p className="truncate">{t.email}</p>
+                  </div>
+
+                  <div
+                    className="flex items-center gap-2 pt-1"
+                    onClick={(e) => e.stopPropagation()}
                   >
-                    Fiche
-                  </Button>
-                  {canWrite && (
-                    <>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="flex-1"
-                        leftIcon={<Edit3 className="w-3.5 h-3.5" />}
-                        onClick={() => openEdit(t)}
+                    <button
+                      type="button"
+                      onClick={() => setDrawerTeacher(t)}
+                      className="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md cursor-pointer"
+                    >
+                      <FolderOpen className="w-3.5 h-3.5" />
+                      Fiche
+                    </button>
+                    {canWrite && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => openEdit(t)}
+                          className="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md cursor-pointer"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                          Modifier
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTarget(t)}
+                          aria-label={`Supprimer ${t.firstName} ${t.lastName}`}
+                          className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center px-2.5 py-1.5 text-xs font-medium text-red-700 dark:text-red-400 bg-white dark:bg-slate-900 border border-red-200 dark:border-red-800/70 hover:bg-red-50 dark:hover:bg-red-950/50 rounded-md cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+
+            {/* Desktop table */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/50 text-xs font-medium text-slate-600 dark:text-slate-400">
+                    <th className="py-3 px-4">Enseignant</th>
+                    <th className="py-3 px-4">Matricule</th>
+                    <th className="py-3 px-4">Spécialité</th>
+                    <th className="py-3 px-4">Contrat</th>
+                    <th className="py-3 px-4">Statut</th>
+                    <th className="py-3 px-4 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
+                  {teachersQuery.data?.items.map((t) => (
+                    <tr
+                      key={t.id}
+                      onClick={() => setDrawerTeacher(t)}
+                      className="hover:bg-slate-50/80 dark:hover:bg-slate-800/60 cursor-pointer transition-colors"
+                    >
+                      <td className="py-3 px-4">
+                        <div className="flex items-center gap-3">
+                          <div className="w-9 h-9 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 flex items-center justify-center text-xs font-semibold shrink-0">
+                            {t.firstName[0]}
+                            {t.lastName[0]}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="font-semibold text-slate-900 dark:text-slate-100 truncate">
+                              {t.lastName} {t.firstName}
+                            </p>
+                            <p className="text-xs text-slate-500 dark:text-slate-400 truncate">{t.email}</p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="py-3 px-4 font-mono text-xs font-semibold text-slate-800 dark:text-slate-200 whitespace-nowrap">
+                        {t.employeeCode}
+                      </td>
+                      <td className="py-3 px-4 text-xs text-slate-700 dark:text-slate-300">
+                        <p className="font-medium text-slate-900 dark:text-slate-100">{t.specialty}</p>
+                        {t.qualification && (
+                          <p className="text-slate-500 dark:text-slate-400">{t.qualification}</p>
+                        )}
+                      </td>
+                      <td className="py-3 px-4 text-xs text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                        {CONTRACT_LABELS[t.contractType]}
+                      </td>
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        <StatusIndicator active={t.isActive} />
+                      </td>
+                      <td
+                        className="py-3 px-4 text-right whitespace-nowrap"
+                        onClick={(e) => e.stopPropagation()}
                       >
-                        Modifier
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        aria-label={`Supprimer ${t.firstName} ${t.lastName}`}
-                        onClick={() => setDeleteTarget(t)}
-                        className="text-red-600 dark:text-red-400"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </Button>
-                    </>
-                  )}
+                        <div className="inline-flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setDrawerTeacher(t)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded cursor-pointer"
+                          >
+                            <FolderOpen className="w-3.5 h-3.5" />
+                            Fiche
+                          </button>
+                          {canWrite && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => openEdit(t)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded cursor-pointer"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                                Modifier
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setDeleteTarget(t)}
+                                aria-label={`Supprimer ${t.firstName} ${t.lastName}`}
+                                title="Supprimer l’enseignant"
+                                className="inline-flex items-center justify-center p-1.5 text-red-700 dark:text-red-400 bg-white dark:bg-slate-900 border border-red-200 dark:border-red-800/70 hover:bg-red-50 dark:hover:bg-red-950/50 rounded cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {teachersQuery.data && teachersQuery.data.pagination.totalPages > 1 && (
+              <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-700/80 bg-slate-50/50 dark:bg-slate-800/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400">
+                <span className="font-mono tabular-nums">
+                  {teachersQuery.data.pagination.total} enseignant(s) · Page{' '}
+                  {teachersQuery.data.pagination.page} /{' '}
+                  {teachersQuery.data.pagination.totalPages}
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={page <= 1}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    className="flex-1 sm:flex-none min-h-[40px] sm:min-h-0 px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded hover:bg-slate-50 dark:hover:bg-slate-800/70 disabled:opacity-50 cursor-pointer"
+                  >
+                    Précédent
+                  </button>
+                  <button
+                    type="button"
+                    disabled={page >= teachersQuery.data.pagination.totalPages}
+                    onClick={() => setPage((p) => p + 1)}
+                    className="flex-1 sm:flex-none min-h-[40px] sm:min-h-0 px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded hover:bg-slate-50 dark:hover:bg-slate-800/70 disabled:opacity-50 cursor-pointer"
+                  >
+                    Suivant
+                  </button>
                 </div>
               </div>
             )}
-          />
+          </div>
         )}
       </div>
 
@@ -473,95 +483,67 @@ export function TeachersPage() {
         footer={
           drawerTeacher && canWrite ? (
             <>
-              <Button
-                variant="outline"
-                size="sm"
-                leftIcon={<Trash2 className="w-3.5 h-3.5 text-red-600 dark:text-red-400" />}
+              <button
+                type="button"
                 onClick={() => setDeleteTarget(drawerTeacher)}
-                className="text-red-600 dark:text-red-400"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-red-700 dark:text-red-400 bg-white dark:bg-slate-900 border border-red-200 dark:border-red-800/70 hover:bg-red-50 dark:hover:bg-red-950/50 rounded-md cursor-pointer"
               >
+                <Trash2 className="w-3.5 h-3.5" />
                 Supprimer
-              </Button>
-              <Button size="sm" onClick={() => openEdit(drawerTeacher)}>
+              </button>
+              <button
+                type="button"
+                onClick={() => openEdit(drawerTeacher)}
+                className="px-4 py-2 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md cursor-pointer"
+              >
                 Modifier la fiche
-              </Button>
+              </button>
             </>
           ) : undefined
         }
       >
         {drawerTeacher && (
           <div className="space-y-6">
-            <div className="flex items-center gap-4 pb-5 border-b border-[var(--ui-border)]">
-              <Avatar
-                firstName={drawerTeacher.firstName}
-                lastName={drawerTeacher.lastName}
-                size="lg"
-              />
-              <div className="min-w-0 space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge variant={CONTRACT_BADGE_VARIANT[drawerTeacher.contractType]}>
-                    {CONTRACT_LABELS[drawerTeacher.contractType]}
-                  </Badge>
-                  <StatusIndicator active={drawerTeacher.isActive} />
-                </div>
-                <p className="text-xs font-mono text-[var(--ui-text-secondary)]">
-                  Matricule {drawerTeacher.employeeCode}
-                </p>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4 text-xs pb-5 border-b border-[var(--ui-border)]">
+            <div className="grid grid-cols-2 gap-4 text-xs pb-5 border-b border-slate-200 dark:border-slate-700/80">
               <div>
-                <span className="text-[var(--ui-text-secondary)] block mb-0.5">
-                  E-mail professionnel
-                </span>
-                <span className="font-medium text-[var(--ui-text)] break-all">
-                  {drawerTeacher.email}
-                </span>
+                <span className="text-slate-500 dark:text-slate-400 block">E-mail professionnel</span>
+                <span className="font-medium text-slate-900 dark:text-slate-100">{drawerTeacher.email}</span>
               </div>
               <div>
-                <span className="text-[var(--ui-text-secondary)] block mb-0.5">Téléphone</span>
-                <span className="font-mono font-medium text-[var(--ui-text)] tabular-nums">
+                <span className="text-slate-500 dark:text-slate-400 block">Téléphone</span>
+                <span className="font-mono font-medium text-slate-900 dark:text-slate-100">
                   {drawerTeacher.phone || '—'}
                 </span>
               </div>
               <div>
-                <span className="text-[var(--ui-text-secondary)] block mb-0.5">Spécialité</span>
-                <span className="font-medium text-[var(--ui-text)]">
-                  {drawerTeacher.specialty}
-                </span>
+                <span className="text-slate-500 dark:text-slate-400 block">Spécialité</span>
+                <span className="font-medium text-slate-900 dark:text-slate-100">{drawerTeacher.specialty}</span>
               </div>
               <div>
-                <span className="text-[var(--ui-text-secondary)] block mb-0.5">
-                  Qualification / Grade
-                </span>
-                <span className="font-medium text-[var(--ui-text)]">
+                <span className="text-slate-500 dark:text-slate-400 block">Qualification / Grade</span>
+                <span className="font-medium text-slate-900 dark:text-slate-100">
                   {drawerTeacher.qualification || '—'}
                 </span>
               </div>
               <div>
-                <span className="text-[var(--ui-text-secondary)] block mb-0.5">
-                  Type de contrat
-                </span>
-                <span className="font-medium text-[var(--ui-text)]">
+                <span className="text-slate-500 dark:text-slate-400 block">Type de contrat</span>
+                <span className="font-medium text-slate-900 dark:text-slate-100">
                   {CONTRACT_LABELS[drawerTeacher.contractType]}
                 </span>
               </div>
               <div>
-                <span className="text-[var(--ui-text-secondary)] block mb-0.5">
-                  Date d’embauche
-                </span>
-                <span className="font-mono font-medium text-[var(--ui-text)] tabular-nums">
+                <span className="text-slate-500 dark:text-slate-400 block">Date d’embauche</span>
+                <span className="font-mono font-medium text-slate-900 dark:text-slate-100">
                   {drawerTeacher.hireDate || '—'}
                 </span>
               </div>
             </div>
 
-            <div className="p-4 bg-[var(--ui-surface-subtle)] border border-[var(--ui-border)] rounded-xl">
-              <h3 className="text-xs font-semibold text-[var(--ui-text)]">
+            <div className="p-4 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-md">
+              <h3 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
                 Matières & Classes attribuées
               </h3>
-              <p className="mt-1 text-xs text-[var(--ui-text-secondary)] leading-relaxed">
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
                 Consultez et gérez les affectations par matière et par classe depuis la page Matières & Programmes.
               </p>
             </div>
@@ -570,136 +552,179 @@ export function TeachersPage() {
       </DetailDrawer>
 
       {/* Modal Enseignant */}
-      <Modal
-        open={modalOpen}
-        onClose={() => setModalOpen(false)}
-        title={
-          editingTeacher
-            ? `Modifier ${editingTeacher.firstName} ${editingTeacher.lastName}`
-            : 'Nouvel enseignant'
-        }
-        subtitle="Renseignez l’état civil professionnel, la spécialité et les modalités de contrat."
-        size="lg"
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setModalOpen(false)}>
-              Annuler
-            </Button>
-            <Button
-              type="submit"
-              form="teacher-form"
-              loading={saveMutation.isPending}
+      {modalOpen && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 backdrop-blur-[1px] p-0 sm:p-4 animate-fade-in">
+          <div className="w-full sm:max-w-xl bg-white dark:bg-slate-900 border-t sm:border border-slate-200 dark:border-slate-700/80 rounded-t-2xl sm:rounded-lg shadow-xl overflow-hidden max-h-[92dvh] flex flex-col animate-slide-up">
+            <div className="px-4 sm:px-6 py-4 border-b border-slate-200 dark:border-slate-700/80 flex items-center justify-between shrink-0">
+              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                {editingTeacher
+                  ? `Modifier ${editingTeacher.firstName} ${editingTeacher.lastName}`
+                  : 'Nouvel enseignant'}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setModalOpen(false)}
+                aria-label="Fermer"
+                className="min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1 rounded cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={form.handleSubmit((vals) => saveMutation.mutate(vals))}
+              className="p-4 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pb-6 space-y-4 overflow-y-auto overscroll-contain flex-1"
             >
-              Enregistrer
-            </Button>
-          </>
-        }
-      >
-        <form
-          id="teacher-form"
-          onSubmit={form.handleSubmit((vals) => saveMutation.mutate(vals))}
-          className="space-y-5"
-        >
-          <FormSection title="Identité & Contact">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <FormField
-                label="Prénom"
-                required
-                error={form.formState.errors.firstName?.message}
-              >
-                <Input
-                  type="text"
-                  hasError={Boolean(form.formState.errors.firstName)}
-                  {...form.register('firstName')}
-                />
-              </FormField>
-              <FormField
-                label="Nom"
-                required
-                error={form.formState.errors.lastName?.message}
-              >
-                <Input
-                  type="text"
-                  hasError={Boolean(form.formState.errors.lastName)}
-                  {...form.register('lastName')}
-                />
-              </FormField>
-            </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Prénom *</label>
+                  <input
+                    type="text"
+                    {...form.register('firstName')}
+                    className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-700/80 rounded-md"
+                  />
+                  {form.formState.errors.firstName && (
+                    <p className="mt-1 text-xs text-red-700 dark:text-red-400">
+                      {form.formState.errors.firstName.message}
+                    </p>
+                  )}
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Nom *</label>
+                  <input
+                    type="text"
+                    {...form.register('lastName')}
+                    className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-700/80 rounded-md"
+                  />
+                  {form.formState.errors.lastName && (
+                    <p className="mt-1 text-xs text-red-700 dark:text-red-400">
+                      {form.formState.errors.lastName.message}
+                    </p>
+                  )}
+                </div>
+              </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <FormField
-                label="E-mail professionnel"
-                required
-                error={form.formState.errors.email?.message}
-              >
-                <Input
-                  type="email"
-                  hasError={Boolean(form.formState.errors.email)}
-                  {...form.register('email')}
-                />
-              </FormField>
-              <FormField label="Téléphone">
-                <Input type="tel" {...form.register('phone')} />
-              </FormField>
-            </div>
-          </FormSection>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    E-mail professionnel *
+                  </label>
+                  <input
+                    type="email"
+                    {...form.register('email')}
+                    className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-700/80 rounded-md"
+                  />
+                  {form.formState.errors.email && (
+                    <p className="mt-1 text-xs text-red-700 dark:text-red-400">
+                      {form.formState.errors.email.message}
+                    </p>
+                  )}
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Téléphone</label>
+                  <input
+                    type="tel"
+                    {...form.register('phone')}
+                    className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-700/80 rounded-md"
+                  />
+                </div>
+              </div>
 
-          <FormSection title="Affectation disciplinaire & Contrat">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <FormField
-                label="Spécialité principale"
-                required
-                error={form.formState.errors.specialty?.message}
-              >
-                <Input
-                  type="text"
-                  placeholder="ex: Mathématiques, Lettres modernes"
-                  hasError={Boolean(form.formState.errors.specialty)}
-                  {...form.register('specialty')}
-                />
-              </FormField>
-              <FormField label="Qualification / Grade">
-                <Input
-                  type="text"
-                  placeholder="ex: Agrégé, Certifié CAPES"
-                  {...form.register('qualification')}
-                />
-              </FormField>
-            </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Spécialité principale *
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="ex: Mathématiques, Lettres modernes"
+                    {...form.register('specialty')}
+                    className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-700/80 rounded-md"
+                  />
+                  {form.formState.errors.specialty && (
+                    <p className="mt-1 text-xs text-red-700 dark:text-red-400">
+                      {form.formState.errors.specialty.message}
+                    </p>
+                  )}
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Qualification / Grade
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="ex: Agrégé, Certifié CAPES"
+                    {...form.register('qualification')}
+                    className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-700/80 rounded-md"
+                  />
+                </div>
+              </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <FormField label="Matricule interne">
-                <Input
-                  type="text"
-                  disabled={Boolean(editingTeacher)}
-                  placeholder="Auto (ENS-...)"
-                  className="font-mono"
-                  {...form.register('employeeCode')}
-                />
-              </FormField>
-              <FormField label="Contrat">
-                <Select {...form.register('contractType')}>
-                  <option value="PERMANENT">Titulaire</option>
-                  <option value="CONTRACT">Contractuel</option>
-                  <option value="PART_TIME">Vacataire</option>
-                </Select>
-              </FormField>
-              <FormField label="Date d’embauche">
-                <Input type="date" className="font-mono" {...form.register('hireDate')} />
-              </FormField>
-            </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Matricule interne
+                  </label>
+                  <input
+                    type="text"
+                    disabled={Boolean(editingTeacher)}
+                    placeholder="Auto (ENS-...)"
+                    {...form.register('employeeCode')}
+                    className="w-full px-3 py-2 text-sm font-mono border border-slate-200 dark:border-slate-700/80 rounded-md disabled:bg-slate-100 dark:disabled:bg-slate-800/70"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Contrat</label>
+                  <select
+                    {...form.register('contractType')}
+                    className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md"
+                  >
+                    <option value="PERMANENT">Titulaire</option>
+                    <option value="CONTRACT">Contractuel</option>
+                    <option value="PART_TIME">Vacataire</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Date d’embauche
+                  </label>
+                  <input
+                    type="date"
+                    {...form.register('hireDate')}
+                    className="w-full px-3 py-2 text-sm font-mono border border-slate-200 dark:border-slate-700/80 rounded-md"
+                  />
+                </div>
+              </div>
 
-            <label className="flex items-center gap-2.5 text-xs text-[var(--ui-text)] cursor-pointer pt-1">
-              <input
-                type="checkbox"
-                {...form.register('isActive')}
-                className="w-4 h-4 rounded border-[var(--ui-border)] accent-indigo-600"
-              />
-              <span>Enseignant actuellement en exercice dans l’établissement</span>
-            </label>
-          </FormSection>
-        </form>
-      </Modal>
+              <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer pt-1">
+                <input
+                  type="checkbox"
+                  {...form.register('isActive')}
+                  className="rounded border-slate-300 dark:border-slate-700 text-indigo-600 dark:text-indigo-400"
+                />
+                <span>Enseignant actuellement en exercice dans l’établissement</span>
+              </label>
+
+              <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 sm:gap-3">
+                <button
+                  type="button"
+                  onClick={() => setModalOpen(false)}
+                  className="min-h-[44px] sm:min-h-0 px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800/70 cursor-pointer"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  disabled={saveMutation.isPending}
+                  className="min-h-[44px] sm:min-h-0 px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md cursor-pointer disabled:opacity-60"
+                >
+                  {saveMutation.isPending ? 'Enregistrement...' : 'Enregistrer'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       <ConfirmModal
         open={Boolean(deleteTarget)}

@@ -11,23 +11,12 @@ import {
   Plus,
   Trash2,
   Users,
+  X,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
-import {
-  Button,
-  Card,
-  ConfirmModal,
-  EmptyState,
-  ErrorBanner,
-  FormField,
-  Input,
-  Modal,
-  Select,
-  TableSkeleton,
-  Textarea,
-} from '../../components/ui/index.ts';
+import { ConfirmModal, ErrorBanner, TableSkeleton } from '../../components/ui/States.tsx';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { useToast } from '../../context/ToastContext.tsx';
 import { apiFetch, ApiClientError } from '../../services/apiClient.ts';
@@ -80,22 +69,22 @@ const CATEGORY_META: Record<
 > = {
   EXAM: {
     label: 'Examen',
-    accent: 'text-red-600 dark:text-red-400',
+    accent: 'text-red-700 dark:text-red-400',
     Icon: FileSpreadsheet,
   },
   MEETING: {
     label: 'Réunion',
-    accent: 'text-indigo-600 dark:text-indigo-400',
+    accent: 'text-indigo-700 dark:text-indigo-300',
     Icon: Users,
   },
   HOLIDAY: {
     label: 'Vacances',
-    accent: 'text-emerald-600 dark:text-emerald-400',
+    accent: 'text-emerald-700 dark:text-emerald-400',
     Icon: Palmtree,
   },
   OTHER: {
     label: 'Événement',
-    accent: 'text-[var(--ui-text-secondary)]',
+    accent: 'text-slate-700 dark:text-slate-300',
     Icon: CalendarClock,
   },
 };
@@ -126,24 +115,21 @@ function formatShortDateParts(isoDate: string): { day: string; month: string; fu
 
 function formatCountdown(event: SchoolEventItem): { label: string; toneClass: string } {
   if (event.isOngoing) {
-    return { label: 'En cours', toneClass: 'text-indigo-600 dark:text-indigo-400 font-semibold' };
+    return { label: 'En cours', toneClass: 'text-indigo-700 dark:text-indigo-300 font-semibold' };
   }
   if (event.daysUntil === 0) {
-    return { label: 'Aujourd’hui', toneClass: 'text-red-600 dark:text-red-400 font-semibold' };
+    return { label: 'Aujourd’hui', toneClass: 'text-red-700 dark:text-red-400 font-semibold' };
   }
   if (event.daysUntil === 1) {
-    return { label: 'Demain', toneClass: 'text-amber-600 dark:text-amber-400 font-semibold' };
+    return { label: 'Demain', toneClass: 'text-amber-700 dark:text-amber-400 font-semibold' };
   }
   if (event.daysUntil <= 3) {
-    return {
-      label: `Dans ${event.daysUntil} jours`,
-      toneClass: 'text-amber-600 dark:text-amber-400 font-semibold',
-    };
+    return { label: `Dans ${event.daysUntil} jours`, toneClass: 'text-amber-700 dark:text-amber-400 font-semibold' };
   }
   if (event.daysUntil <= 7) {
-    return { label: `Dans ${event.daysUntil} jours`, toneClass: 'text-[var(--ui-text)] font-medium' };
+    return { label: `Dans ${event.daysUntil} jours`, toneClass: 'text-slate-800 dark:text-slate-200 font-medium' };
   }
-  return { label: `Dans ${event.daysUntil} jours`, toneClass: 'text-[var(--ui-text-secondary)]' };
+  return { label: `Dans ${event.daysUntil} jours`, toneClass: 'text-slate-500 dark:text-slate-400' };
 }
 
 export function UpcomingEventsModule({
@@ -253,7 +239,6 @@ export function UpcomingEventsModule({
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['upcoming-events'] });
-      queryClient.invalidateQueries({ queryKey: ['header-upcoming-events'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard-audit-recent'] });
       setModalOpen(false);
       setEditingEvent(null);
@@ -275,13 +260,14 @@ export function UpcomingEventsModule({
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['upcoming-events'] });
-      queryClient.invalidateQueries({ queryKey: ['header-upcoming-events'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard-audit-recent'] });
       setDeleteTarget(null);
       toast.success('Événement supprimé.');
     },
     onError: (err) => {
-      toast.error(err instanceof ApiClientError ? err.message : 'Échec de la suppression.');
+      toast.error(
+        err instanceof ApiClientError ? err.message : 'Échec de la suppression.'
+      );
     },
   });
 
@@ -293,24 +279,28 @@ export function UpcomingEventsModule({
   const items = eventsQuery.data?.items ?? [];
 
   return (
-    <Card className="overflow-hidden">
-      <div className="px-5 py-4 border-b border-[var(--ui-border-subtle)] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+    <section
+      aria-label="Notifications et événements scolaires à venir"
+      className="bg-white dark:bg-[#121721] border border-[#E5E2D9] dark:border-[#232B3B] rounded-2xl overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
+    >
+      {/* En-tête du module */}
+      <div className="px-4 py-4 sm:px-6 sm:py-5 border-b border-[#E5E2D9] dark:border-[#232B3B] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
             <Bell className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
-            <h2 className="font-display text-[15px] font-semibold text-[var(--ui-text)]">
+            <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
               Notifications &amp; Événements à venir
             </h2>
           </div>
-          <p className="mt-0.5 text-xs text-[var(--ui-text-secondary)] font-mono tabular-nums">
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
             {summary
               ? `${summary.totalUpcoming} événement(s) programmé(s) · ${summary.withinSevenDays} dans les 7 prochains jours`
               : 'Chargement du calendrier de l’établissement...'}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 p-0.5 bg-[var(--ui-surface-subtle)] border border-[var(--ui-border)] rounded-lg overflow-x-auto no-scrollbar max-w-full">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex items-center gap-1 p-0.5 bg-[#F2EFE8] dark:bg-[#181F2C] rounded-lg overflow-x-auto no-scrollbar max-w-full">
             {(
               [
                 { id: 'ALL', label: `Tous (${summary?.totalUpcoming ?? 0})` },
@@ -323,10 +313,10 @@ export function UpcomingEventsModule({
                 key={tab.id}
                 type="button"
                 onClick={() => setCategoryFilter(tab.id)}
-                className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                className={`min-h-[34px] sm:min-h-0 px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                   categoryFilter === tab.id
-                    ? 'bg-[var(--ui-surface)] text-[var(--ui-text)] shadow-xs'
-                    : 'text-[var(--ui-text-secondary)] hover:text-[var(--ui-text)]'
+                    ? 'bg-white dark:bg-[#232B3B] text-slate-900 dark:text-slate-100 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                 }`}
               >
                 {tab.label}
@@ -335,61 +325,60 @@ export function UpcomingEventsModule({
           </div>
 
           {canWrite && (
-            <Button
-              variant="primary"
-              size="sm"
-              leftIcon={<Plus className="w-3.5 h-3.5" />}
+            <button
+              type="button"
               onClick={() => {
                 setEditingEvent(null);
                 setModalOpen(true);
               }}
+              className="inline-flex items-center justify-center gap-1.5 min-h-[40px] sm:min-h-0 px-3.5 py-1.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg whitespace-nowrap cursor-pointer transition-colors"
             >
+              <Plus className="w-3.5 h-3.5" />
               Nouvel événement
-            </Button>
+            </button>
           )}
         </div>
       </div>
 
+      {/* Liste des notifications */}
       {eventsQuery.isLoading ? (
-        <div className="p-5">
+        <div className="p-6">
           <TableSkeleton rows={3} cols={4} />
         </div>
       ) : eventsQuery.isError ? (
-        <div className="p-5">
+        <div className="p-6">
           <ErrorBanner
             message="Impossible de récupérer les événements scolaires à venir."
             onRetry={() => eventsQuery.refetch()}
           />
         </div>
       ) : items.length === 0 ? (
-        <div className="p-5">
-          <EmptyState
-            icon={<Calendar className="w-5 h-5" />}
-            title="Aucun événement à venir sur ce filtre"
-            description={
-              categoryFilter === 'ALL'
-                ? 'Les examens, réunions pédagogiques et périodes de vacances programmés apparaîtront automatiquement ici.'
-                : 'Aucun événement programmé pour cette catégorie. Essayez de consulter tous les événements.'
-            }
-            action={
-              canWrite ? (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  leftIcon={<Plus className="w-3.5 h-3.5" />}
-                  onClick={() => {
-                    setEditingEvent(null);
-                    setModalOpen(true);
-                  }}
-                >
-                  Planifier un événement
-                </Button>
-              ) : undefined
-            }
-          />
+        <div className="px-6 py-10 text-center">
+          <Calendar className="w-6 h-6 text-slate-400 mx-auto" />
+          <p className="mt-2.5 text-sm font-medium text-slate-900 dark:text-slate-100">
+            Aucun événement à venir sur ce filtre
+          </p>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+            {categoryFilter === 'ALL'
+              ? 'Les examens, réunions pédagogiques et périodes de vacances programmés apparaîtront automatiquement ici.'
+              : 'Aucun événement programmé pour cette catégorie. Essayez de consulter tous les événements.'}
+          </p>
+          {canWrite && (
+            <button
+              type="button"
+              onClick={() => {
+                setEditingEvent(null);
+                setModalOpen(true);
+              }}
+              className="mt-4 inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/70 hover:bg-indigo-100 dark:hover:bg-indigo-950/80 rounded-md cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Planifier un événement
+            </button>
+          )}
         </div>
       ) : (
-        <ul className="divide-y divide-[var(--ui-border-subtle)]">
+        <ul className="divide-y divide-[#F0EEE8] dark:divide-[#1D2432]">
           {items.map((ev) => {
             const meta = CATEGORY_META[ev.category] ?? CATEGORY_META.OTHER;
             const CategoryIcon = meta.Icon;
@@ -400,49 +389,51 @@ export function UpcomingEventsModule({
             return (
               <li
                 key={ev.id}
-                className="px-5 py-4 flex flex-col sm:flex-row sm:items-start justify-between gap-3 sm:gap-4 hover:bg-[var(--ui-surface-subtle)]/60 transition-colors"
+                className="px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-start justify-between gap-3 sm:gap-4 hover:bg-[#FAF9F5] dark:hover:bg-[#171E2C] transition-colors"
               >
-                <div className="flex items-start gap-4 min-w-0">
-                  <div className="w-12 shrink-0 text-center pt-0.5 border-r border-[var(--ui-border)] pr-3">
-                    <p className="font-mono text-lg font-bold leading-none text-[var(--ui-text)] tabular-nums">
+                <div className="flex items-start gap-3.5 sm:gap-4 min-w-0">
+                  <div className="w-12 shrink-0 text-center pt-0.5 border-r border-[#E5E2D9] dark:border-[#232B3B] pr-3">
+                    <p className="font-display text-lg font-bold leading-none text-slate-900 dark:text-slate-100 font-mono tabular-nums">
                       {dateParts.day}
                     </p>
-                    <p className="mt-1 text-[11px] font-mono font-medium uppercase tracking-wide text-[var(--ui-text-secondary)]">
+                    <p className="mt-1 text-[11px] font-mono font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
                       {dateParts.month}
                     </p>
                   </div>
 
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <span className={`inline-flex items-center gap-1 text-xs font-semibold ${meta.accent}`}>
+                      <span
+                        className={`inline-flex items-center gap-1 text-xs font-semibold ${meta.accent}`}
+                      >
                         <CategoryIcon className="w-3.5 h-3.5 shrink-0" />
                         {meta.label}
                       </span>
-                      <span className="text-[var(--ui-border)]" aria-hidden="true">
+                      <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">
                         ·
                       </span>
                       <span className={`text-xs font-mono tabular-nums ${countdown.toneClass}`}>
                         {countdown.label}
                       </span>
-                      <span className="text-[var(--ui-border)]" aria-hidden="true">
+                      <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">
                         ·
                       </span>
-                      <span className="text-xs text-[var(--ui-text-secondary)]">
+                      <span className="text-xs text-slate-500 dark:text-slate-400">
                         {AUDIENCE_LABELS[ev.targetAudience]}
                       </span>
                     </div>
 
-                    <h3 className="text-sm font-semibold text-[var(--ui-text)] leading-snug">
+                    <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100 leading-snug">
                       {ev.title}
                     </h3>
 
                     {ev.description && (
-                      <p className="text-xs text-[var(--ui-text-secondary)] line-clamp-2 leading-relaxed">
+                      <p className="text-xs text-slate-600 dark:text-slate-400 line-clamp-2 leading-relaxed">
                         {ev.description}
                       </p>
                     )}
 
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--ui-text-secondary)] font-mono tabular-nums pt-0.5">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums pt-0.5">
                       <span>
                         {endParts && ev.endDate !== ev.startDate
                           ? `Du ${dateParts.full} au ${endParts.full}`
@@ -450,40 +441,41 @@ export function UpcomingEventsModule({
                       </span>
                       {ev.startTime && <span>à {ev.startTime}</span>}
                       {ev.location && (
-                        <span className="inline-flex items-center gap-1 font-sans">
-                          <MapPin className="w-3 h-3 shrink-0" />
+                        <span className="inline-flex items-center gap-1 font-sans text-slate-600 dark:text-slate-400">
+                          <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
                           {ev.location}
                         </span>
                       )}
                       {ev.academicYearName && (
-                        <span className="font-sans">· {ev.academicYearName}</span>
+                        <span className="font-sans text-slate-400">
+                          · {ev.academicYearName}
+                        </span>
                       )}
                     </div>
                   </div>
                 </div>
 
                 {canWrite && (
-                  <div className="flex items-center justify-end gap-1 shrink-0 sm:pt-0.5">
-                    <Button
-                      variant="ghost"
-                      size="xs"
+                  <div className="flex items-center justify-end gap-1.5 shrink-0 sm:pt-0.5">
+                    <button
+                      type="button"
                       onClick={() => {
                         setEditingEvent(ev);
                         setModalOpen(true);
                       }}
                       aria-label={`Modifier ${ev.title}`}
+                      className="min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 flex items-center justify-center p-2 sm:p-1.5 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 rounded cursor-pointer"
                     >
-                      <Edit3 className="w-3.5 h-3.5" />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="xs"
+                      <Edit3 className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => setDeleteTarget(ev)}
                       aria-label={`Supprimer ${ev.title}`}
-                      className="hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40"
+                      className="min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 flex items-center justify-center p-2 sm:p-1.5 text-slate-500 dark:text-slate-400 hover:text-red-700 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/50 rounded cursor-pointer"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </Button>
+                      <Trash2 className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+                    </button>
                   </div>
                 )}
               </li>
@@ -492,149 +484,207 @@ export function UpcomingEventsModule({
         </ul>
       )}
 
-      {/* Event Create / Edit Modal */}
-      <Modal
-        open={modalOpen}
-        onClose={() => {
-          setModalOpen(false);
-          setEditingEvent(null);
-        }}
-        title={editingEvent ? 'Modifier l’événement scolaire' : 'Planifier un événement scolaire'}
-        subtitle="Visible instantanément dans le flux de notifications et le panneau d’alertes."
-        size="lg"
-      >
-        <form
-          onSubmit={handleSubmit((values) => saveMutation.mutate(values))}
-          className="space-y-4"
-        >
-          <FormField
-            label="Titre de l’événement"
-            htmlFor="event-title"
-            required
-            error={errors.title?.message}
+      {/* Modal création / édition d'événement */}
+      {modalOpen && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/65 backdrop-blur-[2px] p-0 sm:p-4 animate-fade-in">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="event-modal-title"
+            className="w-full sm:max-w-lg bg-white dark:bg-[#121721] border-t sm:border border-[#E5E2D9] dark:border-[#232B3B] rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden max-h-[92dvh] flex flex-col animate-slide-up"
           >
-            <Input
-              id="event-title"
-              hasError={Boolean(errors.title)}
-              {...register('title')}
-              placeholder="ex: Conseils de classe du 1er trimestre, Bac blanc..."
-            />
-          </FormField>
+            <div className="px-4 sm:px-6 py-4 border-b border-[#E5E2D9] dark:border-[#232B3B] bg-[#FAF9F5] dark:bg-[#0E121A] flex items-center justify-between gap-4 shrink-0">
+              <div>
+                <h3 id="event-modal-title" className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+                  {editingEvent ? 'Modifier l’événement scolaire' : 'Planifier un événement scolaire'}
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Visible instantanément dans le flux de notifications du tableau de bord.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setModalOpen(false);
+                  setEditingEvent(null);
+                }}
+                aria-label="Fermer"
+                className="min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 flex items-center justify-center p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <FormField label="Catégorie" htmlFor="event-category" required>
-              <Select id="event-category" {...register('category')}>
-                <option value="EXAM">Examen / Évaluation</option>
-                <option value="MEETING">Réunion / Conseil</option>
-                <option value="HOLIDAY">Vacances / Jour férié</option>
-                <option value="OTHER">Autre événement</option>
-              </Select>
-            </FormField>
-
-            <FormField label="Public cible" htmlFor="event-audience" required>
-              <Select id="event-audience" {...register('targetAudience')}>
-                <option value="ALL">Toute l’école</option>
-                <option value="STAFF">Personnel &amp; direction</option>
-                <option value="TEACHERS">Enseignants</option>
-                <option value="STUDENTS_PARENTS">Élèves &amp; parents</option>
-              </Select>
-            </FormField>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <FormField
-              label="Date de début"
-              htmlFor="event-start-date"
-              required
-              error={errors.startDate?.message}
+            <form
+              onSubmit={handleSubmit((values) => saveMutation.mutate(values))}
+              className="p-4 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pb-6 space-y-4 overflow-y-auto overscroll-contain flex-1"
             >
-              <Input
-                id="event-start-date"
-                type="date"
-                className="font-mono"
-                hasError={Boolean(errors.startDate)}
-                {...register('startDate')}
-              />
-            </FormField>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Titre de l’événement *
+                </label>
+                <input
+                  type="text"
+                  {...register('title')}
+                  placeholder="ex: Conseils de classe du 1er trimestre, Bac blanc..."
+                  className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                />
+                {errors.title && (
+                  <p className="mt-1 text-xs text-red-700 dark:text-red-400">{errors.title.message}</p>
+                )}
+              </div>
 
-            <FormField
-              label="Date de fin"
-              htmlFor="event-end-date"
-              error={errors.endDate?.message}
-            >
-              <Input
-                id="event-end-date"
-                type="date"
-                className="font-mono"
-                hasError={Boolean(errors.endDate)}
-                {...register('endDate')}
-              />
-            </FormField>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Catégorie *
+                  </label>
+                  <select
+                    {...register('category')}
+                    className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md"
+                  >
+                    <option value="EXAM">Examen / Évaluation</option>
+                    <option value="MEETING">Réunion / Conseil</option>
+                    <option value="HOLIDAY">Vacances / Jour férié</option>
+                    <option value="OTHER">Autre événement</option>
+                  </select>
+                </div>
 
-            <FormField label="Heure" htmlFor="event-time" error={errors.startTime?.message}>
-              <Input
-                id="event-time"
-                type="time"
-                className="font-mono"
-                hasError={Boolean(errors.startTime)}
-                {...register('startTime')}
-              />
-            </FormField>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Public cible *
+                  </label>
+                  <select
+                    {...register('targetAudience')}
+                    className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md"
+                  >
+                    <option value="ALL">Toute l’école</option>
+                    <option value="STAFF">Personnel & direction</option>
+                    <option value="TEACHERS">Enseignants</option>
+                    <option value="STUDENTS_PARENTS">Élèves & parents</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Date de début *
+                  </label>
+                  <input
+                    type="date"
+                    {...register('startDate')}
+                    className="w-full px-3 py-2 text-sm font-mono border border-slate-200 dark:border-slate-700/80 rounded-md"
+                  />
+                  {errors.startDate && (
+                    <p className="mt-1 text-xs text-red-700 dark:text-red-400">{errors.startDate.message}</p>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Date de fin
+                  </label>
+                  <input
+                    type="date"
+                    {...register('endDate')}
+                    className="w-full px-3 py-2 text-sm font-mono border border-slate-200 dark:border-slate-700/80 rounded-md"
+                  />
+                  {errors.endDate && (
+                    <p className="mt-1 text-xs text-red-700 dark:text-red-400">{errors.endDate.message}</p>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Heure
+                  </label>
+                  <input
+                    type="time"
+                    {...register('startTime')}
+                    className="w-full px-3 py-2 text-sm font-mono border border-slate-200 dark:border-slate-700/80 rounded-md"
+                  />
+                  {errors.startTime && (
+                    <p className="mt-1 text-xs text-red-700 dark:text-red-400">{errors.startTime.message}</p>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Lieu / Salle
+                  </label>
+                  <input
+                    type="text"
+                    {...register('location')}
+                    placeholder="ex: Amphithéâtre, Salle B12..."
+                    className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-700/80 rounded-md"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Année scolaire
+                  </label>
+                  <select
+                    {...register('academicYearId')}
+                    className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md"
+                  >
+                    <option value="">Non rattachée</option>
+                    {academicYears.map((y) => (
+                      <option key={y.id} value={y.id}>
+                        {y.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Détails complémentaires
+                </label>
+                <textarea
+                  rows={3}
+                  {...register('description')}
+                  placeholder="Consignes, classes concernées ou documents à prévoir..."
+                  className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                />
+                {errors.description && (
+                  <p className="mt-1 text-xs text-red-700 dark:text-red-400">{errors.description.message}</p>
+                )}
+              </div>
+
+              <div className="pt-3 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 border-t border-slate-100 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setModalOpen(false);
+                    setEditingEvent(null);
+                  }}
+                  className="min-h-[44px] sm:min-h-0 px-4 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-md cursor-pointer"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  disabled={saveMutation.isPending}
+                  className="min-h-[44px] sm:min-h-0 px-4 py-2 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md cursor-pointer disabled:opacity-60"
+                >
+                  {saveMutation.isPending
+                    ? 'Enregistrement...'
+                    : editingEvent
+                      ? 'Mettre à jour'
+                      : 'Publier l’événement'}
+                </button>
+              </div>
+            </form>
           </div>
+        </div>
+      )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <FormField label="Lieu / Salle" htmlFor="event-location">
-              <Input
-                id="event-location"
-                type="text"
-                {...register('location')}
-                placeholder="ex: Amphithéâtre, Salle B12..."
-              />
-            </FormField>
-
-            <FormField label="Année scolaire" htmlFor="event-year">
-              <Select id="event-year" {...register('academicYearId')}>
-                <option value="">Non rattachée</option>
-                {academicYears.map((y) => (
-                  <option key={y.id} value={y.id}>
-                    {y.name}
-                  </option>
-                ))}
-              </Select>
-            </FormField>
-          </div>
-
-          <FormField
-            label="Détails complémentaires"
-            htmlFor="event-description"
-            error={errors.description?.message}
-          >
-            <Textarea
-              id="event-description"
-              rows={3}
-              hasError={Boolean(errors.description)}
-              {...register('description')}
-              placeholder="Consignes, classes concernées ou documents à prévoir..."
-            />
-          </FormField>
-
-          <div className="pt-3 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 border-t border-[var(--ui-border-subtle)]">
-            <Button
-              variant="secondary"
-              onClick={() => {
-                setModalOpen(false);
-                setEditingEvent(null);
-              }}
-            >
-              Annuler
-            </Button>
-            <Button type="submit" variant="primary" loading={saveMutation.isPending}>
-              {editingEvent ? 'Mettre à jour' : 'Publier l’événement'}
-            </Button>
-          </div>
-        </form>
-      </Modal>
-
+      {/* Confirmation suppression */}
       <ConfirmModal
         open={Boolean(deleteTarget)}
         title="Supprimer l’événement ?"
@@ -653,6 +703,6 @@ export function UpcomingEventsModule({
           }
         }}
       />
-    </Card>
+    </section>
   );
 }

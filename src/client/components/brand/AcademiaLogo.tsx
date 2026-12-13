@@ -1,10 +1,8 @@
 import { useId } from 'react';
-import { useTheme } from '../../context/ThemeContext.tsx';
 
 interface AcademiaLogoProps {
   size?: 'sm' | 'md' | 'lg';
   showWordmark?: boolean;
-  title?: string;
   subtitle?: string;
   tone?: 'dark-surface' | 'light-surface' | 'auto';
 }
@@ -12,12 +10,10 @@ interface AcademiaLogoProps {
 export function AcademiaLogo({
   size = 'md',
   showWordmark = true,
-  title = 'Académia',
   subtitle,
   tone = 'auto',
 }: AcademiaLogoProps) {
   const gradId = useId();
-  const { paletteOption } = useTheme();
   const dimensions =
     size === 'sm' ? 'w-7 h-7' : size === 'lg' ? 'w-10 h-10' : 'w-8 h-8';
 
@@ -26,17 +22,17 @@ export function AcademiaLogo({
       ? 'text-white'
       : tone === 'light-surface'
         ? 'text-slate-900'
-        : 'text-[var(--ui-text)]';
+        : 'text-slate-900 dark:text-white';
 
   const subtitleColor =
     tone === 'dark-surface'
       ? 'text-slate-400'
       : tone === 'light-surface'
         ? 'text-slate-500'
-        : 'text-[var(--ui-text-secondary)]';
+        : 'text-slate-500 dark:text-slate-400';
 
   return (
-    <span className="inline-flex items-center gap-2.5 select-none min-w-0">
+    <span className="inline-flex items-center gap-2.5 select-none">
       <svg
         viewBox="0 0 40 40"
         fill="none"
@@ -46,8 +42,8 @@ export function AcademiaLogo({
       >
         <defs>
           <linearGradient id={gradId} x1="4" y1="4" x2="36" y2="36" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor={paletteOption.primaryHex} />
-            <stop offset="100%" stopColor="#1E1B4B" />
+            <stop offset="0%" stopColor="#2563EB" />
+            <stop offset="100%" stopColor="#17389A" />
           </linearGradient>
         </defs>
         <rect x="2" y="2" width="36" height="36" rx="10" fill={`url(#${gradId})`} />
@@ -57,9 +53,10 @@ export function AcademiaLogo({
           width="35"
           height="35"
           rx="9.5"
-          stroke="rgba(255,255,255,0.2)"
+          stroke="rgba(255,255,255,0.18)"
           strokeWidth="1"
         />
+        {/* Architectural A-apex / open folio motif */}
         <path
           d="M20 9.5L11.2 29.5H15.1L20 17.6L24.9 29.5H28.8L20 9.5Z"
           fill="#FFFFFF"
@@ -74,17 +71,17 @@ export function AcademiaLogo({
       </svg>
 
       {showWordmark && (
-        <span className="flex flex-col leading-none min-w-0">
+        <span className="flex flex-col leading-none">
           <span
-            className={`font-display font-bold tracking-tight truncate ${
-              size === 'lg' ? 'text-xl' : 'text-[16px]'
+            className={`font-display font-bold tracking-tight ${
+              size === 'lg' ? 'text-xl' : 'text-[17px]'
             } ${wordmarkColor}`}
           >
-            {title}
+            Académia
           </span>
           {subtitle && (
             <span
-              className={`mt-1 text-[11px] font-medium truncate ${subtitleColor}`}
+              className={`mt-0.5 text-[10px] font-mono uppercase tracking-[0.14em] ${subtitleColor}`}
             >
               {subtitle}
             </span>

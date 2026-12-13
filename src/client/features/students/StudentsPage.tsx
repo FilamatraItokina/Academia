@@ -12,31 +12,20 @@ import {
   Search,
   Trash2,
   UserPlus,
+  X,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useSearchParams } from 'react-router-dom';
 import { z } from 'zod';
 import { AppLayout } from '../../components/layout/AppLayout.tsx';
+import { DetailDrawer } from '../../components/ui/DetailDrawer.tsx';
 import {
-  Avatar,
-  Badge,
-  Button,
-  Card,
-  CardContent,
   ConfirmModal,
-  DataTable,
-  DetailDrawer,
+  EmptyState,
   ErrorBanner,
-  FormField,
-  FormSection,
-  Input,
-  Modal,
-  Select,
   TableSkeleton,
-  Textarea,
-  type DataTableColumn,
-} from '../../components/ui/index.ts';
+} from '../../components/ui/States.tsx';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { useToast } from '../../context/ToastContext.tsx';
 import { saveBinaryFile } from '../../lib/tauri.ts';
@@ -129,6 +118,7 @@ export function StudentsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const canWrite = hasPermission('students:write');
 
+  // Filters
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [yearFilter, setYearFilter] = useState('');
@@ -137,6 +127,7 @@ export function StudentsPage() {
   const [genderFilter, setGenderFilter] = useState('');
   const [includeArchived, setIncludeArchived] = useState(false);
 
+  // Modals & Drawers
   const [selectedStudentId, setSelectedStudentId] = useState<number | null>(null);
   const [formModalOpen, setFormModalOpen] = useState(false);
   const [editingStudent, setEditingStudent] = useState<StudentItem | null>(null);
@@ -155,6 +146,7 @@ export function StudentsPage() {
     StudentDossier['enrollments'][number] | null
   >(null);
 
+  // Deep link from Command Palette (?studentId=123)
   useEffect(() => {
     const paramId = Number(searchParams.get('studentId'));
     if (Number.isInteger(paramId) && paramId > 0) {
@@ -163,6 +155,7 @@ export function StudentsPage() {
     }
   }, [searchParams, setSearchParams]);
 
+  // Reference data queries
   const yearsQuery = useQuery({
     queryKey: ['academic-years'],
     queryFn: () => apiFetch<{ items: AcademicYearItem[] }>('/academic-years'),
@@ -178,6 +171,7 @@ export function StudentsPage() {
     queryFn: () => apiFetch<PaginatedResponse<ClassItem>>('/classes?limit=100'),
   });
 
+  // Students list query
   const listParams = new URLSearchParams({
     page: String(page),
     limit: '15',
@@ -539,428 +533,463 @@ export function StudentsPage() {
       (c) => !c.isArchived && c.academicYearId === watchDrawerYearId
     ) ?? [];
 
-  const columns: DataTableColumn<StudentItem>[] = [
-    {
-      key: 'student',
-      header: 'Élève',
-      sortValue: (st) => `${st.lastName} ${st.firstName}`,
-      render: (st) => (
-        <div className="flex items-center gap-3">
-          <Avatar
-            src={sanitizeImageSrc(st.photoUrl)}
-            firstName={st.firstName}
-            lastName={st.lastName}
-            size="sm"
-          />
-          <div className="min-w-0">
-            <p className="font-semibold text-[var(--ui-text)] truncate">
-              {st.lastName} {st.firstName}
-            </p>
-            <p className="text-xs text-[var(--ui-text-secondary)] truncate">
-              {st.gender === 'F' ? 'Féminin' : 'Masculin'}
-              {st.phone ? ` · ${st.phone}` : ''}
-            </p>
-          </div>
-        </div>
-      ),
-    },
-    {
-      key: 'matricule',
-      header: 'Matricule',
-      sortValue: (st) => st.matricule,
-      render: (st) => (
-        <span className="font-mono text-xs font-semibold text-[var(--ui-text)] whitespace-nowrap">
-          {st.matricule}
-        </span>
-      ),
-    },
-    {
-      key: 'dob',
-      header: 'Naissance',
-      sortValue: (st) => st.dateOfBirth,
-      render: (st) => (
-        <span className="font-mono text-xs text-[var(--ui-text-secondary)] tabular-nums whitespace-nowrap">
-          {st.dateOfBirth}
-        </span>
-      ),
-    },
-    {
-      key: 'class',
-      header: 'Classe actuelle',
-      sortValue: (st) => st.currentEnrollment?.className ?? '',
-      render: (st) =>
-        st.currentEnrollment ? (
-          <span className="text-xs whitespace-nowrap">
-            <span className="font-medium text-[var(--ui-text)]">
-              {st.currentEnrollment.className}
-            </span>{' '}
-            <span className="text-[var(--ui-text-secondary)]">
-              · {st.currentEnrollment.academicYearName}
-            </span>
-          </span>
-        ) : (
-          <span className="text-xs text-[var(--ui-text-secondary)]">Non affecté</span>
-        ),
-    },
-    {
-      key: 'status',
-      header: 'Situation',
-      sortValue: (st) =>
-        st.isArchived ? 'Archivé' : st.currentEnrollment?.status ?? 'En attente',
-      render: (st) =>
-        st.isArchived ? (
-          <Badge variant="neutral">Archivé</Badge>
-        ) : st.currentEnrollment ? (
-          <Badge variant="success">
-            {ENROLLMENT_STATUS_LABELS[st.currentEnrollment.status]}
-          </Badge>
-        ) : (
-          <Badge variant="warning">En attente de classe</Badge>
-        ),
-    },
-    {
-      key: 'actions',
-      header: 'Actions',
-      align: 'right',
-      render: (st) => (
-        <div
-          className="inline-flex items-center gap-1.5 whitespace-nowrap"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <Button
-            size="xs"
-            variant="outline"
-            leftIcon={<FolderOpen className="w-3.5 h-3.5" />}
-            onClick={() => {
-              setShowNewEnrollForm(false);
-              setSelectedStudentId(st.id);
-            }}
+  return (
+    <AppLayout
+      headerAction={
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            disabled={exporting}
+            className="inline-flex items-center justify-center gap-1.5 min-h-[38px] sm:min-h-0 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-md whitespace-nowrap cursor-pointer disabled:opacity-50"
           >
-            Dossier
-          </Button>
+            <Download className="w-3.5 h-3.5" />
+            {exporting ? 'Export...' : 'Exporter CSV'}
+          </button>
           {canWrite && (
             <>
-              <Button
-                size="xs"
-                variant="outline"
-                leftIcon={<Edit3 className="w-3.5 h-3.5" />}
-                onClick={() => openEditStudent(st)}
-              >
-                Modifier
-              </Button>
-              <Button
-                size="xs"
-                variant="outline"
-                leftIcon={<Archive className="w-3.5 h-3.5" />}
-                onClick={() => setArchiveTarget(st)}
-              >
-                {st.isArchived ? 'Restaurer' : 'Archiver'}
-              </Button>
-              <Button
-                size="xs"
-                variant="ghost"
-                className="text-red-600 dark:text-red-400 hover:bg-red-500/10"
-                aria-label={`Supprimer ${st.firstName} ${st.lastName}`}
-                title="Supprimer le dossier élève"
+              <button
+                type="button"
                 onClick={() => {
-                  setDeleteStudentTarget(st);
-                  setForceDeleteStudentWarning(null);
-                  setForceDeleteStudentConfirm(false);
+                  setImportResult(null);
+                  setCsvText('');
+                  const activeYear = yearsQuery.data?.items.find((y) => y.status === 'ACTIVE');
+                  setImportYearId(activeYear?.id ?? 0);
+                  setImportClassId(0);
+                  setImportModalOpen(true);
                 }}
+                className="inline-flex items-center justify-center gap-1.5 min-h-[38px] sm:min-h-0 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-md whitespace-nowrap cursor-pointer"
               >
-                <Trash2 className="w-3.5 h-3.5" />
-              </Button>
+                <FileSpreadsheet className="w-3.5 h-3.5" />
+                Importer CSV
+              </button>
+              <button
+                type="button"
+                onClick={openCreateStudent}
+                className="inline-flex items-center justify-center gap-1.5 min-h-[38px] sm:min-h-0 px-4 py-2 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Plus className="w-4 h-4 shrink-0" />
+                Nouvel élève
+              </button>
             </>
           )}
         </div>
-      ),
-    },
-  ];
-
-  const headerActions = (
-    <div className="flex flex-wrap items-center gap-2">
-      <Button
-        size="sm"
-        variant="outline"
-        loading={exporting}
-        leftIcon={<Download className="w-3.5 h-3.5" />}
-        onClick={handleExportCsv}
-      >
-        Exporter CSV
-      </Button>
-      {canWrite && (
-        <>
-          <Button
-            size="sm"
-            variant="outline"
-            leftIcon={<FileSpreadsheet className="w-3.5 h-3.5" />}
-            onClick={() => {
-              setImportResult(null);
-              setCsvText('');
-              const activeYear = yearsQuery.data?.items.find((y) => y.status === 'ACTIVE');
-              setImportYearId(activeYear?.id ?? 0);
-              setImportClassId(0);
-              setImportModalOpen(true);
-            }}
-          >
-            Importer CSV
-          </Button>
-          <Button size="sm" leftIcon={<Plus className="w-4 h-4" />} onClick={openCreateStudent}>
-            Nouvel élève
-          </Button>
-        </>
-      )}
-    </div>
-  );
-
-  return (
-    <AppLayout
-      title="Élèves & Inscriptions annuelles"
-      subtitle="Gérez les dossiers scolaires, les matricules uniques, l’affectation en classe et l’historique d’inscription."
-      actions={headerActions}
+      }
     >
-      <div className="space-y-5">
-        <Card>
-          <CardContent className="p-4 space-y-3">
-            <div className="flex flex-col xl:flex-row gap-3">
-              <div className="flex-1 min-w-0">
-                <Input
-                  type="search"
-                  controlSize="sm"
-                  leftIcon={<Search className="w-4 h-4" />}
-                  value={search}
-                  onChange={(e) => {
-                    setSearch(e.target.value);
-                    setPage(1);
-                  }}
-                  placeholder="Rechercher par matricule, nom, prénom ou e-mail..."
-                />
-              </div>
+      <div className="space-y-6">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100">
+            Élèves & Inscriptions annuelles
+          </h1>
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+            Gérez les dossiers scolaires, les matricules uniques, l’affectation en classe et l’historique d’inscription.
+          </p>
+        </div>
 
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <Select
-                  controlSize="sm"
-                  aria-label="Filtrer par année scolaire"
-                  value={yearFilter}
-                  onChange={(e) => {
-                    setYearFilter(e.target.value);
-                    setPage(1);
-                  }}
-                  className="w-auto min-w-[140px]"
-                >
-                  <option value="">Toutes les années</option>
-                  {yearsQuery.data?.items.map((y) => (
-                    <option key={y.id} value={y.id}>
-                      {y.name}
-                    </option>
-                  ))}
-                </Select>
-
-                <Select
-                  controlSize="sm"
-                  aria-label="Filtrer par niveau"
-                  value={levelFilter}
-                  onChange={(e) => {
-                    setLevelFilter(e.target.value);
-                    setPage(1);
-                  }}
-                  className="w-auto min-w-[140px]"
-                >
-                  <option value="">Tous les niveaux</option>
-                  {levelsQuery.data?.items.map((l) => (
-                    <option key={l.id} value={l.id}>
-                      {l.name}
-                    </option>
-                  ))}
-                </Select>
-
-                <Select
-                  controlSize="sm"
-                  aria-label="Filtrer par classe"
-                  value={classFilter}
-                  onChange={(e) => {
-                    setClassFilter(e.target.value);
-                    setPage(1);
-                  }}
-                  className="w-auto min-w-[155px]"
-                >
-                  <option value="">Toutes les classes</option>
-                  {classesQuery.data?.items.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} ({c.academicYearName})
-                    </option>
-                  ))}
-                </Select>
-
-                <Select
-                  controlSize="sm"
-                  aria-label="Filtrer par genre"
-                  value={genderFilter}
-                  onChange={(e) => {
-                    setGenderFilter(e.target.value);
-                    setPage(1);
-                  }}
-                  className="w-auto min-w-[120px]"
-                >
-                  <option value="">Tous genres</option>
-                  <option value="F">Féminin</option>
-                  <option value="M">Masculin</option>
-                </Select>
-
-                <label className="inline-flex items-center gap-2 px-2 py-1.5 text-xs text-[var(--ui-text-secondary)] cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={includeArchived}
-                    onChange={(e) => {
-                      setIncludeArchived(e.target.checked);
-                      setPage(1);
-                    }}
-                    className="rounded border-[var(--ui-border)] accent-[var(--ui-accent)]"
-                  />
-                  <span>Inclure archivés</span>
-                </label>
-              </div>
+        {/* Barre de filtres multi-critères */}
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg p-3.5 sm:p-4 space-y-3">
+          <div className="flex flex-col lg:flex-row gap-3">
+            <div className="relative flex-1 min-w-0">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
+                placeholder="Rechercher par matricule, nom, prénom ou e-mail..."
+                className="w-full min-h-[42px] sm:min-h-0 pl-9 pr-3 py-2 text-sm bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white dark:focus:bg-slate-900"
+              />
             </div>
-          </CardContent>
-        </Card>
 
-        {studentsQuery.isError ? (
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 shrink-0">
+              <select
+                aria-label="Filtrer par année scolaire"
+                value={yearFilter}
+                onChange={(e) => {
+                  setYearFilter(e.target.value);
+                  setPage(1);
+                }}
+                className="min-h-[42px] sm:min-h-0 px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md"
+              >
+                <option value="">Toutes les années</option>
+                {yearsQuery.data?.items.map((y) => (
+                  <option key={y.id} value={y.id}>
+                    {y.name}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                aria-label="Filtrer par niveau"
+                value={levelFilter}
+                onChange={(e) => {
+                  setLevelFilter(e.target.value);
+                  setPage(1);
+                }}
+                className="min-h-[42px] sm:min-h-0 px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md"
+              >
+                <option value="">Tous les niveaux</option>
+                {levelsQuery.data?.items.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.name}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                aria-label="Filtrer par classe"
+                value={classFilter}
+                onChange={(e) => {
+                  setClassFilter(e.target.value);
+                  setPage(1);
+                }}
+                className="min-h-[42px] sm:min-h-0 px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md"
+              >
+                <option value="">Toutes les classes</option>
+                {classesQuery.data?.items.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} ({c.academicYearName})
+                  </option>
+                ))}
+              </select>
+
+              <select
+                aria-label="Filtrer par genre"
+                value={genderFilter}
+                onChange={(e) => {
+                  setGenderFilter(e.target.value);
+                  setPage(1);
+                }}
+                className="min-h-[42px] sm:min-h-0 px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md"
+              >
+                <option value="">Tous genres</option>
+                <option value="F">Féminin</option>
+                <option value="M">Masculin</option>
+              </select>
+
+              <label className="col-span-2 sm:col-span-1 inline-flex items-center gap-2 px-2 py-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={includeArchived}
+                  onChange={(e) => {
+                    setIncludeArchived(e.target.checked);
+                    setPage(1);
+                  }}
+                  className="rounded border-slate-300 dark:border-slate-700 text-indigo-600 dark:text-indigo-400"
+                />
+                <span>Inclure archivés</span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        {/* Liste des élèves */}
+        {studentsQuery.isLoading ? (
+          <TableSkeleton rows={7} cols={6} />
+        ) : studentsQuery.isError ? (
           <ErrorBanner
             message="Impossible de charger les dossiers élèves."
             onRetry={() => studentsQuery.refetch()}
           />
-        ) : (
-          <DataTable
-            rows={studentsQuery.data?.items ?? []}
-            columns={columns}
-            getRowKey={(st) => st.id}
-            isLoading={studentsQuery.isLoading}
-            skeletonRows={7}
-            onRowClick={(st) => {
-              setShowNewEnrollForm(false);
-              setSelectedStudentId(st.id);
-            }}
-            emptyTitle="Aucun élève trouvé"
-            emptyDescription="Inscrivez votre premier élève ou importez une cohorte complète via un fichier CSV."
-            emptyAction={
+        ) : studentsQuery.data && studentsQuery.data.items.length === 0 ? (
+          <EmptyState
+            title="Aucun élève trouvé"
+            description="Inscrivez votre premier élève ou importez une cohorte complète via un fichier CSV."
+            action={
               canWrite ? (
-                <Button size="sm" onClick={openCreateStudent}>
+                <button
+                  type="button"
+                  onClick={openCreateStudent}
+                  className="px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md cursor-pointer"
+                >
                   Inscrire un élève
-                </Button>
+                </button>
               ) : undefined
             }
-            pagination={
-              studentsQuery.data
-                ? {
-                    page: studentsQuery.data.pagination.page,
-                    totalPages: studentsQuery.data.pagination.totalPages,
-                    total: studentsQuery.data.pagination.total,
-                    limit: studentsQuery.data.pagination.limit,
-                    itemLabel: 'élèves',
-                    onPageChange: setPage,
-                  }
-                : undefined
-            }
-            renderMobileCard={(st) => (
-              <div className="space-y-3">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <Avatar
-                      src={sanitizeImageSrc(st.photoUrl)}
-                      firstName={st.firstName}
-                      lastName={st.lastName}
-                      size="md"
-                    />
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-[var(--ui-text)] truncate">
-                        {st.lastName} {st.firstName}
-                      </p>
-                      <p className="text-xs font-mono text-[var(--ui-text-secondary)] tabular-nums">
-                        {st.matricule} · {st.dateOfBirth}
-                      </p>
+          />
+        ) : (
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg overflow-hidden">
+            {/* Mobile card list */}
+            <ul className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+              {studentsQuery.data?.items.map((st) => (
+                <li
+                  key={st.id}
+                  onClick={() => {
+                    setShowNewEnrollForm(false);
+                    setSelectedStudentId(st.id);
+                  }}
+                  className="p-4 space-y-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/50 cursor-pointer transition-colors"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      {sanitizeImageSrc(st.photoUrl) ? (
+                        <img
+                          src={sanitizeImageSrc(st.photoUrl)!}
+                          alt={`${st.firstName} ${st.lastName}`}
+                          className="w-10 h-10 rounded-full object-cover border border-slate-200 dark:border-slate-700/80 shrink-0"
+                        />
+                      ) : (
+                        <div className="w-10 h-10 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center text-xs font-semibold shrink-0">
+                          {st.firstName[0]}
+                          {st.lastName[0]}
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+                          {st.lastName} {st.firstName}
+                        </p>
+                        <p className="text-xs font-mono text-slate-500 dark:text-slate-400 tabular-nums">
+                          {st.matricule} · {st.dateOfBirth}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="shrink-0 text-xs">
+                      {st.isArchived ? (
+                        <span className="text-slate-500 dark:text-slate-400 font-medium">Archivé</span>
+                      ) : st.currentEnrollment ? (
+                        <span className="text-emerald-700 dark:text-emerald-400 font-medium">
+                          {ENROLLMENT_STATUS_LABELS[st.currentEnrollment.status]}
+                        </span>
+                      ) : (
+                        <span className="text-amber-700 dark:text-amber-400 font-medium">En attente</span>
+                      )}
                     </div>
                   </div>
-                  {st.isArchived ? (
-                    <Badge variant="neutral">Archivé</Badge>
-                  ) : st.currentEnrollment ? (
-                    <Badge variant="success">
-                      {ENROLLMENT_STATUS_LABELS[st.currentEnrollment.status]}
-                    </Badge>
-                  ) : (
-                    <Badge variant="warning">En attente</Badge>
-                  )}
-                </div>
 
-                <div className="flex items-center justify-between gap-2 text-xs text-[var(--ui-text-secondary)]">
-                  <span>
-                    {st.currentEnrollment ? (
-                      <>
-                        <span className="font-medium text-[var(--ui-text)]">
-                          {st.currentEnrollment.className}
-                        </span>{' '}
-                        · {st.currentEnrollment.academicYearName}
-                      </>
-                    ) : (
-                      'Non affecté en classe'
-                    )}
-                  </span>
-                  <span>{st.gender === 'F' ? 'Féminin' : 'Masculin'}</span>
-                </div>
+                  <div className="flex items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400">
+                    <span>
+                      {st.currentEnrollment ? (
+                        <>
+                          <span className="font-medium text-slate-900 dark:text-slate-100">
+                            {st.currentEnrollment.className}
+                          </span>{' '}
+                          · {st.currentEnrollment.academicYearName}
+                        </>
+                      ) : (
+                        'Non affecté en classe'
+                      )}
+                    </span>
+                    <span>{st.gender === 'F' ? 'Féminin' : 'Masculin'}</span>
+                  </div>
 
-                <div
-                  className="flex flex-wrap items-center gap-2 pt-1"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="flex-1"
-                    leftIcon={<FolderOpen className="w-3.5 h-3.5" />}
-                    onClick={() => {
-                      setShowNewEnrollForm(false);
-                      setSelectedStudentId(st.id);
-                    }}
+                  <div
+                    className="flex flex-wrap items-center gap-2 pt-1"
+                    onClick={(e) => e.stopPropagation()}
                   >
-                    Dossier
-                  </Button>
-                  {canWrite && (
-                    <>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="flex-1"
-                        leftIcon={<Edit3 className="w-3.5 h-3.5" />}
-                        onClick={() => openEditStudent(st)}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowNewEnrollForm(false);
+                        setSelectedStudentId(st.id);
+                      }}
+                      className="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md cursor-pointer"
+                    >
+                      <FolderOpen className="w-3.5 h-3.5" />
+                      Dossier
+                    </button>
+                    {canWrite && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => openEditStudent(st)}
+                          className="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md cursor-pointer"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                          Modifier
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setArchiveTarget(st)}
+                          className="min-h-[40px] px-3 py-1.5 inline-flex items-center justify-center gap-1 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md cursor-pointer"
+                          aria-label={st.isArchived ? 'Restaurer' : 'Archiver'}
+                        >
+                          <Archive className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeleteStudentTarget(st);
+                            setForceDeleteStudentWarning(null);
+                            setForceDeleteStudentConfirm(false);
+                          }}
+                          className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center px-2.5 py-1.5 text-xs font-medium text-red-700 dark:text-red-400 bg-white dark:bg-slate-900 border border-red-200 dark:border-red-800/70 hover:bg-red-50 dark:hover:bg-red-950/50 rounded-md cursor-pointer"
+                          aria-label={`Supprimer ${st.firstName} ${st.lastName}`}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+
+            {/* Desktop table */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/50 text-xs font-medium text-slate-600 dark:text-slate-400">
+                    <th className="py-3 px-4">Élève</th>
+                    <th className="py-3 px-4">Matricule</th>
+                    <th className="py-3 px-4">Naissance</th>
+                    <th className="py-3 px-4">Classe actuelle</th>
+                    <th className="py-3 px-4">Situation</th>
+                    <th className="py-3 px-4 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
+                  {studentsQuery.data?.items.map((st) => (
+                    <tr
+                      key={st.id}
+                      onClick={() => {
+                        setShowNewEnrollForm(false);
+                        setSelectedStudentId(st.id);
+                      }}
+                      className="hover:bg-slate-50/80 dark:hover:bg-slate-800/60 cursor-pointer transition-colors"
+                    >
+                      <td className="py-3 px-4">
+                        <div className="flex items-center gap-3">
+                          {sanitizeImageSrc(st.photoUrl) ? (
+                            <img
+                              src={sanitizeImageSrc(st.photoUrl)!}
+                              alt={`${st.firstName} ${st.lastName}`}
+                              className="w-9 h-9 rounded-full object-cover border border-slate-200 dark:border-slate-700/80 shrink-0"
+                            />
+                          ) : (
+                            <div className="w-9 h-9 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center text-xs font-semibold shrink-0">
+                              {st.firstName[0]}
+                              {st.lastName[0]}
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <p className="font-semibold text-slate-900 dark:text-slate-100 truncate">
+                              {st.lastName} {st.firstName}
+                            </p>
+                            <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                              {st.gender === 'F' ? 'Féminin' : 'Masculin'}
+                              {st.phone ? ` · ${st.phone}` : ''}
+                            </p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="py-3 px-4 font-mono text-xs font-semibold text-slate-800 dark:text-slate-200 whitespace-nowrap">
+                        {st.matricule}
+                      </td>
+                      <td className="py-3 px-4 font-mono text-xs text-slate-600 dark:text-slate-400 tabular-nums whitespace-nowrap">
+                        {st.dateOfBirth}
+                      </td>
+                      <td className="py-3 px-4 text-xs text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                        {st.currentEnrollment ? (
+                          <span>
+                            <span className="font-medium text-slate-900 dark:text-slate-100">
+                              {st.currentEnrollment.className}
+                            </span>{' '}
+                            <span className="text-slate-500 dark:text-slate-400">
+                              · {st.currentEnrollment.academicYearName}
+                            </span>
+                          </span>
+                        ) : (
+                          <span className="text-slate-400">Non affecté</span>
+                        )}
+                      </td>
+                      <td className="py-3 px-4 text-xs whitespace-nowrap">
+                        {st.isArchived ? (
+                          <span className="text-slate-500 dark:text-slate-400 font-medium">Archivé</span>
+                        ) : st.currentEnrollment ? (
+                          <span className="text-emerald-700 dark:text-emerald-400 font-medium">
+                            {ENROLLMENT_STATUS_LABELS[st.currentEnrollment.status]}
+                          </span>
+                        ) : (
+                          <span className="text-amber-700 dark:text-amber-400 font-medium">En attente de classe</span>
+                        )}
+                      </td>
+                      <td
+                        className="py-3 px-4 text-right whitespace-nowrap"
+                        onClick={(e) => e.stopPropagation()}
                       >
-                        Modifier
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        aria-label={st.isArchived ? 'Restaurer' : 'Archiver'}
-                        onClick={() => setArchiveTarget(st)}
-                      >
-                        <Archive className="w-3.5 h-3.5" />
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="text-red-600 dark:text-red-400"
-                        aria-label={`Supprimer ${st.firstName} ${st.lastName}`}
-                        onClick={() => {
-                          setDeleteStudentTarget(st);
-                          setForceDeleteStudentWarning(null);
-                          setForceDeleteStudentConfirm(false);
-                        }}
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </Button>
-                    </>
-                  )}
+                        <div className="inline-flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowNewEnrollForm(false);
+                              setSelectedStudentId(st.id);
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded cursor-pointer"
+                          >
+                            <FolderOpen className="w-3.5 h-3.5" />
+                            Dossier
+                          </button>
+                          {canWrite && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => openEditStudent(st)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded cursor-pointer"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                                Modifier
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setArchiveTarget(st)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded cursor-pointer"
+                              >
+                                <Archive className="w-3.5 h-3.5" />
+                                {st.isArchived ? 'Restaurer' : 'Archiver'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDeleteStudentTarget(st);
+                                  setForceDeleteStudentWarning(null);
+                                  setForceDeleteStudentConfirm(false);
+                                }}
+                                aria-label={`Supprimer ${st.firstName} ${st.lastName}`}
+                                title="Supprimer le dossier élève"
+                                className="inline-flex items-center justify-center p-1.5 text-red-700 dark:text-red-400 bg-white dark:bg-slate-900 border border-red-200 dark:border-red-800/70 hover:bg-red-50 dark:hover:bg-red-950/50 rounded cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {studentsQuery.data && studentsQuery.data.pagination.totalPages > 1 && (
+              <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-700/80 bg-slate-50/50 dark:bg-slate-800/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs text-slate-600 dark:text-slate-400">
+                <span className="font-mono tabular-nums">
+                  {studentsQuery.data.pagination.total} élève(s) · Page{' '}
+                  {studentsQuery.data.pagination.page} /{' '}
+                  {studentsQuery.data.pagination.totalPages}
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={page <= 1}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    className="flex-1 sm:flex-none min-h-[40px] sm:min-h-0 px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded hover:bg-slate-50 dark:hover:bg-slate-800/70 disabled:opacity-50 cursor-pointer"
+                  >
+                    Précédent
+                  </button>
+                  <button
+                    type="button"
+                    disabled={page >= studentsQuery.data.pagination.totalPages}
+                    onClick={() => setPage((p) => p + 1)}
+                    className="flex-1 sm:flex-none min-h-[40px] sm:min-h-0 px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded hover:bg-slate-50 dark:hover:bg-slate-800/70 disabled:opacity-50 cursor-pointer"
+                  >
+                    Suivant
+                  </button>
                 </div>
               </div>
             )}
-          />
+          </div>
         )}
       </div>
 
@@ -984,33 +1013,32 @@ export function StudentsPage() {
         footer={
           dossierQuery.data && canWrite ? (
             <>
-              <Button
-                size="sm"
-                variant="outline"
-                className="text-red-600 dark:text-red-400"
-                leftIcon={<Trash2 className="w-3.5 h-3.5" />}
+              <button
+                type="button"
                 onClick={() => {
                   setDeleteStudentTarget(dossierQuery.data!);
                   setForceDeleteStudentWarning(null);
                   setForceDeleteStudentConfirm(false);
                 }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-red-700 dark:text-red-400 bg-white dark:bg-slate-900 border border-red-200 dark:border-red-800/70 hover:bg-red-50 dark:hover:bg-red-950/50 rounded-md cursor-pointer"
               >
+                <Trash2 className="w-3.5 h-3.5" />
                 Supprimer
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
+              </button>
+              <button
+                type="button"
                 onClick={() => openEditStudent(dossierQuery.data!)}
+                className="px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-md cursor-pointer"
               >
                 Modifier la fiche
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
+              </button>
+              <button
+                type="button"
                 onClick={() => setArchiveTarget(dossierQuery.data!)}
+                className="px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-md cursor-pointer"
               >
                 {dossierQuery.data.isArchived ? 'Restaurer' : 'Archiver'}
-              </Button>
+              </button>
             </>
           ) : undefined
         }
@@ -1024,41 +1052,48 @@ export function StudentsPage() {
           />
         ) : dossierQuery.data ? (
           <div className="space-y-6">
-            <div className="flex items-start gap-4 pb-5 border-b border-[var(--ui-border)]">
-              <Avatar
-                src={sanitizeImageSrc(dossierQuery.data.photoUrl)}
-                firstName={dossierQuery.data.firstName}
-                lastName={dossierQuery.data.lastName}
-                size="xl"
-              />
+            {/* Identité & Photo */}
+            <div className="flex items-start gap-4 pb-5 border-b border-slate-200 dark:border-slate-700/80">
+              {sanitizeImageSrc(dossierQuery.data.photoUrl) ? (
+                <img
+                  src={sanitizeImageSrc(dossierQuery.data.photoUrl)!}
+                  alt={`${dossierQuery.data.firstName} ${dossierQuery.data.lastName}`}
+                  className="w-20 h-20 rounded-lg object-cover border border-slate-200 dark:border-slate-700/80 shrink-0"
+                />
+              ) : (
+                <div className="w-20 h-20 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center text-xl font-bold shrink-0">
+                  {dossierQuery.data.firstName[0]}
+                  {dossierQuery.data.lastName[0]}
+                </div>
+              )}
               <div className="grid grid-cols-2 gap-x-6 gap-y-2 text-xs flex-1 min-w-0">
                 <div>
-                  <span className="text-[var(--ui-text-secondary)] block">Genre</span>
-                  <span className="font-medium text-[var(--ui-text)]">
+                  <span className="text-slate-500 dark:text-slate-400 block">Genre</span>
+                  <span className="font-medium text-slate-900 dark:text-slate-100">
                     {dossierQuery.data.gender === 'F' ? 'Féminin' : 'Masculin'}
                   </span>
                 </div>
                 <div>
-                  <span className="text-[var(--ui-text-secondary)] block">Lieu de naissance</span>
-                  <span className="font-medium text-[var(--ui-text)]">
+                  <span className="text-slate-500 dark:text-slate-400 block">Lieu de naissance</span>
+                  <span className="font-medium text-slate-900 dark:text-slate-100">
                     {dossierQuery.data.placeOfBirth || '—'}
                   </span>
                 </div>
                 <div>
-                  <span className="text-[var(--ui-text-secondary)] block">Nationalité</span>
-                  <span className="font-medium text-[var(--ui-text)]">
+                  <span className="text-slate-500 dark:text-slate-400 block">Nationalité</span>
+                  <span className="font-medium text-slate-900 dark:text-slate-100">
                     {dossierQuery.data.nationality || '—'}
                   </span>
                 </div>
                 <div>
-                  <span className="text-[var(--ui-text-secondary)] block">Téléphone / E-mail</span>
-                  <span className="font-medium text-[var(--ui-text)] truncate block">
+                  <span className="text-slate-500 dark:text-slate-400 block">Téléphone / E-mail</span>
+                  <span className="font-medium text-slate-900 dark:text-slate-100 truncate block">
                     {dossierQuery.data.phone || dossierQuery.data.email || '—'}
                   </span>
                 </div>
                 <div className="col-span-2">
-                  <span className="text-[var(--ui-text-secondary)] block">Adresse</span>
-                  <span className="font-medium text-[var(--ui-text)]">
+                  <span className="text-slate-500 dark:text-slate-400 block">Adresse</span>
+                  <span className="font-medium text-slate-900 dark:text-slate-100">
                     {dossierQuery.data.address || '—'}
                   </span>
                 </div>
@@ -1066,45 +1101,45 @@ export function StudentsPage() {
             </div>
 
             {dossierQuery.data.medicalNotes && (
-              <div className="p-3.5 bg-amber-500/10 border border-amber-500/25 rounded-[var(--radius-md)]">
-                <p className="text-xs font-semibold text-amber-800 dark:text-amber-300">
-                  Informations médicales
-                </p>
-                <p className="mt-1 text-xs text-amber-700 dark:text-amber-200 leading-relaxed">
+              <div className="p-3.5 bg-amber-50/70 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 rounded-md">
+                <p className="text-xs font-semibold text-amber-900 dark:text-amber-200">Informations médicales</p>
+                <p className="mt-1 text-xs text-amber-800 dark:text-amber-300 leading-relaxed">
                   {dossierQuery.data.medicalNotes}
                 </p>
               </div>
             )}
 
+            {/* Inscriptions annuelles */}
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold text-[var(--ui-text)]">
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                   Historique des inscriptions annuelles
                 </h3>
                 {canWrite && !dossierQuery.data.isArchived && (
-                  <Button
-                    size="xs"
-                    variant="ghost"
-                    className="text-[var(--ui-accent)]"
-                    leftIcon={<UserPlus className="w-3.5 h-3.5" />}
+                  <button
+                    type="button"
                     onClick={openEnrollmentInDrawer}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300 cursor-pointer"
                   >
+                    <UserPlus className="w-3.5 h-3.5" />
                     Inscrire / Réinscrire
-                  </Button>
+                  </button>
                 )}
               </div>
 
               {showNewEnrollForm && (
                 <form
                   onSubmit={enrollForm.handleSubmit((vals) => addEnrollmentMutation.mutate(vals))}
-                  className="p-4 bg-[var(--ui-surface-subtle)] border border-[var(--ui-border)] rounded-[var(--radius-md)] space-y-3"
+                  className="p-4 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-md space-y-3"
                 >
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <FormField label="Année scolaire" htmlFor="drw-enr-yr">
-                      <Select
-                        id="drw-enr-yr"
-                        controlSize="sm"
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                        Année scolaire
+                      </label>
+                      <select
                         {...enrollForm.register('academicYearId', { valueAsNumber: true })}
+                        className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded"
                       >
                         <option value={0}>Choisir...</option>
                         {activeYears.map((y) => (
@@ -1112,13 +1147,15 @@ export function StudentsPage() {
                             {y.name}
                           </option>
                         ))}
-                      </Select>
-                    </FormField>
-                    <FormField label="Classe d’affectation" htmlFor="drw-enr-cls">
-                      <Select
-                        id="drw-enr-cls"
-                        controlSize="sm"
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                        Classe d’affectation
+                      </label>
+                      <select
                         {...enrollForm.register('classId', { valueAsNumber: true })}
+                        className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded"
                       >
                         <option value={0}>Choisir...</option>
                         {classesForDrawerYear.map((c) => (
@@ -1126,34 +1163,34 @@ export function StudentsPage() {
                             {c.name} ({c.enrolledCount}/{c.capacity})
                           </option>
                         ))}
-                      </Select>
-                    </FormField>
+                      </select>
+                    </div>
                   </div>
                   <div className="flex justify-end gap-2">
-                    <Button
-                      size="xs"
-                      variant="ghost"
+                    <button
+                      type="button"
                       onClick={() => setShowNewEnrollForm(false)}
+                      className="px-3 py-1.5 text-xs text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 cursor-pointer"
                     >
                       Annuler
-                    </Button>
-                    <Button
-                      size="xs"
+                    </button>
+                    <button
                       type="submit"
-                      loading={addEnrollmentMutation.isPending}
+                      disabled={addEnrollmentMutation.isPending}
+                      className="px-3 py-1.5 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded cursor-pointer"
                     >
                       Valider l’inscription
-                    </Button>
+                    </button>
                   </div>
                 </form>
               )}
 
               {dossierQuery.data.enrollments.length === 0 ? (
-                <p className="text-xs text-[var(--ui-text-secondary)] py-4 border border-dashed border-[var(--ui-border)] rounded-[var(--radius-md)] text-center">
+                <p className="text-xs text-slate-500 dark:text-slate-400 py-3 border border-dashed border-slate-200 dark:border-slate-700/80 rounded text-center">
                   Aucune inscription enregistrée pour cet élève.
                 </p>
               ) : (
-                <div className="divide-y divide-[var(--ui-border-subtle)] border border-[var(--ui-border)] rounded-[var(--radius-md)]">
+                <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-700/80 rounded-md">
                   {dossierQuery.data.enrollments.map((enr) => {
                     const sameYearClasses =
                       classesQuery.data?.items.filter(
@@ -1166,19 +1203,18 @@ export function StudentsPage() {
                         className="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
                       >
                         <div>
-                          <p className="font-semibold text-[var(--ui-text)]">
+                          <p className="font-semibold text-slate-900 dark:text-slate-100">
                             {enr.className} · {enr.levelName}
                             {enr.seriesName ? ` (${enr.seriesName})` : ''}
                           </p>
-                          <p className="text-[var(--ui-text-secondary)] font-mono tabular-nums mt-0.5">
+                          <p className="text-slate-500 dark:text-slate-400 font-mono tabular-nums mt-0.5">
                             Année {enr.academicYearName} · Inscrit le {enr.enrollmentDate}
                           </p>
                         </div>
                         <div className="flex items-center gap-2">
                           {canWrite && enr.academicYearStatus !== 'CLOSED' ? (
                             <>
-                              <Select
-                                controlSize="sm"
+                              <select
                                 aria-label="Changer de classe"
                                 value={enr.classId}
                                 onChange={(e) => {
@@ -1190,16 +1226,15 @@ export function StudentsPage() {
                                     });
                                   }
                                 }}
-                                className="w-auto text-xs"
+                                className="px-2 py-1 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded"
                               >
                                 {sameYearClasses.map((c) => (
                                   <option key={c.id} value={c.id}>
                                     {c.name}
                                   </option>
                                 ))}
-                              </Select>
-                              <Select
-                                controlSize="sm"
+                              </select>
+                              <select
                                 aria-label="Statut d’inscription"
                                 value={enr.status}
                                 onChange={(e) =>
@@ -1208,26 +1243,27 @@ export function StudentsPage() {
                                     status: e.target.value as EnrollmentStatus,
                                   })
                                 }
-                                className="w-auto text-xs"
+                                className="px-2 py-1 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded"
                               >
                                 <option value="ACTIVE">Inscrit</option>
                                 <option value="TRANSFERRED">Transféré</option>
                                 <option value="WITHDRAWN">Retiré</option>
                                 <option value="COMPLETED">Terminé</option>
-                              </Select>
-                              <Button
-                                size="xs"
-                                variant="ghost"
-                                className="text-red-600 dark:text-red-400"
+                              </select>
+                              <button
+                                type="button"
+                                onClick={() => setDeleteEnrollmentTarget(enr)}
                                 aria-label={`Supprimer l’inscription ${enr.academicYearName}`}
                                 title="Supprimer cette inscription"
-                                onClick={() => setDeleteEnrollmentTarget(enr)}
+                                className="p-1.5 text-red-700 dark:text-red-400 border border-red-200 dark:border-red-800/70 hover:bg-red-50 dark:hover:bg-red-950/50 rounded cursor-pointer"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
-                              </Button>
+                              </button>
                             </>
                           ) : (
-                            <Badge variant="neutral">{ENROLLMENT_STATUS_LABELS[enr.status]}</Badge>
+                            <span className="font-medium text-slate-600 dark:text-slate-400">
+                              {ENROLLMENT_STATUS_LABELS[enr.status]}
+                            </span>
                           )}
                         </div>
                       </div>
@@ -1237,41 +1273,42 @@ export function StudentsPage() {
               )}
             </div>
 
+            {/* Responsables légaux */}
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold text-[var(--ui-text)]">
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                   Parents & Responsables légaux
                 </h3>
                 <Link
                   to="/guardians"
-                  className="text-xs font-medium text-[var(--ui-accent)] hover:underline"
+                  className="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300"
                 >
                   Gérer dans Parents & Tuteurs
                 </Link>
               </div>
 
               {dossierQuery.data.guardians.length === 0 ? (
-                <p className="text-xs text-[var(--ui-text-secondary)] py-4 border border-dashed border-[var(--ui-border)] rounded-[var(--radius-md)] text-center">
+                <p className="text-xs text-slate-500 dark:text-slate-400 py-3 border border-dashed border-slate-200 dark:border-slate-700/80 rounded text-center">
                   Aucun responsable légal associé à cet élève.
                 </p>
               ) : (
-                <div className="divide-y divide-[var(--ui-border-subtle)] border border-[var(--ui-border)] rounded-[var(--radius-md)]">
+                <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-700/80 rounded-md">
                   {dossierQuery.data.guardians.map((g) => (
                     <div key={g.guardianId} className="p-3 text-xs space-y-1">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-[var(--ui-text)]">
+                        <span className="font-semibold text-slate-900 dark:text-slate-100">
                           {g.firstName} {g.lastName}
                         </span>
-                        <span className="text-[var(--ui-text-secondary)]">
+                        <span className="text-slate-600 dark:text-slate-400">
                           {RELATIONSHIP_LABELS[g.relationship] ?? g.relationship}
                           {g.isPrimaryContact ? ' · Contact principal' : ''}
                         </span>
                       </div>
-                      <p className="text-[var(--ui-text-secondary)] font-mono tabular-nums">
+                      <p className="text-slate-600 dark:text-slate-400 font-mono tabular-nums">
                         {g.phone}
                         {g.email ? ` · ${g.email}` : ''}
                       </p>
-                      <p className="text-[var(--ui-text-secondary)]">
+                      <p className="text-slate-500 dark:text-slate-400">
                         {g.hasLegalCustody ? 'Autorité parentale' : 'Sans autorité parentale'} ·{' '}
                         {g.canPickup ? 'Autorisé à récupérer l’élève' : 'Sortie non autorisée'}
                       </p>
@@ -1285,311 +1322,383 @@ export function StudentsPage() {
       </DetailDrawer>
 
       {/* Modal Création / Modification d'élève */}
-      <Modal
-        open={formModalOpen}
-        onClose={() => setFormModalOpen(false)}
-        title={
-          editingStudent
-            ? `Modifier le dossier · ${editingStudent.matricule}`
-            : 'Inscrire un nouvel élève'
-        }
-        size="xl"
-        footer={
-          <>
-            <Button variant="outline" onClick={() => setFormModalOpen(false)}>
-              Annuler
-            </Button>
-            <Button type="submit" form="student-form" loading={saveStudentMutation.isPending}>
-              Enregistrer
-            </Button>
-          </>
-        }
-      >
-        <form
-          id="student-form"
-          onSubmit={studentForm.handleSubmit((vals) => saveStudentMutation.mutate(vals))}
-          className="space-y-5"
-        >
-          <div className="flex items-center gap-4 pb-4 border-b border-[var(--ui-border-subtle)]">
-            {sanitizeImageSrc(watchFormPhoto) ? (
-              <img
-                src={sanitizeImageSrc(watchFormPhoto)!}
-                alt="Aperçu élève"
-                className="w-16 h-16 rounded-[var(--radius-md)] object-cover border border-[var(--ui-border)] shrink-0"
-              />
-            ) : (
-              <div className="w-16 h-16 rounded-[var(--radius-md)] bg-[var(--ui-surface-subtle)] text-[var(--ui-text-secondary)] flex items-center justify-center shrink-0 border border-[var(--ui-border)]">
-                <ImagePlus className="w-6 h-6" />
-              </div>
-            )}
-            <div className="space-y-1.5">
-              <div className="flex items-center gap-2">
-                <label className="px-3 py-1.5 text-xs font-medium text-[var(--ui-text)] bg-[var(--ui-surface)] border border-[var(--ui-border)] hover:bg-[var(--ui-surface-subtle)] rounded-[var(--radius-md)] cursor-pointer">
-                  Choisir une photo
-                  <input
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp"
-                    className="sr-only"
-                    onChange={(e) => handlePhotoUpload(e.target.files?.[0])}
+      {formModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 backdrop-blur-[1px] p-0 sm:p-4 animate-fade-in">
+          <div className="w-full sm:max-w-2xl bg-white dark:bg-slate-900 border-t sm:border border-slate-200 dark:border-slate-700/80 rounded-t-2xl sm:rounded-lg shadow-xl overflow-hidden max-h-[92dvh] flex flex-col animate-slide-up">
+            <div className="px-4 sm:px-6 py-4 border-b border-slate-200 dark:border-slate-700/80 flex items-center justify-between shrink-0">
+              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                {editingStudent
+                  ? `Modifier le dossier · ${editingStudent.matricule}`
+                  : 'Inscrire un nouvel élève'}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setFormModalOpen(false)}
+                aria-label="Fermer"
+                className="min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1 rounded cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={studentForm.handleSubmit((vals) => saveStudentMutation.mutate(vals))}
+              className="p-4 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pb-6 space-y-5 overflow-y-auto overscroll-contain flex-1"
+            >
+              {/* Photo */}
+              <div className="flex items-center gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
+                {sanitizeImageSrc(watchFormPhoto) ? (
+                  <img
+                    src={sanitizeImageSrc(watchFormPhoto)!}
+                    alt="Aperçu élève"
+                    className="w-16 h-16 rounded-lg object-cover border border-slate-200 dark:border-slate-700/80 shrink-0"
                   />
-                </label>
-                {watchFormPhoto && (
-                  <Button
-                    size="xs"
-                    variant="ghost"
-                    className="text-red-600 dark:text-red-400"
-                    leftIcon={<Trash2 className="w-3.5 h-3.5" />}
-                    onClick={() => studentForm.setValue('photoUrl', null)}
-                  >
-                    Retirer
-                  </Button>
+                ) : (
+                  <div className="w-16 h-16 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-400 flex items-center justify-center shrink-0">
+                    <ImagePlus className="w-6 h-6" />
+                  </div>
                 )}
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-2">
+                    <label className="px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded cursor-pointer">
+                      Choisir une photo
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        className="sr-only"
+                        onChange={(e) => handlePhotoUpload(e.target.files?.[0])}
+                      />
+                    </label>
+                    {watchFormPhoto && (
+                      <button
+                        type="button"
+                        onClick={() => studentForm.setValue('photoUrl', null)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/50 rounded cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        Retirer
+                      </button>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    JPEG, PNG ou WebP · Redimensionné automatiquement pour le trombinoscope.
+                  </p>
+                </div>
               </div>
-              <p className="text-[11px] text-[var(--ui-text-secondary)]">
-                JPEG, PNG ou WebP · Redimensionné automatiquement pour le trombinoscope.
-              </p>
-            </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Prénom *</label>
+                  <input
+                    type="text"
+                    {...studentForm.register('firstName')}
+                    className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-700/80 rounded-md"
+                  />
+                  {studentForm.formState.errors.firstName && (
+                    <p className="mt-1 text-xs text-red-700 dark:text-red-400">
+                      {studentForm.formState.errors.firstName.message}
+                    </p>
+                  )}
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Nom *</label>
+                  <input
+                    type="text"
+                    {...studentForm.register('lastName')}
+                    className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-700/80 rounded-md"
+                  />
+                  {studentForm.formState.errors.lastName && (
+                    <p className="mt-1 text-xs text-red-700 dark:text-red-400">
+                      {studentForm.formState.errors.lastName.message}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Genre *</label>
+                  <select
+                    {...studentForm.register('gender')}
+                    className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md"
+                  >
+                    <option value="F">Féminin</option>
+                    <option value="M">Masculin</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Date de naissance *
+                  </label>
+                  <input
+                    type="date"
+                    {...studentForm.register('dateOfBirth')}
+                    className="w-full px-3 py-2 text-sm font-mono border border-slate-200 dark:border-slate-700/80 rounded-md"
+                  />
+                  {studentForm.formState.errors.dateOfBirth && (
+                    <p className="mt-1 text-xs text-red-700 dark:text-red-400">
+                      {studentForm.formState.errors.dateOfBirth.message}
+                    </p>
+                  )}
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Lieu de naissance
+                  </label>
+                  <input
+                    type="text"
+                    {...studentForm.register('placeOfBirth')}
+                    className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-700/80 rounded-md"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Nationalité
+                  </label>
+                  <input
+                    type="text"
+                    {...studentForm.register('nationality')}
+                    className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-700/80 rounded-md"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Téléphone</label>
+                  <input
+                    type="tel"
+                    {...studentForm.register('phone')}
+                    className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-700/80 rounded-md"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">E-mail</label>
+                  <input
+                    type="email"
+                    {...studentForm.register('email')}
+                    className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-700/80 rounded-md"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Adresse</label>
+                <input
+                  type="text"
+                  {...studentForm.register('address')}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-700/80 rounded-md"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Notes médicales / Allergies
+                </label>
+                <textarea
+                  rows={2}
+                  {...studentForm.register('medicalNotes')}
+                  placeholder="Allergies, PAI, observations particulières..."
+                  className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-700/80 rounded-md"
+                />
+              </div>
+
+              {!editingStudent && (
+                <div className="p-4 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-md space-y-3">
+                  <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                    Affectation immédiate en classe (optionnel)
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                        Année scolaire
+                      </label>
+                      <select
+                        {...studentForm.register('enrollYearId', { valueAsNumber: true })}
+                        className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md"
+                      >
+                        <option value={0}>Ne pas affecter maintenant</option>
+                        {activeYears.map((y) => (
+                          <option key={y.id} value={y.id}>
+                            {y.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                        Classe
+                      </label>
+                      <select
+                        disabled={watchFormYearId === 0}
+                        {...studentForm.register('enrollClassId', { valueAsNumber: true })}
+                        className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md disabled:bg-slate-100 dark:disabled:bg-slate-800/70"
+                      >
+                        <option value={0}>Sélectionner une classe...</option>
+                        {classesForFormYear.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name} ({c.enrolledCount}/{c.capacity})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 sm:gap-3">
+                <button
+                  type="button"
+                  onClick={() => setFormModalOpen(false)}
+                  className="min-h-[44px] sm:min-h-0 px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800/70 cursor-pointer"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  disabled={saveStudentMutation.isPending}
+                  className="min-h-[44px] sm:min-h-0 px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md cursor-pointer disabled:opacity-60"
+                >
+                  {saveStudentMutation.isPending ? 'Enregistrement...' : 'Enregistrer'}
+                </button>
+              </div>
+            </form>
           </div>
-
-          <FormSection title="Identité civile">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <FormField
-                label="Prénom"
-                htmlFor="st-first"
-                required
-                error={studentForm.formState.errors.firstName?.message}
-              >
-                <Input
-                  id="st-first"
-                  hasError={Boolean(studentForm.formState.errors.firstName)}
-                  {...studentForm.register('firstName')}
-                />
-              </FormField>
-              <FormField
-                label="Nom"
-                htmlFor="st-last"
-                required
-                error={studentForm.formState.errors.lastName?.message}
-              >
-                <Input
-                  id="st-last"
-                  hasError={Boolean(studentForm.formState.errors.lastName)}
-                  {...studentForm.register('lastName')}
-                />
-              </FormField>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <FormField label="Genre" htmlFor="st-gender" required>
-                <Select id="st-gender" {...studentForm.register('gender')}>
-                  <option value="F">Féminin</option>
-                  <option value="M">Masculin</option>
-                </Select>
-              </FormField>
-              <FormField
-                label="Date de naissance"
-                htmlFor="st-dob"
-                required
-                error={studentForm.formState.errors.dateOfBirth?.message}
-              >
-                <Input
-                  id="st-dob"
-                  type="date"
-                  className="font-mono"
-                  hasError={Boolean(studentForm.formState.errors.dateOfBirth)}
-                  {...studentForm.register('dateOfBirth')}
-                />
-              </FormField>
-              <FormField label="Lieu de naissance" htmlFor="st-pob">
-                <Input id="st-pob" {...studentForm.register('placeOfBirth')} />
-              </FormField>
-            </div>
-          </FormSection>
-
-          <FormSection title="Coordonnées & Suivi médical">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <FormField label="Nationalité" htmlFor="st-nat">
-                <Input id="st-nat" {...studentForm.register('nationality')} />
-              </FormField>
-              <FormField label="Téléphone" htmlFor="st-phone">
-                <Input id="st-phone" type="tel" {...studentForm.register('phone')} />
-              </FormField>
-              <FormField
-                label="E-mail"
-                htmlFor="st-email"
-                error={studentForm.formState.errors.email?.message}
-              >
-                <Input
-                  id="st-email"
-                  type="email"
-                  hasError={Boolean(studentForm.formState.errors.email)}
-                  {...studentForm.register('email')}
-                />
-              </FormField>
-            </div>
-
-            <FormField label="Adresse" htmlFor="st-addr">
-              <Input id="st-addr" {...studentForm.register('address')} />
-            </FormField>
-
-            <FormField label="Notes médicales / Allergies" htmlFor="st-med">
-              <Textarea
-                id="st-med"
-                rows={2}
-                placeholder="Allergies, PAI, observations particulières..."
-                {...studentForm.register('medicalNotes')}
-              />
-            </FormField>
-          </FormSection>
-
-          {!editingStudent && (
-            <div className="p-4 bg-[var(--ui-surface-subtle)] border border-[var(--ui-border)] rounded-[var(--radius-md)] space-y-3">
-              <p className="text-xs font-semibold text-[var(--ui-text)]">
-                Affectation immédiate en classe (optionnel)
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <FormField label="Année scolaire" htmlFor="st-enr-yr">
-                  <Select
-                    id="st-enr-yr"
-                    {...studentForm.register('enrollYearId', { valueAsNumber: true })}
-                  >
-                    <option value={0}>Ne pas affecter maintenant</option>
-                    {activeYears.map((y) => (
-                      <option key={y.id} value={y.id}>
-                        {y.name}
-                      </option>
-                    ))}
-                  </Select>
-                </FormField>
-                <FormField label="Classe" htmlFor="st-enr-cls">
-                  <Select
-                    id="st-enr-cls"
-                    disabled={watchFormYearId === 0}
-                    {...studentForm.register('enrollClassId', { valueAsNumber: true })}
-                  >
-                    <option value={0}>Sélectionner une classe...</option>
-                    {classesForFormYear.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name} ({c.enrolledCount}/{c.capacity})
-                      </option>
-                    ))}
-                  </Select>
-                </FormField>
-              </div>
-            </div>
-          )}
-        </form>
-      </Modal>
+        </div>
+      )}
 
       {/* Modal Import CSV */}
-      <Modal
-        open={importModalOpen}
-        onClose={() => setImportModalOpen(false)}
-        title="Importation CSV d’élèves"
-        subtitle="Séparateur point-virgule (;) ou virgule (,). Les matricules manquants sont générés automatiquement."
-        size="xl"
-        footer={
-          <>
-            <Button variant="outline" onClick={() => setImportModalOpen(false)}>
-              Fermer
-            </Button>
-            <Button
-              loading={importMutation.isPending}
-              disabled={csvText.trim().length < 5}
-              onClick={() => importMutation.mutate()}
-            >
-              Lancer l’import
-            </Button>
-          </>
-        }
-      >
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <label className="px-3 py-1.5 text-xs font-medium text-[var(--ui-text)] bg-[var(--ui-surface)] border border-[var(--ui-border)] hover:bg-[var(--ui-surface-subtle)] rounded-[var(--radius-md)] cursor-pointer">
-              Charger un fichier .csv
-              <input
-                type="file"
-                accept=".csv,text/csv"
-                className="sr-only"
-                onChange={async (e) => {
-                  const file = e.target.files?.[0];
-                  if (file) setCsvText(await file.text());
-                }}
-              />
-            </label>
-            <button
-              type="button"
-              onClick={() => setCsvText(SAMPLE_CSV)}
-              className="text-xs font-medium text-[var(--ui-accent)] hover:underline cursor-pointer"
-            >
-              Insérer un exemple CSV
-            </button>
-          </div>
-
-          <Textarea
-            rows={7}
-            value={csvText}
-            onChange={(e) => setCsvText(e.target.value)}
-            placeholder="firstName;lastName;gender;dateOfBirth;placeOfBirth;nationality;phone;email;address"
-            className="font-mono text-xs"
-          />
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 bg-[var(--ui-surface-subtle)] border border-[var(--ui-border)] rounded-[var(--radius-md)]">
-            <FormField label="Inscrire dans l’année (optionnel)" htmlFor="imp-yr">
-              <Select
-                id="imp-yr"
-                controlSize="sm"
-                value={importYearId}
-                onChange={(e) => {
-                  setImportYearId(Number(e.target.value));
-                  setImportClassId(0);
-                }}
+      {importModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 backdrop-blur-[1px] p-0 sm:p-4 animate-fade-in">
+          <div className="w-full sm:max-w-2xl bg-white dark:bg-slate-900 border-t sm:border border-slate-200 dark:border-slate-700/80 rounded-t-2xl sm:rounded-lg shadow-xl p-4 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pb-6 space-y-4 max-h-[92dvh] overflow-y-auto overscroll-contain animate-slide-up">
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-700/80 pb-3">
+              <div>
+                <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                  Importation CSV d’élèves
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Séparateur point-virgule (;) ou virgule (,). Les matricules manquants sont générés automatiquement.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setImportModalOpen(false)}
+                aria-label="Fermer"
+                className="min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1 rounded cursor-pointer"
               >
-                <option value={0}>Aucune inscription immédiate</option>
-                {activeYears.map((y) => (
-                  <option key={y.id} value={y.id}>
-                    {y.name}
-                  </option>
-                ))}
-              </Select>
-            </FormField>
-            <FormField label="Classe cible" htmlFor="imp-cls">
-              <Select
-                id="imp-cls"
-                controlSize="sm"
-                disabled={importYearId === 0}
-                value={importClassId}
-                onChange={(e) => setImportClassId(Number(e.target.value))}
-              >
-                <option value={0}>Sélectionner une classe...</option>
-                {classesForImportYear.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} ({c.enrolledCount}/{c.capacity})
-                  </option>
-                ))}
-              </Select>
-            </FormField>
-          </div>
-
-          {importResult && (
-            <div className="p-4 border border-[var(--ui-border)] rounded-[var(--radius-md)] bg-[var(--ui-surface-subtle)] space-y-2 text-xs">
-              <p className="font-semibold text-[var(--ui-text)]">
-                Résultat : {importResult.createdCount} créé(s) sur {importResult.totalRows} ligne(s)
-                · {importResult.errorCount} erreur(s)
-              </p>
-              {importResult.errors.length > 0 && (
-                <ul className="space-y-1 text-red-600 dark:text-red-400 max-h-32 overflow-y-auto">
-                  {importResult.errors.map((err, idx) => (
-                    <li key={idx}>
-                      Ligne {err.row} : {err.reason}
-                    </li>
-                  ))}
-                </ul>
-              )}
+                <X className="w-4 h-4" />
+              </button>
             </div>
-          )}
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded cursor-pointer">
+                Charger un fichier .csv
+                <input
+                  type="file"
+                  accept=".csv,text/csv"
+                  className="sr-only"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (file) setCsvText(await file.text());
+                  }}
+                />
+              </label>
+              <button
+                type="button"
+                onClick={() => setCsvText(SAMPLE_CSV)}
+                className="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300 cursor-pointer"
+              >
+                Insérer un exemple CSV
+              </button>
+            </div>
+
+            <textarea
+              rows={7}
+              value={csvText}
+              onChange={(e) => setCsvText(e.target.value)}
+              placeholder="firstName;lastName;gender;dateOfBirth;placeOfBirth;nationality;phone;email;address"
+              className="w-full p-3 font-mono text-xs bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-md focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            />
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-md">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Inscrire dans l’année (optionnel)
+                </label>
+                <select
+                  value={importYearId}
+                  onChange={(e) => {
+                    setImportYearId(Number(e.target.value));
+                    setImportClassId(0);
+                  }}
+                  className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded"
+                >
+                  <option value={0}>Aucune inscription immédiate</option>
+                  {activeYears.map((y) => (
+                    <option key={y.id} value={y.id}>
+                      {y.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Classe cible
+                </label>
+                <select
+                  disabled={importYearId === 0}
+                  value={importClassId}
+                  onChange={(e) => setImportClassId(Number(e.target.value))}
+                  className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded disabled:bg-slate-100 dark:disabled:bg-slate-800/70"
+                >
+                  <option value={0}>Sélectionner une classe...</option>
+                  {classesForImportYear.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} ({c.enrolledCount}/{c.capacity})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {importResult && (
+              <div className="p-4 border border-slate-200 dark:border-slate-700/80 rounded-md bg-slate-50 dark:bg-slate-800/60 space-y-2 text-xs">
+                <p className="font-semibold text-slate-900 dark:text-slate-100">
+                  Résultat : {importResult.createdCount} créé(s) sur {importResult.totalRows}{' '}
+                  ligne(s) · {importResult.errorCount} erreur(s)
+                </p>
+                {importResult.errors.length > 0 && (
+                  <ul className="space-y-1 text-red-700 dark:text-red-400 max-h-32 overflow-y-auto">
+                    {importResult.errors.map((err, idx) => (
+                      <li key={idx}>
+                        Ligne {err.row} : {err.reason}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+
+            <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 sm:gap-3">
+              <button
+                type="button"
+                onClick={() => setImportModalOpen(false)}
+                className="min-h-[44px] sm:min-h-0 px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded-md cursor-pointer"
+              >
+                Fermer
+              </button>
+              <button
+                type="button"
+                disabled={importMutation.isPending || csvText.trim().length < 5}
+                onClick={() => importMutation.mutate()}
+                className="min-h-[44px] sm:min-h-0 px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md cursor-pointer disabled:opacity-50"
+              >
+                {importMutation.isPending ? 'Importation...' : 'Lancer l’import'}
+              </button>
+            </div>
+          </div>
         </div>
-      </Modal>
+      )}
 
       <ConfirmModal
         open={Boolean(archiveTarget)}
@@ -1610,86 +1719,84 @@ export function StudentsPage() {
         onCancel={() => setArchiveTarget(null)}
       />
 
-      <Modal
-        open={Boolean(deleteStudentTarget)}
-        onClose={() => {
-          if (deleteStudentMutation.isPending) return;
-          setDeleteStudentTarget(null);
-          setForceDeleteStudentWarning(null);
-          setForceDeleteStudentConfirm(false);
-        }}
-        title={
-          deleteStudentTarget
-            ? `Supprimer le dossier de ${deleteStudentTarget.firstName} ${deleteStudentTarget.lastName} ?`
-            : 'Supprimer ?'
-        }
-        subtitle={
-          deleteStudentTarget
-            ? `Matricule ${deleteStudentTarget.matricule}. Cette suppression est définitive.`
-            : undefined
-        }
-        size="md"
-        footer={
-          <>
-            <Button
-              variant="outline"
-              disabled={deleteStudentMutation.isPending}
-              onClick={() => {
-                setDeleteStudentTarget(null);
-                setForceDeleteStudentWarning(null);
-                setForceDeleteStudentConfirm(false);
-              }}
-            >
-              Annuler
-            </Button>
-            <Button
-              variant="danger"
-              loading={deleteStudentMutation.isPending}
-              disabled={Boolean(forceDeleteStudentWarning) && !forceDeleteStudentConfirm}
-              onClick={() =>
-                deleteStudentTarget &&
-                deleteStudentMutation.mutate({
-                  id: deleteStudentTarget.id,
-                  force: Boolean(forceDeleteStudentWarning),
-                })
-              }
-            >
-              Supprimer définitivement
-            </Button>
-          </>
-        }
-      >
-        <div className="space-y-4">
-          <div className="flex items-start gap-3">
-            <div className="p-2 rounded-[var(--radius-md)] bg-red-500/10 text-red-600 dark:text-red-400 shrink-0">
-              <AlertTriangle className="w-5 h-5" />
-            </div>
-            <p className="text-xs text-[var(--ui-text-secondary)] leading-relaxed">
-              Vérifiez l’impact sur les inscriptions, notes et bulletins avant de confirmer.
-            </p>
-          </div>
-
-          {forceDeleteStudentWarning && (
-            <div className="space-y-3">
-              <div className="p-3 bg-red-500/10 border border-red-500/25 rounded-[var(--radius-md)] text-xs text-red-700 dark:text-red-300 leading-relaxed">
-                {forceDeleteStudentWarning}
+      {deleteStudentTarget && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/65 backdrop-blur-[2px] p-0 sm:p-4 animate-fade-in">
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="w-full sm:max-w-md bg-white dark:bg-slate-900 border-t sm:border border-slate-200 dark:border-slate-700/80 rounded-t-2xl sm:rounded-xl shadow-2xl p-5 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-4 animate-slide-up"
+          >
+            <div className="flex items-start gap-3">
+              <div className="p-2 rounded-lg bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-400 shrink-0">
+                <AlertTriangle className="w-5 h-5" />
               </div>
-              <label className="flex items-start gap-2.5 text-xs text-[var(--ui-text)] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={forceDeleteStudentConfirm}
-                  onChange={(e) => setForceDeleteStudentConfirm(e.target.checked)}
-                  className="mt-0.5 rounded border-[var(--ui-border)] accent-red-600"
-                />
-                <span>
-                  Confirmer la suppression définitive du dossier ainsi que de ses inscriptions,
-                  présences, notes et bulletins associés.
-                </span>
-              </label>
+              <div>
+                <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                  Supprimer le dossier de {deleteStudentTarget.firstName}{' '}
+                  {deleteStudentTarget.lastName} ?
+                </h3>
+                <p className="mt-1 text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                  Matricule <span className="font-mono">{deleteStudentTarget.matricule}</span>. Cette
+                  suppression est définitive.
+                </p>
+              </div>
             </div>
-          )}
+
+            {forceDeleteStudentWarning && (
+              <div className="space-y-3">
+                <div className="p-3 bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800/70 rounded-lg text-xs text-red-900 dark:text-red-200 leading-relaxed">
+                  {forceDeleteStudentWarning}
+                </div>
+                <label className="flex items-start gap-2.5 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={forceDeleteStudentConfirm}
+                    onChange={(e) => setForceDeleteStudentConfirm(e.target.checked)}
+                    className="mt-0.5 rounded border-slate-300 dark:border-slate-700 text-red-600"
+                  />
+                  <span>
+                    Confirmer la suppression définitive du dossier ainsi que de ses inscriptions,
+                    présences, notes et bulletins associés.
+                  </span>
+                </label>
+              </div>
+            )}
+
+            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={deleteStudentMutation.isPending}
+                onClick={() => {
+                  setDeleteStudentTarget(null);
+                  setForceDeleteStudentWarning(null);
+                  setForceDeleteStudentConfirm(false);
+                }}
+                className="min-h-[44px] sm:min-h-0 px-4 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded-md cursor-pointer"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                disabled={
+                  deleteStudentMutation.isPending ||
+                  (Boolean(forceDeleteStudentWarning) && !forceDeleteStudentConfirm)
+                }
+                onClick={() =>
+                  deleteStudentMutation.mutate({
+                    id: deleteStudentTarget.id,
+                    force: Boolean(forceDeleteStudentWarning),
+                  })
+                }
+                className="min-h-[44px] sm:min-h-0 px-4 py-2 text-xs font-semibold text-white bg-red-700 hover:bg-red-800 rounded-md cursor-pointer disabled:opacity-50"
+              >
+                {deleteStudentMutation.isPending
+                  ? 'Suppression...'
+                  : 'Supprimer définitivement'}
+              </button>
+            </div>
+          </div>
         </div>
-      </Modal>
+      )}
 
       <ConfirmModal
         open={Boolean(deleteEnrollmentTarget)}

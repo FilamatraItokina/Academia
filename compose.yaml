@@ -1,0 +1,67 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${SQL_DB_NAME:?Définir SQL_DB_NAME dans .env}
+      POSTGRES_USER: ${SQL_USER:?Définir SQL_USER dans .env}
+      POSTGRES_PASSWORD: ${SQL_PASSWORD:?Définir un mot de passe SQL_PASSWORD fort dans .env}
+    volumes:
+      - academia_postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks:
+      - academia_private
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    init: true
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      LOCAL_SINGLE_PC_MODE: "true"
+      OPEN_TEST_ACCESS: "false"
+      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:?Définir l’adresse de connexion initiale dans .env}
+      BOOTSTRAP_ROLE_CODE: SECRETARY
+      CORS_ALLOWED_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+      SQL_HOST: postgres
+      SQL_PORT: 5432
+      SQL_USER: ${SQL_USER:?Définir SQL_USER dans .env}
+      SQL_PASSWORD: ${SQL_PASSWORD:?Définir SQL_PASSWORD dans .env}
+      SQL_DB_NAME: ${SQL_DB_NAME:?Définir SQL_DB_NAME dans .env}
+      SQL_SSL: "false"
+      SQL_SSL_REJECT_UNAUTHORIZED: "false"
+      FIREBASE_SERVICE_ACCOUNT_JSON: ${FIREBASE_SERVICE_ACCOUNT_JSON:-}
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/healthz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - academia_private
+
+volumes:
+  academia_postgres:
+    name: academia_postgres
+
+networks:
+  academia_private:
+    name: academia_private
+    internal: false

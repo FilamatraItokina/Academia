@@ -9,6 +9,7 @@ import {
   Sparkles,
   Trash2,
   Users,
+  X,
 } from 'lucide-react';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
@@ -16,24 +17,13 @@ import { Link } from 'react-router-dom';
 import { z } from 'zod';
 import { AppLayout } from '../../components/layout/AppLayout.tsx';
 import {
-  Avatar,
-  Badge,
-  Button,
-  Card,
-  CardContent,
   ConfirmModal,
-  DataTable,
+  EmptyState,
   ErrorBanner,
-  FormField,
-  Input,
-  Modal,
-  Select,
   StatusIndicator,
   TableSkeleton,
-  type DataTableColumn,
-} from '../../components/ui/index.ts';
+} from '../../components/ui/States.tsx';
 import { useAuth } from '../../context/AuthContext.tsx';
-import { useToast } from '../../context/ToastContext.tsx';
 import { apiFetch, ApiClientError } from '../../services/apiClient.ts';
 import type {
   AcademicYearItem,
@@ -85,7 +75,6 @@ const ROOM_TYPE_LABELS: Record<ClassroomItem['roomType'], string> = {
 
 export function ClassesPage() {
   const { hasPermission } = useAuth();
-  const toast = useToast();
   const queryClient = useQueryClient();
   const canManage = hasPermission('classes:manage');
 
@@ -96,6 +85,9 @@ export function ClassesPage() {
   const [search, setSearch] = useState('');
   const [includeArchived, setIncludeArchived] = useState(false);
 
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  // Modals
   const [classModalOpen, setClassModalOpen] = useState(false);
   const [editingClass, setEditingClass] = useState<ClassItem | null>(null);
   const [archiveTarget, setArchiveTarget] = useState<ClassItem | null>(null);
@@ -117,6 +109,7 @@ export function ClassesPage() {
   const [deleteSeriesTarget, setDeleteSeriesTarget] = useState<SeriesItem | null>(null);
   const [deleteRoomTarget, setDeleteRoomTarget] = useState<ClassroomItem | null>(null);
 
+  // Queries
   const yearsQuery = useQuery({
     queryKey: ['academic-years'],
     queryFn: () => apiFetch<{ items: AcademicYearItem[] }>('/academic-years'),
@@ -160,6 +153,7 @@ export function ClassesPage() {
     enabled: Boolean(rosterTarget),
   });
 
+  // Forms
   const classForm = useForm<z.infer<typeof classFormSchema>>({
     resolver: zodResolver(classFormSchema),
     defaultValues: {
@@ -194,26 +188,31 @@ export function ClassesPage() {
     },
   });
 
+  // Mutations
   const seedLevelsMutation = useMutation({
-    mutationFn: () =>
-      apiFetch<{ items: LevelItem[] }>('/classes/levels/seed-defaults', { method: 'POST' }),
+    mutationFn: () => apiFetch<{ items: LevelItem[] }>('/classes/levels/seed-defaults', { method: 'POST' }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['levels'] });
-      toast.success('Les niveaux standards (6e à Terminale) ont été initialisés.');
+      setFeedback({ type: 'success', text: 'Les niveaux standards (6e à Terminale) ont été initialisés.' });
     },
     onError: (err) =>
-      toast.error(err instanceof ApiClientError ? err.message : 'Erreur d’initialisation.'),
+      setFeedback({
+        type: 'error',
+        text: err instanceof ApiClientError ? err.message : 'Erreur d’initialisation.',
+      }),
   });
 
   const seedSeriesMutation = useMutation({
-    mutationFn: () =>
-      apiFetch<{ items: SeriesItem[] }>('/classes/series/seed-defaults', { method: 'POST' }),
+    mutationFn: () => apiFetch<{ items: SeriesItem[] }>('/classes/series/seed-defaults', { method: 'POST' }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['series'] });
-      toast.success('Les séries standards (Générale, L, ES, S) ont été initialisées.');
+      setFeedback({ type: 'success', text: 'Les séries standards (Générale, L, ES, S) ont été initialisées.' });
     },
     onError: (err) =>
-      toast.error(err instanceof ApiClientError ? err.message : 'Erreur d’initialisation.'),
+      setFeedback({
+        type: 'error',
+        text: err instanceof ApiClientError ? err.message : 'Erreur d’initialisation.',
+      }),
   });
 
   const saveClassMutation = useMutation({
@@ -242,10 +241,16 @@ export function ClassesPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['classes'] });
       setClassModalOpen(false);
-      toast.success(editingClass ? 'Classe mise à jour.' : 'Classe créée.');
+      setFeedback({
+        type: 'success',
+        text: editingClass ? 'Classe mise à jour.' : 'Classe créée.',
+      });
     },
     onError: (err) =>
-      toast.error(err instanceof ApiClientError ? err.message : 'Erreur lors de l’enregistrement.'),
+      setFeedback({
+        type: 'error',
+        text: err instanceof ApiClientError ? err.message : 'Erreur lors de l’enregistrement.',
+      }),
   });
 
   const archiveClassMutation = useMutation({
@@ -257,68 +262,70 @@ export function ClassesPage() {
     onSuccess: (updated) => {
       queryClient.invalidateQueries({ queryKey: ['classes'] });
       setArchiveTarget(null);
-      toast.success(
-        updated.isArchived
-          ? `Classe « ${updated.name} » archivée.`
-          : `Classe « ${updated.name} » restaurée.`
-      );
+      setFeedback({
+        type: 'success',
+        text: updated.isArchived ? `Classe « ${updated.name} » archivée.` : `Classe « ${updated.name} » restaurée.`,
+      });
     },
     onError: (err) => {
       setArchiveTarget(null);
-      toast.error(err instanceof ApiClientError ? err.message : 'Action refusée.');
+      setFeedback({
+        type: 'error',
+        text: err instanceof ApiClientError ? err.message : 'Action refusée.',
+      });
     },
   });
 
   const saveLevelMutation = useMutation({
     mutationFn: (vals: z.infer<typeof levelFormSchema>) =>
       editingLevel
-        ? apiFetch(`/classes/levels/${editingLevel.id}`, {
-            method: 'PATCH',
-            body: JSON.stringify(vals),
-          })
+        ? apiFetch(`/classes/levels/${editingLevel.id}`, { method: 'PATCH', body: JSON.stringify(vals) })
         : apiFetch('/classes/levels', { method: 'POST', body: JSON.stringify(vals) }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['levels'] });
       setLevelModalOpen(false);
-      toast.success(editingLevel ? 'Niveau mis à jour.' : 'Niveau créé.');
+      setFeedback({ type: 'success', text: editingLevel ? 'Niveau mis à jour.' : 'Niveau créé.' });
     },
     onError: (err) =>
-      toast.error(err instanceof ApiClientError ? err.message : 'Erreur lors de l’enregistrement.'),
+      setFeedback({
+        type: 'error',
+        text: err instanceof ApiClientError ? err.message : 'Erreur lors de l’enregistrement.',
+      }),
   });
 
   const saveSeriesMutation = useMutation({
     mutationFn: (vals: z.infer<typeof seriesFormSchema>) =>
       editingSeries
-        ? apiFetch(`/classes/series/${editingSeries.id}`, {
-            method: 'PATCH',
-            body: JSON.stringify(vals),
-          })
+        ? apiFetch(`/classes/series/${editingSeries.id}`, { method: 'PATCH', body: JSON.stringify(vals) })
         : apiFetch('/classes/series', { method: 'POST', body: JSON.stringify(vals) }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['series'] });
       setSeriesModalOpen(false);
-      toast.success(editingSeries ? 'Série mise à jour.' : 'Série créée.');
+      setFeedback({ type: 'success', text: editingSeries ? 'Série mise à jour.' : 'Série créée.' });
     },
     onError: (err) =>
-      toast.error(err instanceof ApiClientError ? err.message : 'Erreur lors de l’enregistrement.'),
+      setFeedback({
+        type: 'error',
+        text: err instanceof ApiClientError ? err.message : 'Erreur lors de l’enregistrement.',
+      }),
   });
 
   const saveRoomMutation = useMutation({
     mutationFn: (vals: z.infer<typeof classroomFormSchema>) =>
       editingRoom
-        ? apiFetch(`/classes/classrooms/${editingRoom.id}`, {
-            method: 'PATCH',
-            body: JSON.stringify(vals),
-          })
+        ? apiFetch(`/classes/classrooms/${editingRoom.id}`, { method: 'PATCH', body: JSON.stringify(vals) })
         : apiFetch('/classes/classrooms', { method: 'POST', body: JSON.stringify(vals) }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['classrooms'] });
       queryClient.invalidateQueries({ queryKey: ['classes'] });
       setRoomModalOpen(false);
-      toast.success(editingRoom ? 'Salle mise à jour.' : 'Salle créée.');
+      setFeedback({ type: 'success', text: editingRoom ? 'Salle mise à jour.' : 'Salle créée.' });
     },
     onError: (err) =>
-      toast.error(err instanceof ApiClientError ? err.message : 'Erreur lors de l’enregistrement.'),
+      setFeedback({
+        type: 'error',
+        text: err instanceof ApiClientError ? err.message : 'Erreur lors de l’enregistrement.',
+      }),
   });
 
   const deleteClassMutation = useMutation({
@@ -336,7 +343,7 @@ export function ClassesPage() {
       setDeleteClassTarget(null);
       setForceDeleteClassWarning(null);
       setForceDeleteClassConfirm(false);
-      toast.success('Classe supprimée définitivement.');
+      setFeedback({ type: 'success', text: 'Classe supprimée définitivement.' });
     },
     onError: (err) => {
       if (err instanceof ApiClientError && err.status === 409) {
@@ -347,7 +354,10 @@ export function ClassesPage() {
       setDeleteClassTarget(null);
       setForceDeleteClassWarning(null);
       setForceDeleteClassConfirm(false);
-      toast.error(err instanceof ApiClientError ? err.message : 'Suppression impossible.');
+      setFeedback({
+        type: 'error',
+        text: err instanceof ApiClientError ? err.message : 'Suppression impossible.',
+      });
     },
   });
 
@@ -359,11 +369,14 @@ export function ClassesPage() {
       queryClient.invalidateQueries({ queryKey: ['classes'] });
       queryClient.invalidateQueries({ queryKey: ['classes-all'] });
       setDeleteLevelTarget(null);
-      toast.success('Niveau supprimé.');
+      setFeedback({ type: 'success', text: 'Niveau supprimé.' });
     },
     onError: (err) => {
       setDeleteLevelTarget(null);
-      toast.error(err instanceof ApiClientError ? err.message : 'Suppression impossible.');
+      setFeedback({
+        type: 'error',
+        text: err instanceof ApiClientError ? err.message : 'Suppression impossible.',
+      });
     },
   });
 
@@ -375,11 +388,14 @@ export function ClassesPage() {
       queryClient.invalidateQueries({ queryKey: ['classes'] });
       queryClient.invalidateQueries({ queryKey: ['classes-all'] });
       setDeleteSeriesTarget(null);
-      toast.success('Série supprimée.');
+      setFeedback({ type: 'success', text: 'Série supprimée.' });
     },
     onError: (err) => {
       setDeleteSeriesTarget(null);
-      toast.error(err instanceof ApiClientError ? err.message : 'Suppression impossible.');
+      setFeedback({
+        type: 'error',
+        text: err instanceof ApiClientError ? err.message : 'Suppression impossible.',
+      });
     },
   });
 
@@ -391,11 +407,14 @@ export function ClassesPage() {
       queryClient.invalidateQueries({ queryKey: ['classes'] });
       queryClient.invalidateQueries({ queryKey: ['classes-all'] });
       setDeleteRoomTarget(null);
-      toast.success('Salle supprimée.');
+      setFeedback({ type: 'success', text: 'Salle supprimée.' });
     },
     onError: (err) => {
       setDeleteRoomTarget(null);
-      toast.error(err instanceof ApiClientError ? err.message : 'Suppression impossible.');
+      setFeedback({
+        type: 'error',
+        text: err instanceof ApiClientError ? err.message : 'Suppression impossible.',
+      });
     },
   });
 
@@ -429,20 +448,24 @@ export function ClassesPage() {
     setClassModalOpen(true);
   };
 
-  const primaryAction = (() => {
-    if (!canManage) return null;
+  const renderPrimaryAction = () => {
+    if (!canManage) return undefined;
     if (tab === 'classes') {
       return (
-        <Button size="sm" leftIcon={<Plus className="w-4 h-4" />} onClick={openCreateClass}>
+        <button
+          type="button"
+          onClick={openCreateClass}
+          className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md whitespace-nowrap shrink-0 cursor-pointer"
+        >
+          <Plus className="w-4 h-4 shrink-0" />
           Nouvelle classe
-        </Button>
+        </button>
       );
     }
     if (tab === 'levels') {
       return (
-        <Button
-          size="sm"
-          leftIcon={<Plus className="w-4 h-4" />}
+        <button
+          type="button"
           onClick={() => {
             setEditingLevel(null);
             levelForm.reset({
@@ -453,30 +476,32 @@ export function ClassesPage() {
             });
             setLevelModalOpen(true);
           }}
+          className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md whitespace-nowrap shrink-0 cursor-pointer"
         >
+          <Plus className="w-4 h-4 shrink-0" />
           Nouveau niveau
-        </Button>
+        </button>
       );
     }
     if (tab === 'series') {
       return (
-        <Button
-          size="sm"
-          leftIcon={<Plus className="w-4 h-4" />}
+        <button
+          type="button"
           onClick={() => {
             setEditingSeries(null);
             seriesForm.reset({ code: '', name: '', description: '' });
             setSeriesModalOpen(true);
           }}
+          className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md whitespace-nowrap shrink-0 cursor-pointer"
         >
+          <Plus className="w-4 h-4 shrink-0" />
           Nouvelle série
-        </Button>
+        </button>
       );
     }
     return (
-      <Button
-        size="sm"
-        leftIcon={<Plus className="w-4 h-4" />}
+      <button
+        type="button"
         onClick={() => {
           setEditingRoom(null);
           roomForm.reset({
@@ -489,563 +514,370 @@ export function ClassesPage() {
           });
           setRoomModalOpen(true);
         }}
+        className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md whitespace-nowrap shrink-0 cursor-pointer"
       >
+        <Plus className="w-4 h-4 shrink-0" />
         Nouvelle salle
-      </Button>
+      </button>
     );
-  })();
-
-  const headerActions = (
-    <div className="flex flex-wrap items-center gap-2.5">
-      <div className="inline-flex items-center gap-1 p-1 bg-[var(--ui-surface-subtle)] border border-[var(--ui-border)] rounded-[var(--radius-md)] overflow-x-auto no-scrollbar max-w-full">
-        {(
-          [
-            { id: 'classes', label: 'Classes' },
-            { id: 'levels', label: 'Niveaux' },
-            { id: 'series', label: 'Séries' },
-            { id: 'classrooms', label: 'Salles' },
-          ] as const
-        ).map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => setTab(item.id)}
-            className={`px-3 py-1.5 text-xs font-medium rounded-[calc(var(--radius-md)-2px)] transition-colors whitespace-nowrap cursor-pointer ${
-              tab === item.id
-                ? 'bg-[var(--ui-surface)] text-[var(--ui-text)] shadow-xs'
-                : 'text-[var(--ui-text-secondary)] hover:text-[var(--ui-text)]'
-            }`}
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
-      {primaryAction}
-    </div>
-  );
-
-  const classColumns: DataTableColumn<ClassItem>[] = [
-    {
-      key: 'name',
-      header: 'Classe',
-      sortValue: (cls) => cls.name,
-      render: (cls) => (
-        <div className="flex items-center gap-2">
-          <span className="font-semibold text-[var(--ui-text)]">{cls.name}</span>
-          {cls.isArchived && <Badge variant="neutral">Archivée</Badge>}
-        </div>
-      ),
-    },
-    {
-      key: 'year',
-      header: 'Année',
-      sortValue: (cls) => cls.academicYearName,
-      render: (cls) => (
-        <span className="font-mono text-xs text-[var(--ui-text-secondary)] tabular-nums">
-          {cls.academicYearName}
-        </span>
-      ),
-    },
-    {
-      key: 'level',
-      header: 'Niveau & Série',
-      sortValue: (cls) => cls.levelName,
-      render: (cls) => (
-        <span className="text-xs text-[var(--ui-text)]">
-          {cls.levelName}
-          {cls.seriesName ? ` · ${cls.seriesName}` : ''}
-        </span>
-      ),
-    },
-    {
-      key: 'room',
-      header: 'Salle attribuée',
-      sortValue: (cls) => cls.classroomName ?? '',
-      render: (cls) =>
-        cls.classroomName ? (
-          <span className="text-xs text-[var(--ui-text)]">
-            {cls.classroomName}{' '}
-            <span className="font-mono text-[var(--ui-text-secondary)]">
-              ({cls.classroomCapacity} pl.)
-            </span>
-          </span>
-        ) : (
-          <span className="text-xs text-[var(--ui-text-secondary)]">Non attribuée</span>
-        ),
-    },
-    {
-      key: 'capacity',
-      header: 'Effectif / Cap.',
-      align: 'right',
-      sortValue: (cls) => cls.enrolledCount,
-      render: (cls) => (
-        <Badge
-          variant={cls.enrolledCount >= cls.capacity ? 'warning' : 'neutral'}
-          className="font-mono tabular-nums"
-        >
-          {cls.enrolledCount} / {cls.capacity}
-        </Badge>
-      ),
-    },
-    {
-      key: 'actions',
-      header: 'Actions',
-      align: 'right',
-      render: (cls) => (
-        <div
-          className="inline-flex items-center gap-1.5 whitespace-nowrap"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <Button
-            size="xs"
-            variant="outline"
-            leftIcon={<Users className="w-3.5 h-3.5" />}
-            onClick={() => setRosterTarget(cls)}
-          >
-            Élèves
-          </Button>
-          {canManage && cls.academicYearStatus !== 'CLOSED' && (
-            <>
-              <Button
-                size="xs"
-                variant="outline"
-                leftIcon={<Edit3 className="w-3.5 h-3.5" />}
-                onClick={() => openEditClass(cls)}
-              >
-                Modifier
-              </Button>
-              <Button
-                size="xs"
-                variant="outline"
-                leftIcon={<Archive className="w-3.5 h-3.5" />}
-                onClick={() => setArchiveTarget(cls)}
-              >
-                {cls.isArchived ? 'Restaurer' : 'Archiver'}
-              </Button>
-              <Button
-                size="xs"
-                variant="ghost"
-                className="text-red-600 dark:text-red-400 hover:bg-red-500/10"
-                aria-label={`Supprimer la classe ${cls.name}`}
-                title="Supprimer la classe"
-                onClick={() => {
-                  setDeleteClassTarget(cls);
-                  setForceDeleteClassWarning(
-                    cls.enrolledCount > 0
-                      ? `Cette classe compte ${cls.enrolledCount} élève(s) inscrit(s). La suppression effacera aussi les inscriptions, matières affectées, évaluations et bulletins liés.`
-                      : null
-                  );
-                  setForceDeleteClassConfirm(false);
-                }}
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-              </Button>
-            </>
-          )}
-        </div>
-      ),
-    },
-  ];
-
-  const levelColumns: DataTableColumn<LevelItem>[] = [
-    {
-      key: 'order',
-      header: 'Ordre',
-      sortValue: (l) => l.orderIndex,
-      render: (l) => (
-        <span className="font-mono text-xs text-[var(--ui-text-secondary)] tabular-nums">
-          #{l.orderIndex}
-        </span>
-      ),
-    },
-    {
-      key: 'code',
-      header: 'Code',
-      sortValue: (l) => l.code,
-      render: (l) => (
-        <Badge variant="primary" className="font-mono">
-          {l.code}
-        </Badge>
-      ),
-    },
-    {
-      key: 'name',
-      header: 'Libellé',
-      sortValue: (l) => l.name,
-      render: (l) => <span className="font-medium text-[var(--ui-text)]">{l.name}</span>,
-    },
-    {
-      key: 'cycle',
-      header: 'Cycle',
-      sortValue: (l) => l.cycle,
-      render: (l) => (
-        <Badge variant="neutral">{l.cycle === 'COLLEGE' ? 'Collège' : 'Lycée'}</Badge>
-      ),
-    },
-    ...(canManage
-      ? [
-          {
-            key: 'actions',
-            header: 'Actions',
-            align: 'right' as const,
-            render: (lvl: LevelItem) => (
-              <div className="inline-flex items-center gap-1.5">
-                <Button
-                  size="xs"
-                  variant="outline"
-                  onClick={() => {
-                    setEditingLevel(lvl);
-                    levelForm.reset(lvl);
-                    setLevelModalOpen(true);
-                  }}
-                >
-                  Modifier
-                </Button>
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  className="text-red-600 dark:text-red-400 hover:bg-red-500/10"
-                  aria-label={`Supprimer le niveau ${lvl.name}`}
-                  onClick={() => setDeleteLevelTarget(lvl)}
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </Button>
-              </div>
-            ),
-          },
-        ]
-      : []),
-  ];
-
-  const seriesColumns: DataTableColumn<SeriesItem>[] = [
-    {
-      key: 'code',
-      header: 'Code',
-      sortValue: (s) => s.code,
-      render: (s) => (
-        <Badge variant="primary" className="font-mono">
-          {s.code}
-        </Badge>
-      ),
-    },
-    {
-      key: 'name',
-      header: 'Intitulé',
-      sortValue: (s) => s.name,
-      render: (s) => <span className="font-medium text-[var(--ui-text)]">{s.name}</span>,
-    },
-    {
-      key: 'description',
-      header: 'Description',
-      render: (s) => (
-        <span className="text-xs text-[var(--ui-text-secondary)]">{s.description || '—'}</span>
-      ),
-    },
-    ...(canManage
-      ? [
-          {
-            key: 'actions',
-            header: 'Actions',
-            align: 'right' as const,
-            render: (s: SeriesItem) => (
-              <div className="inline-flex items-center gap-1.5">
-                <Button
-                  size="xs"
-                  variant="outline"
-                  onClick={() => {
-                    setEditingSeries(s);
-                    seriesForm.reset(s);
-                    setSeriesModalOpen(true);
-                  }}
-                >
-                  Modifier
-                </Button>
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  className="text-red-600 dark:text-red-400 hover:bg-red-500/10"
-                  aria-label={`Supprimer la série ${s.name}`}
-                  onClick={() => setDeleteSeriesTarget(s)}
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </Button>
-              </div>
-            ),
-          },
-        ]
-      : []),
-  ];
-
-  const classroomColumns: DataTableColumn<ClassroomItem>[] = [
-    {
-      key: 'code',
-      header: 'Code',
-      sortValue: (r) => r.code,
-      render: (r) => (
-        <Badge variant="neutral" className="font-mono">
-          {r.code}
-        </Badge>
-      ),
-    },
-    {
-      key: 'name',
-      header: 'Salle',
-      sortValue: (r) => r.name,
-      render: (r) => <span className="font-medium text-[var(--ui-text)]">{r.name}</span>,
-    },
-    {
-      key: 'building',
-      header: 'Bâtiment & Type',
-      sortValue: (r) => r.building,
-      render: (r) => (
-        <span className="text-xs text-[var(--ui-text-secondary)]">
-          {r.building} · {ROOM_TYPE_LABELS[r.roomType]}
-        </span>
-      ),
-    },
-    {
-      key: 'capacity',
-      header: 'Capacité',
-      align: 'right',
-      sortValue: (r) => r.capacity,
-      render: (r) => (
-        <span className="font-mono text-xs text-[var(--ui-text)] tabular-nums">
-          {r.capacity} places
-        </span>
-      ),
-    },
-    {
-      key: 'status',
-      header: 'Statut',
-      sortValue: (r) => (r.isActive ? 1 : 0),
-      render: (r) => <StatusIndicator active={r.isActive} />,
-    },
-    ...(canManage
-      ? [
-          {
-            key: 'actions',
-            header: 'Actions',
-            align: 'right' as const,
-            render: (room: ClassroomItem) => (
-              <div className="inline-flex items-center gap-1.5">
-                <Button
-                  size="xs"
-                  variant="outline"
-                  onClick={() => {
-                    setEditingRoom(room);
-                    roomForm.reset(room);
-                    setRoomModalOpen(true);
-                  }}
-                >
-                  Modifier
-                </Button>
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  className="text-red-600 dark:text-red-400 hover:bg-red-500/10"
-                  aria-label={`Supprimer la salle ${room.name}`}
-                  onClick={() => setDeleteRoomTarget(room)}
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </Button>
-              </div>
-            ),
-          },
-        ]
-      : []),
-  ];
+  };
 
   return (
-    <AppLayout
-      title="Niveaux, Séries, Salles & Classes"
-      subtitle="Structurez les divisions pédagogiques, attribuez les salles et contrôlez les capacités d’accueil."
-      actions={headerActions}
-    >
-      <div className="space-y-5">
+    <AppLayout headerAction={renderPrimaryAction()}>
+      <div className="space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">
+              Niveaux, Séries, Salles & Classes
+            </h1>
+            <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+              Structurez les divisions pédagogiques, attribuez les salles et contrôlez les capacités d’accueil.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-1 p-1 bg-slate-200/70 dark:bg-slate-800 rounded-md shrink-0 self-start sm:self-auto overflow-x-auto no-scrollbar max-w-full">
+            {(
+              [
+                { id: 'classes', label: 'Classes' },
+                { id: 'levels', label: 'Niveaux' },
+                { id: 'series', label: 'Séries' },
+                { id: 'classrooms', label: 'Salles' },
+              ] as const
+            ).map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setTab(item.id)}
+                className={`min-h-[36px] sm:min-h-0 px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap cursor-pointer ${
+                  tab === item.id
+                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {feedback && (
+          <div
+            className={`px-4 py-3 rounded-lg border text-sm flex items-center justify-between gap-4 ${
+              feedback.type === 'success'
+                ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800/70 text-emerald-900 dark:text-emerald-200'
+                : 'bg-red-50 dark:bg-red-950/50 border-red-200 dark:border-red-800/70 text-red-900 dark:text-red-200'
+            }`}
+          >
+            <span>{feedback.text}</span>
+            <button
+              type="button"
+              onClick={() => setFeedback(null)}
+              className="text-xs underline cursor-pointer"
+            >
+              Fermer
+            </button>
+          </div>
+        )}
+
         {tab === 'classes' && (
           <>
-            <Card>
-              <CardContent className="p-4 flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between">
-                <div className="flex-1 min-w-0">
-                  <Input
-                    type="search"
-                    controlSize="sm"
-                    leftIcon={<Search className="w-4 h-4" />}
-                    value={search}
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg p-3.5 sm:p-4 flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between">
+              <div className="relative flex-1 min-w-0">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="search"
+                  value={search}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    setPage(1);
+                  }}
+                  placeholder="Rechercher une classe (ex: 6e A, Terminale S)..."
+                  className="w-full min-h-[42px] sm:min-h-0 pl-9 pr-3 py-2 text-sm bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white dark:focus:bg-slate-900"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 shrink-0">
+                <select
+                  aria-label="Filtrer par année scolaire"
+                  value={yearFilter}
+                  onChange={(e) => {
+                    setYearFilter(e.target.value);
+                    setPage(1);
+                  }}
+                  className="min-h-[42px] sm:min-h-0 px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md"
+                >
+                  <option value="">Toutes les années</option>
+                  {yearsQuery.data?.items.map((y) => (
+                    <option key={y.id} value={y.id}>
+                      {y.name}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  aria-label="Filtrer par niveau"
+                  value={levelFilter}
+                  onChange={(e) => {
+                    setLevelFilter(e.target.value);
+                    setPage(1);
+                  }}
+                  className="min-h-[42px] sm:min-h-0 px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md"
+                >
+                  <option value="">Tous les niveaux</option>
+                  {levelsQuery.data?.items.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.name}
+                    </option>
+                  ))}
+                </select>
+
+                <label className="col-span-2 sm:col-span-1 inline-flex items-center gap-2 px-2 py-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={includeArchived}
                     onChange={(e) => {
-                      setSearch(e.target.value);
+                      setIncludeArchived(e.target.checked);
                       setPage(1);
                     }}
-                    placeholder="Rechercher une classe (ex: 6e A, Terminale S)..."
+                    className="rounded border-slate-300 dark:border-slate-700 text-indigo-600 dark:text-indigo-400"
                   />
-                </div>
+                  <span>Inclure archivées</span>
+                </label>
+              </div>
+            </div>
 
-                <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-                  <Select
-                    controlSize="sm"
-                    aria-label="Filtrer par année scolaire"
-                    value={yearFilter}
-                    onChange={(e) => {
-                      setYearFilter(e.target.value);
-                      setPage(1);
-                    }}
-                    className="w-auto min-w-[160px]"
-                  >
-                    <option value="">Toutes les années</option>
-                    {yearsQuery.data?.items.map((y) => (
-                      <option key={y.id} value={y.id}>
-                        {y.name}
-                      </option>
-                    ))}
-                  </Select>
-
-                  <Select
-                    controlSize="sm"
-                    aria-label="Filtrer par niveau"
-                    value={levelFilter}
-                    onChange={(e) => {
-                      setLevelFilter(e.target.value);
-                      setPage(1);
-                    }}
-                    className="w-auto min-w-[160px]"
-                  >
-                    <option value="">Tous les niveaux</option>
-                    {levelsQuery.data?.items.map((l) => (
-                      <option key={l.id} value={l.id}>
-                        {l.name}
-                      </option>
-                    ))}
-                  </Select>
-
-                  <label className="inline-flex items-center gap-2 px-2 py-1.5 text-xs text-[var(--ui-text-secondary)] cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={includeArchived}
-                      onChange={(e) => {
-                        setIncludeArchived(e.target.checked);
-                        setPage(1);
-                      }}
-                      className="rounded border-[var(--ui-border)] accent-[var(--ui-accent)]"
-                    />
-                    <span>Inclure archivées</span>
-                  </label>
-                </div>
-              </CardContent>
-            </Card>
-
-            {classesQuery.isError ? (
+            {classesQuery.isLoading ? (
+              <TableSkeleton rows={6} cols={5} />
+            ) : classesQuery.isError ? (
               <ErrorBanner
                 message="Impossible de charger les classes."
                 onRetry={() => classesQuery.refetch()}
               />
-            ) : (
-              <DataTable
-                rows={classesQuery.data?.items ?? []}
-                columns={classColumns}
-                getRowKey={(cls) => cls.id}
-                isLoading={classesQuery.isLoading}
-                skeletonRows={6}
-                onRowClick={(cls) => setRosterTarget(cls)}
-                emptyTitle="Aucune classe trouvée"
-                emptyDescription="Créez d’abord une année scolaire et les niveaux, puis ajoutez vos classes."
-                emptyAction={
+            ) : classesQuery.data && classesQuery.data.items.length === 0 ? (
+              <EmptyState
+                title="Aucune classe trouvée"
+                description="Créez d’abord une année scolaire et les niveaux, puis ajoutez vos classes."
+                action={
                   canManage ? (
-                    <Button size="sm" onClick={openCreateClass}>
+                    <button
+                      type="button"
+                      onClick={openCreateClass}
+                      className="px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md cursor-pointer"
+                    >
                       Créer une classe
-                    </Button>
+                    </button>
                   ) : undefined
                 }
-                pagination={
-                  classesQuery.data
-                    ? {
-                        page: classesQuery.data.pagination.page,
-                        totalPages: classesQuery.data.pagination.totalPages,
-                        total: classesQuery.data.pagination.total,
-                        limit: classesQuery.data.pagination.limit,
-                        itemLabel: 'classes',
-                        onPageChange: setPage,
-                      }
-                    : undefined
-                }
-                renderMobileCard={(cls) => (
-                  <div className="space-y-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <p className="text-sm font-semibold text-[var(--ui-text)]">{cls.name}</p>
-                          {cls.isArchived && <Badge variant="neutral">Archivée</Badge>}
+              />
+            ) : (
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg overflow-hidden">
+                {/* Mobile card view */}
+                <ul className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+                  {classesQuery.data?.items.map((cls) => (
+                    <li key={cls.id} className="p-4 space-y-2.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                            {cls.name}
+                            {cls.isArchived && (
+                              <span className="ml-2 text-xs font-normal text-slate-500 dark:text-slate-400">
+                                (Archivée)
+                              </span>
+                            )}
+                          </p>
+                          <p className="text-xs text-slate-500 dark:text-slate-400">
+                            {cls.levelName}
+                            {cls.seriesName ? ` · ${cls.seriesName}` : ''} ·{' '}
+                            <span className="font-mono">{cls.academicYearName}</span>
+                          </p>
                         </div>
-                        <p className="text-xs text-[var(--ui-text-secondary)]">
-                          {cls.levelName}
-                          {cls.seriesName ? ` · ${cls.seriesName}` : ''} ·{' '}
-                          <span className="font-mono">{cls.academicYearName}</span>
-                        </p>
+                        <span className="font-mono text-xs font-semibold text-slate-800 dark:text-slate-200 tabular-nums shrink-0">
+                          {cls.enrolledCount}/{cls.capacity} pl.
+                        </span>
                       </div>
-                      <Badge variant="neutral" className="font-mono tabular-nums shrink-0">
-                        {cls.enrolledCount}/{cls.capacity} pl.
-                      </Badge>
-                    </div>
-                    <p className="text-xs text-[var(--ui-text-secondary)]">
-                      Salle :{' '}
-                      {cls.classroomName
-                        ? `${cls.classroomName} (${cls.classroomCapacity} pl.)`
-                        : 'Non attribuée'}
-                    </p>
-                    <div
-                      className="flex flex-wrap items-center gap-2 pt-1"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="flex-1"
-                        leftIcon={<Users className="w-3.5 h-3.5" />}
-                        onClick={() => setRosterTarget(cls)}
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Salle :{' '}
+                        {cls.classroomName
+                          ? `${cls.classroomName} (${cls.classroomCapacity} pl.)`
+                          : 'Non attribuée'}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => setRosterTarget(cls)}
+                          className="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md cursor-pointer"
+                        >
+                          <Users className="w-3.5 h-3.5" />
+                          Élèves
+                        </button>
+                        {canManage && cls.academicYearStatus !== 'CLOSED' && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => openEditClass(cls)}
+                              className="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md cursor-pointer"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                              Modifier
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setArchiveTarget(cls)}
+                              aria-label={cls.isArchived ? 'Restaurer' : 'Archiver'}
+                              className="min-h-[40px] px-3 py-1.5 inline-flex items-center justify-center gap-1 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md cursor-pointer"
+                            >
+                              <Archive className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDeleteClassTarget(cls);
+                                setForceDeleteClassWarning(
+                                  cls.enrolledCount > 0
+                                    ? `Cette classe compte ${cls.enrolledCount} élève(s) inscrit(s). La suppression effacera aussi les inscriptions, matières affectées, évaluations et bulletins liés.`
+                                    : null
+                                );
+                                setForceDeleteClassConfirm(false);
+                              }}
+                              aria-label={`Supprimer la classe ${cls.name}`}
+                              className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center px-2.5 py-1.5 text-xs font-medium text-red-700 dark:text-red-400 bg-white dark:bg-slate-900 border border-red-200 dark:border-red-800/70 hover:bg-red-50 dark:hover:bg-red-950/50 rounded-md cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+
+                {/* Desktop table */}
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/50 text-xs font-medium text-slate-600 dark:text-slate-400">
+                        <th className="py-3 px-4">Classe</th>
+                        <th className="py-3 px-4">Année</th>
+                        <th className="py-3 px-4">Niveau & Série</th>
+                        <th className="py-3 px-4">Salle attribuée</th>
+                        <th className="py-3 px-4 text-right">Capacité</th>
+                        <th className="py-3 px-4 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
+                      {classesQuery.data?.items.map((cls) => (
+                        <tr key={cls.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/50">
+                          <td className="py-3 px-4 font-semibold text-slate-900 dark:text-slate-100">
+                            {cls.name}
+                            {cls.isArchived && (
+                              <span className="ml-2 text-xs font-normal text-slate-500 dark:text-slate-400">
+                                (Archivée)
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-3 px-4 font-mono text-xs text-slate-600 dark:text-slate-400 tabular-nums">
+                            {cls.academicYearName}
+                          </td>
+                          <td className="py-3 px-4 text-xs text-slate-700 dark:text-slate-300">
+                            {cls.levelName}
+                            {cls.seriesName ? ` · ${cls.seriesName}` : ''}
+                          </td>
+                          <td className="py-3 px-4 text-xs text-slate-600 dark:text-slate-400">
+                            {cls.classroomName ? (
+                              <span>
+                                {cls.classroomName}{' '}
+                                <span className="font-mono text-slate-400">
+                                  ({cls.classroomCapacity} pl.)
+                                </span>
+                              </span>
+                            ) : (
+                              <span className="text-slate-400">Non attribuée</span>
+                            )}
+                          </td>
+                          <td className="py-3 px-4 text-right font-mono text-xs text-slate-800 dark:text-slate-200 tabular-nums">
+                            {cls.enrolledCount} / {cls.capacity}
+                          </td>
+                          <td className="py-3 px-4 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setRosterTarget(cls)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded cursor-pointer"
+                              >
+                                <Users className="w-3.5 h-3.5" />
+                                Élèves
+                              </button>
+                              {canManage && cls.academicYearStatus !== 'CLOSED' && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => openEditClass(cls)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded cursor-pointer"
+                                  >
+                                    <Edit3 className="w-3.5 h-3.5" />
+                                    Modifier
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setArchiveTarget(cls)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded cursor-pointer"
+                                  >
+                                    <Archive className="w-3.5 h-3.5" />
+                                    {cls.isArchived ? 'Restaurer' : 'Archiver'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setDeleteClassTarget(cls);
+                                      setForceDeleteClassWarning(
+                                        cls.enrolledCount > 0
+                                          ? `Cette classe compte ${cls.enrolledCount} élève(s) inscrit(s). La suppression effacera aussi les inscriptions, matières affectées, évaluations et bulletins liés.`
+                                          : null
+                                      );
+                                      setForceDeleteClassConfirm(false);
+                                    }}
+                                    aria-label={`Supprimer la classe ${cls.name}`}
+                                    title="Supprimer la classe"
+                                    className="inline-flex items-center justify-center p-1.5 text-red-700 dark:text-red-400 bg-white dark:bg-slate-900 border border-red-200 dark:border-red-800/70 hover:bg-red-50 dark:hover:bg-red-950/50 rounded cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {classesQuery.data && classesQuery.data.pagination.totalPages > 1 && (
+                  <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-700/80 bg-slate-50/50 dark:bg-slate-800/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400">
+                    <span className="font-mono tabular-nums">
+                      Page {classesQuery.data.pagination.page} / {classesQuery.data.pagination.totalPages}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={page <= 1}
+                        onClick={() => setPage((p) => Math.max(1, p - 1))}
+                        className="flex-1 sm:flex-none min-h-[40px] sm:min-h-0 px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded hover:bg-slate-50 dark:hover:bg-slate-800/70 disabled:opacity-50 cursor-pointer"
                       >
-                        Élèves
-                      </Button>
-                      {canManage && cls.academicYearStatus !== 'CLOSED' && (
-                        <>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="flex-1"
-                            leftIcon={<Edit3 className="w-3.5 h-3.5" />}
-                            onClick={() => openEditClass(cls)}
-                          >
-                            Modifier
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            aria-label={cls.isArchived ? 'Restaurer' : 'Archiver'}
-                            onClick={() => setArchiveTarget(cls)}
-                          >
-                            <Archive className="w-3.5 h-3.5" />
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="text-red-600 dark:text-red-400"
-                            aria-label={`Supprimer la classe ${cls.name}`}
-                            onClick={() => {
-                              setDeleteClassTarget(cls);
-                              setForceDeleteClassWarning(
-                                cls.enrolledCount > 0
-                                  ? `Cette classe compte ${cls.enrolledCount} élève(s) inscrit(s). La suppression effacera aussi les inscriptions, matières affectées, évaluations et bulletins liés.`
-                                  : null
-                              );
-                              setForceDeleteClassConfirm(false);
-                            }}
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </Button>
-                        </>
-                      )}
+                        Précédent
+                      </button>
+                      <button
+                        type="button"
+                        disabled={page >= classesQuery.data.pagination.totalPages}
+                        onClick={() => setPage((p) => p + 1)}
+                        className="flex-1 sm:flex-none min-h-[40px] sm:min-h-0 px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded hover:bg-slate-50 dark:hover:bg-slate-800/70 disabled:opacity-50 cursor-pointer"
+                      >
+                        Suivant
+                      </button>
                     </div>
                   </div>
                 )}
-              />
+              </div>
             )}
           </>
         )}
@@ -1053,583 +885,881 @@ export function ClassesPage() {
         {tab === 'levels' && (
           <div className="space-y-4">
             {canManage && (
-              <Card>
-                <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <p className="text-xs text-[var(--ui-text-secondary)]">
-                    Vous pouvez initialiser automatiquement les 7 niveaux standards (6e, 5e, 4e, 3e, Seconde, Première, Terminale).
-                  </p>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    loading={seedLevelsMutation.isPending}
-                    leftIcon={<Sparkles className="w-3.5 h-3.5" />}
-                    onClick={() => seedLevelsMutation.mutate()}
-                  >
-                    Initialiser 6e à Terminale
-                  </Button>
-                </CardContent>
-              </Card>
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <p className="text-xs text-slate-600 dark:text-slate-400">
+                  Vous pouvez initialiser automatiquement les 7 niveaux standards (6e, 5e, 4e, 3e, Seconde, Première, Terminale).
+                </p>
+                <button
+                  type="button"
+                  disabled={seedLevelsMutation.isPending}
+                  onClick={() => seedLevelsMutation.mutate()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/70 hover:bg-indigo-100 dark:hover:bg-indigo-950/80 rounded-md whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  Initialiser 6e à Terminale
+                </button>
+              </div>
             )}
 
-            <DataTable
-              rows={levelsQuery.data?.items ?? []}
-              columns={levelColumns}
-              getRowKey={(lvl) => lvl.id}
-              isLoading={levelsQuery.isLoading}
-              skeletonRows={5}
-              emptyTitle="Aucun niveau configuré"
-              emptyDescription="Initialisez les niveaux du collège et du lycée en un clic ou créez-les manuellement."
-              renderMobileCard={(lvl) => (
-                <div className="flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-[var(--ui-text)]">
-                      {lvl.name}{' '}
-                      <span className="font-mono text-xs text-[var(--ui-text-secondary)]">
-                        ({lvl.code})
-                      </span>
-                    </p>
-                    <p className="text-xs text-[var(--ui-text-secondary)]">
-                      Ordre #{lvl.orderIndex} · {lvl.cycle === 'COLLEGE' ? 'Collège' : 'Lycée'}
-                    </p>
-                  </div>
-                  {canManage && (
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <Button
-                        size="xs"
-                        variant="outline"
-                        onClick={() => {
-                          setEditingLevel(lvl);
-                          levelForm.reset(lvl);
-                          setLevelModalOpen(true);
-                        }}
-                      >
-                        Modifier
-                      </Button>
-                      <Button
-                        size="xs"
-                        variant="ghost"
-                        className="text-red-600 dark:text-red-400"
-                        aria-label={`Supprimer le niveau ${lvl.name}`}
-                        onClick={() => setDeleteLevelTarget(lvl)}
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </Button>
-                    </div>
-                  )}
+            {levelsQuery.isLoading ? (
+              <TableSkeleton rows={5} cols={4} />
+            ) : levelsQuery.data?.items.length === 0 ? (
+              <EmptyState
+                title="Aucun niveau configuré"
+                description="Initialisez les niveaux du collège et du lycée en un clic ou créez-les manuellement."
+              />
+            ) : (
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg overflow-hidden">
+                <ul className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+                  {levelsQuery.data?.items.map((lvl) => (
+                    <li key={lvl.id} className="p-4 flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                          {lvl.name}{' '}
+                          <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
+                            ({lvl.code})
+                          </span>
+                        </p>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                          Ordre #{lvl.orderIndex} · {lvl.cycle === 'COLLEGE' ? 'Collège' : 'Lycée'}
+                        </p>
+                      </div>
+                      {canManage && (
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingLevel(lvl);
+                              levelForm.reset(lvl);
+                              setLevelModalOpen(true);
+                            }}
+                            className="min-h-[40px] px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded-md cursor-pointer shrink-0"
+                          >
+                            Modifier
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteLevelTarget(lvl)}
+                            aria-label={`Supprimer le niveau ${lvl.name}`}
+                            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center px-2.5 py-1.5 text-xs font-medium text-red-700 dark:text-red-400 border border-red-200 dark:border-red-800/70 hover:bg-red-50 dark:hover:bg-red-950/50 rounded-md cursor-pointer shrink-0"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/50 text-xs font-medium text-slate-600 dark:text-slate-400">
+                        <th className="py-3 px-4">Ordre</th>
+                        <th className="py-3 px-4">Code</th>
+                        <th className="py-3 px-4">Libellé</th>
+                        <th className="py-3 px-4">Cycle</th>
+                        {canManage && <th className="py-3 px-4 text-right">Actions</th>}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
+                      {levelsQuery.data?.items.map((lvl) => (
+                        <tr key={lvl.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/50">
+                          <td className="py-3 px-4 font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                            {lvl.orderIndex}
+                          </td>
+                          <td className="py-3 px-4 font-mono text-xs font-semibold text-slate-900 dark:text-slate-100">
+                            {lvl.code}
+                          </td>
+                          <td className="py-3 px-4 font-medium text-slate-900 dark:text-slate-100">{lvl.name}</td>
+                          <td className="py-3 px-4 text-xs text-slate-600 dark:text-slate-400">
+                            {lvl.cycle === 'COLLEGE' ? 'Collège' : 'Lycée'}
+                          </td>
+                          {canManage && (
+                            <td className="py-3 px-4 text-right whitespace-nowrap">
+                              <div className="inline-flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingLevel(lvl);
+                                    levelForm.reset(lvl);
+                                    setLevelModalOpen(true);
+                                  }}
+                                  className="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded hover:bg-slate-50 dark:hover:bg-slate-800/70 cursor-pointer"
+                                >
+                                  Modifier
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setDeleteLevelTarget(lvl)}
+                                  aria-label={`Supprimer le niveau ${lvl.name}`}
+                                  title="Supprimer le niveau"
+                                  className="inline-flex items-center justify-center p-1.5 text-red-700 dark:text-red-400 border border-red-200 dark:border-red-800/70 hover:bg-red-50 dark:hover:bg-red-950/50 rounded cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </td>
+                          )}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
-              )}
-            />
+              </div>
+            )}
           </div>
         )}
 
         {tab === 'series' && (
           <div className="space-y-4">
             {canManage && (
-              <Card>
-                <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <p className="text-xs text-[var(--ui-text-secondary)]">
-                    Les séries permettent de spécialiser les classes du lycée (Générale, L, ES, S, ou filières personnalisées).
-                  </p>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    loading={seedSeriesMutation.isPending}
-                    leftIcon={<Sparkles className="w-3.5 h-3.5" />}
-                    onClick={() => seedSeriesMutation.mutate()}
-                  >
-                    Initialiser séries standards
-                  </Button>
-                </CardContent>
-              </Card>
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <p className="text-xs text-slate-600 dark:text-slate-400">
+                  Les séries permettent de spécialiser les classes du lycée (Générale, L, ES, S, ou filières personnalisées).
+                </p>
+                <button
+                  type="button"
+                  disabled={seedSeriesMutation.isPending}
+                  onClick={() => seedSeriesMutation.mutate()}
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[40px] sm:min-h-0 px-3 py-1.5 text-xs font-medium text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/70 hover:bg-indigo-100 dark:hover:bg-indigo-950/80 rounded-md whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  Initialiser séries standards
+                </button>
+              </div>
             )}
 
-            <DataTable
-              rows={seriesQuery.data?.items ?? []}
-              columns={seriesColumns}
-              getRowKey={(s) => s.id}
-              isLoading={seriesQuery.isLoading}
-              skeletonRows={4}
-              emptyTitle="Aucune série enregistrée"
-              emptyDescription="Ajoutez vos séries d’enseignement ou initialisez les séries standards."
-              renderMobileCard={(s) => (
-                <div className="flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-[var(--ui-text)]">
-                      {s.name}{' '}
-                      <span className="font-mono text-xs text-[var(--ui-text-secondary)]">
-                        ({s.code})
-                      </span>
-                    </p>
-                    {s.description && (
-                      <p className="text-xs text-[var(--ui-text-secondary)] truncate">
-                        {s.description}
-                      </p>
-                    )}
-                  </div>
-                  {canManage && (
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <Button
-                        size="xs"
-                        variant="outline"
-                        onClick={() => {
-                          setEditingSeries(s);
-                          seriesForm.reset(s);
-                          setSeriesModalOpen(true);
-                        }}
-                      >
-                        Modifier
-                      </Button>
-                      <Button
-                        size="xs"
-                        variant="ghost"
-                        className="text-red-600 dark:text-red-400"
-                        aria-label={`Supprimer la série ${s.name}`}
-                        onClick={() => setDeleteSeriesTarget(s)}
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </Button>
-                    </div>
-                  )}
+            {seriesQuery.isLoading ? (
+              <TableSkeleton rows={4} cols={3} />
+            ) : seriesQuery.data?.items.length === 0 ? (
+              <EmptyState
+                title="Aucune série enregistrée"
+                description="Ajoutez vos séries d’enseignement ou initialisez les séries standards."
+              />
+            ) : (
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg overflow-hidden">
+                <ul className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+                  {seriesQuery.data?.items.map((s) => (
+                    <li key={s.id} className="p-4 flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                          {s.name}{' '}
+                          <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
+                            ({s.code})
+                          </span>
+                        </p>
+                        {s.description && (
+                          <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                            {s.description}
+                          </p>
+                        )}
+                      </div>
+                      {canManage && (
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingSeries(s);
+                              seriesForm.reset(s);
+                              setSeriesModalOpen(true);
+                            }}
+                            className="min-h-[40px] px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded-md cursor-pointer shrink-0"
+                          >
+                            Modifier
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteSeriesTarget(s)}
+                            aria-label={`Supprimer la série ${s.name}`}
+                            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center px-2.5 py-1.5 text-xs font-medium text-red-700 dark:text-red-400 border border-red-200 dark:border-red-800/70 hover:bg-red-50 dark:hover:bg-red-950/50 rounded-md cursor-pointer shrink-0"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/50 text-xs font-medium text-slate-600 dark:text-slate-400">
+                        <th className="py-3 px-4">Code</th>
+                        <th className="py-3 px-4">Intitulé</th>
+                        <th className="py-3 px-4">Description</th>
+                        {canManage && <th className="py-3 px-4 text-right">Actions</th>}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
+                      {seriesQuery.data?.items.map((s) => (
+                        <tr key={s.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/50">
+                          <td className="py-3 px-4 font-mono text-xs font-semibold text-slate-900 dark:text-slate-100">
+                            {s.code}
+                          </td>
+                          <td className="py-3 px-4 font-medium text-slate-900 dark:text-slate-100">{s.name}</td>
+                          <td className="py-3 px-4 text-xs text-slate-600 dark:text-slate-400">
+                            {s.description || '—'}
+                          </td>
+                          {canManage && (
+                            <td className="py-3 px-4 text-right whitespace-nowrap">
+                              <div className="inline-flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingSeries(s);
+                                    seriesForm.reset(s);
+                                    setSeriesModalOpen(true);
+                                  }}
+                                  className="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded hover:bg-slate-50 dark:hover:bg-slate-800/70 cursor-pointer"
+                                >
+                                  Modifier
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setDeleteSeriesTarget(s)}
+                                  aria-label={`Supprimer la série ${s.name}`}
+                                  title="Supprimer la série"
+                                  className="inline-flex items-center justify-center p-1.5 text-red-700 dark:text-red-400 border border-red-200 dark:border-red-800/70 hover:bg-red-50 dark:hover:bg-red-950/50 rounded cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </td>
+                          )}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
-              )}
-            />
+              </div>
+            )}
           </div>
         )}
 
         {tab === 'classrooms' && (
-          <DataTable
-            rows={classroomsQuery.data?.items ?? []}
-            columns={classroomColumns}
-            getRowKey={(r) => r.id}
-            isLoading={classroomsQuery.isLoading}
-            skeletonRows={5}
-            emptyTitle="Aucune salle enregistrée"
-            emptyDescription="Enregistrez les salles de cours, laboratoires et salles informatiques avec leur capacité maximale."
-            renderMobileCard={(room) => (
-              <div className="space-y-2.5">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="text-sm font-semibold text-[var(--ui-text)]">
-                      {room.name}{' '}
-                      <span className="font-mono text-xs text-[var(--ui-text-secondary)]">
-                        ({room.code})
-                      </span>
-                    </p>
-                    <p className="text-xs text-[var(--ui-text-secondary)]">
-                      {room.building} · {ROOM_TYPE_LABELS[room.roomType]} ·{' '}
-                      <span className="font-mono tabular-nums">{room.capacity} places</span>
-                    </p>
-                  </div>
-                  <StatusIndicator active={room.isActive} />
+          <div>
+            {classroomsQuery.isLoading ? (
+              <TableSkeleton rows={5} cols={5} />
+            ) : classroomsQuery.data?.items.length === 0 ? (
+              <EmptyState
+                title="Aucune salle enregistrée"
+                description="Enregistrez les salles de cours, laboratoires et salles informatiques avec leur capacité maximale."
+              />
+            ) : (
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg overflow-hidden">
+                <ul className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+                  {classroomsQuery.data?.items.map((room) => (
+                    <li key={room.id} className="p-4 space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                            {room.name}{' '}
+                            <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
+                              ({room.code})
+                            </span>
+                          </p>
+                          <p className="text-xs text-slate-500 dark:text-slate-400">
+                            {room.building} · {ROOM_TYPE_LABELS[room.roomType]} ·{' '}
+                            <span className="font-mono tabular-nums">{room.capacity} places</span>
+                          </p>
+                        </div>
+                        <StatusIndicator active={room.isActive} />
+                      </div>
+                      {canManage && (
+                        <div className="pt-1 flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingRoom(room);
+                              roomForm.reset(room);
+                              setRoomModalOpen(true);
+                            }}
+                            className="flex-1 min-h-[40px] px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded-md cursor-pointer"
+                          >
+                            Modifier
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteRoomTarget(room)}
+                            aria-label={`Supprimer la salle ${room.name}`}
+                            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center px-2.5 py-1.5 text-xs font-medium text-red-700 dark:text-red-400 border border-red-200 dark:border-red-800/70 hover:bg-red-50 dark:hover:bg-red-950/50 rounded-md cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/50 text-xs font-medium text-slate-600 dark:text-slate-400">
+                        <th className="py-3 px-4">Code</th>
+                        <th className="py-3 px-4">Salle</th>
+                        <th className="py-3 px-4">Bâtiment & Type</th>
+                        <th className="py-3 px-4 text-right">Capacité</th>
+                        <th className="py-3 px-4">Statut</th>
+                        {canManage && <th className="py-3 px-4 text-right">Actions</th>}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
+                      {classroomsQuery.data?.items.map((room) => (
+                        <tr key={room.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/50">
+                          <td className="py-3 px-4 font-mono text-xs font-semibold text-slate-900 dark:text-slate-100">
+                            {room.code}
+                          </td>
+                          <td className="py-3 px-4 font-medium text-slate-900 dark:text-slate-100">{room.name}</td>
+                          <td className="py-3 px-4 text-xs text-slate-600 dark:text-slate-400">
+                            {room.building} · {ROOM_TYPE_LABELS[room.roomType]}
+                          </td>
+                          <td className="py-3 px-4 text-right font-mono text-xs text-slate-800 dark:text-slate-200 tabular-nums">
+                            {room.capacity} places
+                          </td>
+                          <td className="py-3 px-4">
+                            <StatusIndicator active={room.isActive} />
+                          </td>
+                          {canManage && (
+                            <td className="py-3 px-4 text-right whitespace-nowrap">
+                              <div className="inline-flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingRoom(room);
+                                    roomForm.reset(room);
+                                    setRoomModalOpen(true);
+                                  }}
+                                  className="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded hover:bg-slate-50 dark:hover:bg-slate-800/70 cursor-pointer"
+                                >
+                                  Modifier
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setDeleteRoomTarget(room)}
+                                  aria-label={`Supprimer la salle ${room.name}`}
+                                  title="Supprimer la salle"
+                                  className="inline-flex items-center justify-center p-1.5 text-red-700 dark:text-red-400 border border-red-200 dark:border-red-800/70 hover:bg-red-50 dark:hover:bg-red-950/50 rounded cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </td>
+                          )}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
-                {canManage && (
-                  <div className="flex items-center gap-2 pt-1">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="flex-1"
-                      onClick={() => {
-                        setEditingRoom(room);
-                        roomForm.reset(room);
-                        setRoomModalOpen(true);
-                      }}
-                    >
-                      Modifier
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="text-red-600 dark:text-red-400"
-                      aria-label={`Supprimer la salle ${room.name}`}
-                      onClick={() => setDeleteRoomTarget(room)}
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </Button>
-                  </div>
-                )}
               </div>
             )}
-          />
+          </div>
         )}
       </div>
 
       {/* Modal Classe */}
-      <Modal
-        open={classModalOpen}
-        onClose={() => setClassModalOpen(false)}
-        title={editingClass ? `Modifier ${editingClass.name}` : 'Créer une classe'}
-        size="lg"
-        footer={
-          <>
-            <Button variant="outline" onClick={() => setClassModalOpen(false)}>
-              Annuler
-            </Button>
-            <Button type="submit" form="class-form" loading={saveClassMutation.isPending}>
-              Enregistrer
-            </Button>
-          </>
-        }
-      >
-        <form
-          id="class-form"
-          onSubmit={classForm.handleSubmit((vals) => saveClassMutation.mutate(vals))}
-          className="space-y-4"
-        >
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <FormField
-              label="Nom de la classe"
-              htmlFor="cls-name"
-              required
-              error={classForm.formState.errors.name?.message}
+      {classModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 dark:bg-slate-950/75 p-4">
+          <div className="w-full max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg shadow-lg overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-700/80 flex items-center justify-between">
+              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                {editingClass ? `Modifier ${editingClass.name}` : 'Créer une classe'}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setClassModalOpen(false)}
+                className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1 rounded cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form
+              onSubmit={classForm.handleSubmit((vals) => saveClassMutation.mutate(vals))}
+              className="p-6 space-y-4"
             >
-              <Input
-                id="cls-name"
-                placeholder="ex: 6e A"
-                hasError={Boolean(classForm.formState.errors.name)}
-                {...classForm.register('name')}
-              />
-            </FormField>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Nom de la classe
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="ex: 6e A"
+                    {...classForm.register('name')}
+                    className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-700/80 rounded-md"
+                  />
+                  {classForm.formState.errors.name && (
+                    <p className="mt-1 text-xs text-red-700 dark:text-red-400">
+                      {classForm.formState.errors.name.message}
+                    </p>
+                  )}
+                </div>
 
-            <FormField label="Année scolaire" htmlFor="cls-year" required>
-              <Select
-                id="cls-year"
-                disabled={Boolean(editingClass)}
-                {...classForm.register('academicYearId', { valueAsNumber: true })}
-              >
-                <option value={0}>Sélectionner...</option>
-                {yearsQuery.data?.items
-                  .filter((y) => y.status !== 'CLOSED')
-                  .map((y) => (
-                    <option key={y.id} value={y.id}>
-                      {y.name}
-                    </option>
-                  ))}
-              </Select>
-            </FormField>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Année scolaire
+                  </label>
+                  <select
+                    disabled={Boolean(editingClass)}
+                    {...classForm.register('academicYearId', { valueAsNumber: true })}
+                    className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md disabled:bg-slate-100 dark:disabled:bg-slate-800/70"
+                  >
+                    <option value={0}>Sélectionner...</option>
+                    {yearsQuery.data?.items
+                      .filter((y) => y.status !== 'CLOSED')
+                      .map((y) => (
+                        <option key={y.id} value={y.id}>
+                          {y.name}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Niveau
+                  </label>
+                  <select
+                    {...classForm.register('levelId', { valueAsNumber: true })}
+                    className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md"
+                  >
+                    <option value={0}>Sélectionner...</option>
+                    {levelsQuery.data?.items.map((l) => (
+                      <option key={l.id} value={l.id}>
+                        {l.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Série (optionnel)
+                  </label>
+                  <select
+                    {...classForm.register('seriesId', {
+                      setValueAs: (v) => (v ? Number(v) : null),
+                    })}
+                    className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md"
+                  >
+                    <option value="">Aucune</option>
+                    {seriesQuery.data?.items.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Salle attribuée (optionnel)
+                  </label>
+                  <select
+                    {...classForm.register('classroomId', {
+                      setValueAs: (v) => (v ? Number(v) : null),
+                    })}
+                    className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md"
+                  >
+                    <option value="">Aucune salle</option>
+                    {classroomsQuery.data?.items
+                      .filter((r) => r.isActive)
+                      .map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {r.name} ({r.capacity} pl.)
+                        </option>
+                      ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Capacité maximale (élèves)
+                  </label>
+                  <input
+                    type="number"
+                    {...classForm.register('capacity', { valueAsNumber: true })}
+                    className="w-full px-3 py-2 text-sm font-mono border border-slate-200 dark:border-slate-700/80 rounded-md"
+                  />
+                </div>
+              </div>
+
+              <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setClassModalOpen(false)}
+                  className="px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800/70 cursor-pointer"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  disabled={saveClassMutation.isPending}
+                  className="px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md disabled:opacity-60 cursor-pointer"
+                >
+                  {saveClassMutation.isPending ? 'Enregistrement...' : 'Enregistrer'}
+                </button>
+              </div>
+            </form>
           </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <FormField label="Niveau" htmlFor="cls-level" required>
-              <Select id="cls-level" {...classForm.register('levelId', { valueAsNumber: true })}>
-                <option value={0}>Sélectionner...</option>
-                {levelsQuery.data?.items.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.name}
-                  </option>
-                ))}
-              </Select>
-            </FormField>
-
-            <FormField label="Série (optionnel)" htmlFor="cls-series">
-              <Select
-                id="cls-series"
-                {...classForm.register('seriesId', {
-                  setValueAs: (v) => (v ? Number(v) : null),
-                })}
-              >
-                <option value="">Aucune</option>
-                {seriesQuery.data?.items.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </Select>
-            </FormField>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <FormField label="Salle attribuée (optionnel)" htmlFor="cls-room">
-              <Select
-                id="cls-room"
-                {...classForm.register('classroomId', {
-                  setValueAs: (v) => (v ? Number(v) : null),
-                })}
-              >
-                <option value="">Aucune salle</option>
-                {classroomsQuery.data?.items
-                  .filter((r) => r.isActive)
-                  .map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.name} ({r.capacity} pl.)
-                    </option>
-                  ))}
-              </Select>
-            </FormField>
-
-            <FormField label="Capacité maximale (élèves)" htmlFor="cls-cap" required>
-              <Input
-                id="cls-cap"
-                type="number"
-                className="font-mono"
-                {...classForm.register('capacity', { valueAsNumber: true })}
-              />
-            </FormField>
-          </div>
-        </form>
-      </Modal>
+        </div>
+      )}
 
       {/* Modal Niveau */}
-      <Modal
-        open={levelModalOpen}
-        onClose={() => setLevelModalOpen(false)}
-        title={editingLevel ? 'Modifier le niveau' : 'Nouveau niveau'}
-        size="md"
-        footer={
-          <>
-            <Button variant="outline" onClick={() => setLevelModalOpen(false)}>
-              Annuler
-            </Button>
-            <Button type="submit" form="level-form" loading={saveLevelMutation.isPending}>
-              Enregistrer
-            </Button>
-          </>
-        }
-      >
-        <form
-          id="level-form"
-          onSubmit={levelForm.handleSubmit((vals) => saveLevelMutation.mutate(vals))}
-          className="space-y-4"
-        >
-          <div className="grid grid-cols-2 gap-3">
-            <FormField label="Code" htmlFor="lvl-code" required>
-              <Input
-                id="lvl-code"
-                placeholder="ex: 6E"
-                className="font-mono uppercase"
-                {...levelForm.register('code')}
-              />
-            </FormField>
-            <FormField label="Ordre" htmlFor="lvl-order" required>
-              <Input
-                id="lvl-order"
-                type="number"
-                className="font-mono"
-                {...levelForm.register('orderIndex', { valueAsNumber: true })}
-              />
-            </FormField>
+      {levelModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 dark:bg-slate-950/75 p-4">
+          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg shadow-lg p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-700/80 pb-3">
+              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                {editingLevel ? 'Modifier le niveau' : 'Nouveau niveau'}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setLevelModalOpen(false)}
+                className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1 rounded cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form
+              onSubmit={levelForm.handleSubmit((vals) => saveLevelMutation.mutate(vals))}
+              className="space-y-4"
+            >
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Code</label>
+                  <input
+                    type="text"
+                    placeholder="ex: 6E"
+                    {...levelForm.register('code')}
+                    className="w-full px-3 py-2 text-sm font-mono uppercase border border-slate-200 dark:border-slate-700/80 rounded-md"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Ordre</label>
+                  <input
+                    type="number"
+                    {...levelForm.register('orderIndex', { valueAsNumber: true })}
+                    className="w-full px-3 py-2 text-sm font-mono border border-slate-200 dark:border-slate-700/80 rounded-md"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Libellé</label>
+                <input
+                  type="text"
+                  placeholder="ex: Sixième (6e)"
+                  {...levelForm.register('name')}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-700/80 rounded-md"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Cycle</label>
+                <select
+                  {...levelForm.register('cycle')}
+                  className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md"
+                >
+                  <option value="COLLEGE">Collège</option>
+                  <option value="LYCEE">Lycée</option>
+                </select>
+              </div>
+              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setLevelModalOpen(false)}
+                  className="px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded-md cursor-pointer"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  disabled={saveLevelMutation.isPending}
+                  className="px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md cursor-pointer"
+                >
+                  Enregistrer
+                </button>
+              </div>
+            </form>
           </div>
-          <FormField label="Libellé" htmlFor="lvl-name" required>
-            <Input
-              id="lvl-name"
-              placeholder="ex: Sixième (6e)"
-              {...levelForm.register('name')}
-            />
-          </FormField>
-          <FormField label="Cycle" htmlFor="lvl-cycle" required>
-            <Select id="lvl-cycle" {...levelForm.register('cycle')}>
-              <option value="COLLEGE">Collège</option>
-              <option value="LYCEE">Lycée</option>
-            </Select>
-          </FormField>
-        </form>
-      </Modal>
+        </div>
+      )}
 
       {/* Modal Série */}
-      <Modal
-        open={seriesModalOpen}
-        onClose={() => setSeriesModalOpen(false)}
-        title={editingSeries ? 'Modifier la série' : 'Nouvelle série'}
-        size="md"
-        footer={
-          <>
-            <Button variant="outline" onClick={() => setSeriesModalOpen(false)}>
-              Annuler
-            </Button>
-            <Button type="submit" form="series-form" loading={saveSeriesMutation.isPending}>
-              Enregistrer
-            </Button>
-          </>
-        }
-      >
-        <form
-          id="series-form"
-          onSubmit={seriesForm.handleSubmit((vals) => saveSeriesMutation.mutate(vals))}
-          className="space-y-4"
-        >
-          <FormField label="Code" htmlFor="ser-code" required>
-            <Input
-              id="ser-code"
-              placeholder="ex: S"
-              className="font-mono uppercase"
-              {...seriesForm.register('code')}
-            />
-          </FormField>
-          <FormField label="Nom" htmlFor="ser-name" required>
-            <Input
-              id="ser-name"
-              placeholder="ex: Scientifique (S)"
-              {...seriesForm.register('name')}
-            />
-          </FormField>
-          <FormField label="Description" htmlFor="ser-desc">
-            <Input id="ser-desc" {...seriesForm.register('description')} />
-          </FormField>
-        </form>
-      </Modal>
+      {seriesModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 dark:bg-slate-950/75 p-4">
+          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg shadow-lg p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-700/80 pb-3">
+              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                {editingSeries ? 'Modifier la série' : 'Nouvelle série'}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setSeriesModalOpen(false)}
+                className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1 rounded cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form
+              onSubmit={seriesForm.handleSubmit((vals) => saveSeriesMutation.mutate(vals))}
+              className="space-y-4"
+            >
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Code</label>
+                <input
+                  type="text"
+                  placeholder="ex: S"
+                  {...seriesForm.register('code')}
+                  className="w-full px-3 py-2 text-sm font-mono uppercase border border-slate-200 dark:border-slate-700/80 rounded-md"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Nom</label>
+                <input
+                  type="text"
+                  placeholder="ex: Scientifique (S)"
+                  {...seriesForm.register('name')}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-700/80 rounded-md"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Description</label>
+                <input
+                  type="text"
+                  {...seriesForm.register('description')}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-700/80 rounded-md"
+                />
+              </div>
+              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setSeriesModalOpen(false)}
+                  className="px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded-md cursor-pointer"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  disabled={saveSeriesMutation.isPending}
+                  className="px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md cursor-pointer"
+                >
+                  Enregistrer
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Modal Salle */}
-      <Modal
-        open={roomModalOpen}
-        onClose={() => setRoomModalOpen(false)}
-        title={editingRoom ? 'Modifier la salle' : 'Nouvelle salle'}
-        size="md"
-        footer={
-          <>
-            <Button variant="outline" onClick={() => setRoomModalOpen(false)}>
-              Annuler
-            </Button>
-            <Button type="submit" form="room-form" loading={saveRoomMutation.isPending}>
-              Enregistrer
-            </Button>
-          </>
-        }
-      >
-        <form
-          id="room-form"
-          onSubmit={roomForm.handleSubmit((vals) => saveRoomMutation.mutate(vals))}
-          className="space-y-4"
-        >
-          <div className="grid grid-cols-2 gap-3">
-            <FormField label="Code" htmlFor="rm-code" required>
-              <Input
-                id="rm-code"
-                placeholder="ex: S-101"
-                className="font-mono uppercase"
-                {...roomForm.register('code')}
-              />
-            </FormField>
-            <FormField label="Capacité" htmlFor="rm-cap" required>
-              <Input
-                id="rm-cap"
-                type="number"
-                className="font-mono"
-                {...roomForm.register('capacity', { valueAsNumber: true })}
-              />
-            </FormField>
+      {roomModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 dark:bg-slate-950/75 p-4">
+          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg shadow-lg p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-700/80 pb-3">
+              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                {editingRoom ? 'Modifier la salle' : 'Nouvelle salle'}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setRoomModalOpen(false)}
+                className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1 rounded cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form
+              onSubmit={roomForm.handleSubmit((vals) => saveRoomMutation.mutate(vals))}
+              className="space-y-4"
+            >
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Code</label>
+                  <input
+                    type="text"
+                    placeholder="ex: S-101"
+                    {...roomForm.register('code')}
+                    className="w-full px-3 py-2 text-sm font-mono uppercase border border-slate-200 dark:border-slate-700/80 rounded-md"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Capacité</label>
+                  <input
+                    type="number"
+                    {...roomForm.register('capacity', { valueAsNumber: true })}
+                    className="w-full px-3 py-2 text-sm font-mono border border-slate-200 dark:border-slate-700/80 rounded-md"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Nom</label>
+                <input
+                  type="text"
+                  placeholder="ex: Salle 101"
+                  {...roomForm.register('name')}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-700/80 rounded-md"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Bâtiment</label>
+                  <input
+                    type="text"
+                    {...roomForm.register('building')}
+                    className="w-full px-3 py-2 text-sm border border-slate-200 dark:border-slate-700/80 rounded-md"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Type</label>
+                  <select
+                    {...roomForm.register('roomType')}
+                    className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md"
+                  >
+                    <option value="CLASSROOM">Salle de cours</option>
+                    <option value="LAB">Laboratoire</option>
+                    <option value="IT_ROOM">Salle informatique</option>
+                    <option value="EXAM_HALL">Salle d’examen</option>
+                  </select>
+                </div>
+              </div>
+              <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  {...roomForm.register('isActive')}
+                  className="rounded border-slate-300 dark:border-slate-700 text-indigo-600 dark:text-indigo-400"
+                />
+                <span>Salle disponible pour affectation</span>
+              </label>
+              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setRoomModalOpen(false)}
+                  className="px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded-md cursor-pointer"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  disabled={saveRoomMutation.isPending}
+                  className="px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md cursor-pointer"
+                >
+                  Enregistrer
+                </button>
+              </div>
+            </form>
           </div>
-          <FormField label="Nom" htmlFor="rm-name" required>
-            <Input id="rm-name" placeholder="ex: Salle 101" {...roomForm.register('name')} />
-          </FormField>
-          <div className="grid grid-cols-2 gap-3">
-            <FormField label="Bâtiment" htmlFor="rm-bld" required>
-              <Input id="rm-bld" {...roomForm.register('building')} />
-            </FormField>
-            <FormField label="Type" htmlFor="rm-type" required>
-              <Select id="rm-type" {...roomForm.register('roomType')}>
-                <option value="CLASSROOM">Salle de cours</option>
-                <option value="LAB">Laboratoire</option>
-                <option value="IT_ROOM">Salle informatique</option>
-                <option value="EXAM_HALL">Salle d’examen</option>
-              </Select>
-            </FormField>
-          </div>
-          <label className="flex items-center gap-2 text-xs text-[var(--ui-text)] cursor-pointer">
-            <input
-              type="checkbox"
-              {...roomForm.register('isActive')}
-              className="rounded border-[var(--ui-border)] accent-[var(--ui-accent)]"
-            />
-            <span>Salle disponible pour affectation</span>
-          </label>
-        </form>
-      </Modal>
+        </div>
+      )}
 
       {/* Modal Liste des élèves de la classe */}
-      <Modal
-        open={Boolean(rosterTarget)}
-        onClose={() => setRosterTarget(null)}
-        title={rosterTarget ? `Liste des élèves · ${rosterTarget.name}` : ''}
-        subtitle={
-          rosterTarget
-            ? `${rosterTarget.academicYearName} · ${rosterTarget.levelName} · ${rosterTarget.enrolledCount} / ${rosterTarget.capacity} places occupées`
-            : undefined
-        }
-        size="xl"
-      >
-        {rosterQuery.isLoading ? (
-          <TableSkeleton rows={4} cols={4} />
-        ) : rosterQuery.data && rosterQuery.data.students.length > 0 ? (
-          <div className="border border-[var(--ui-border)] rounded-[var(--radius-md)] overflow-hidden">
-            <ul className="sm:hidden divide-y divide-[var(--ui-border-subtle)]">
-              {rosterQuery.data.students.map((st) => (
-                <li
-                  key={st.enrollmentId}
-                  className="p-3 flex items-center justify-between gap-2 text-xs"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <Avatar firstName={st.firstName} lastName={st.lastName} size="xs" />
-                    <div className="min-w-0">
-                      <p className="font-semibold text-[var(--ui-text)] truncate">
-                        {st.lastName} {st.firstName}
-                      </p>
-                      <p className="font-mono text-[var(--ui-text-secondary)] tabular-nums">
-                        {st.matricule} · {st.dateOfBirth}
-                      </p>
-                    </div>
-                  </div>
-                  <Badge variant="success">
-                    {st.status === 'ACTIVE' ? 'Inscrit' : st.status}
-                  </Badge>
-                </li>
-              ))}
-            </ul>
+      {rosterTarget && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 backdrop-blur-[1px] p-0 sm:p-4 animate-fade-in">
+          <div className="w-full sm:max-w-2xl bg-white dark:bg-slate-900 border-t sm:border border-slate-200 dark:border-slate-700/80 rounded-t-2xl sm:rounded-lg shadow-xl p-4 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pb-6 space-y-4 max-h-[88dvh] flex flex-col animate-slide-up">
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-700/80 pb-3 shrink-0">
+              <div>
+                <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                  Liste des élèves · {rosterTarget.name}
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {rosterTarget.academicYearName} · {rosterTarget.levelName} ·{' '}
+                  <span className="font-mono tabular-nums">
+                    {rosterTarget.enrolledCount} / {rosterTarget.capacity}
+                  </span>{' '}
+                  places occupées
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRosterTarget(null)}
+                aria-label="Fermer"
+                className="min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1 rounded cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
 
-            <table className="hidden sm:table w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-[var(--ui-border)] bg-[var(--ui-surface-subtle)] text-xs font-semibold text-[var(--ui-text-secondary)]">
-                  <th className="py-2.5 px-3">Matricule</th>
-                  <th className="py-2.5 px-3">Élève</th>
-                  <th className="py-2.5 px-3">Genre</th>
-                  <th className="py-2.5 px-3">Né(e) le</th>
-                  <th className="py-2.5 px-3 text-right">Statut</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--ui-border-subtle)] text-sm">
-                {rosterQuery.data.students.map((st) => (
-                  <tr
-                    key={st.enrollmentId}
-                    className="hover:bg-[var(--ui-surface-subtle)]/60 transition-colors"
+            <div className="overflow-y-auto overscroll-contain flex-1">
+              {rosterQuery.isLoading ? (
+                <TableSkeleton rows={4} cols={4} />
+              ) : rosterQuery.data && rosterQuery.data.students.length > 0 ? (
+                <div className="border border-slate-200 dark:border-slate-700/80 rounded-md overflow-hidden">
+                  <ul className="sm:hidden divide-y divide-slate-100 dark:divide-slate-800">
+                    {rosterQuery.data.students.map((st) => (
+                      <li key={st.enrollmentId} className="p-3 flex items-center justify-between gap-2 text-xs">
+                        <div className="min-w-0">
+                          <p className="font-semibold text-slate-900 dark:text-slate-100 truncate">
+                            {st.lastName} {st.firstName}
+                          </p>
+                          <p className="font-mono text-slate-500 dark:text-slate-400 tabular-nums">
+                            {st.matricule} · {st.dateOfBirth}
+                          </p>
+                        </div>
+                        <span className="font-medium text-emerald-700 dark:text-emerald-400 shrink-0">
+                          {st.status === 'ACTIVE' ? 'Inscrit' : st.status}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+
+                  <table className="hidden sm:table w-full text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-slate-200 dark:border-slate-700/80 bg-slate-50 dark:bg-slate-800/60 text-xs font-medium text-slate-600 dark:text-slate-400">
+                        <th className="py-2.5 px-3">Matricule</th>
+                        <th className="py-2.5 px-3">Élève</th>
+                        <th className="py-2.5 px-3">Genre</th>
+                        <th className="py-2.5 px-3">Né(e) le</th>
+                        <th className="py-2.5 px-3 text-right">Statut</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
+                      {rosterQuery.data.students.map((st) => (
+                        <tr key={st.enrollmentId} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/60">
+                          <td className="py-2.5 px-3 font-mono text-xs font-medium text-slate-700 dark:text-slate-300">
+                            {st.matricule}
+                          </td>
+                          <td className="py-2.5 px-3 font-medium text-slate-900 dark:text-slate-100">
+                            {st.lastName} {st.firstName}
+                          </td>
+                          <td className="py-2.5 px-3 text-xs text-slate-600 dark:text-slate-400">
+                            {st.gender === 'F' ? 'Féminin' : 'Masculin'}
+                          </td>
+                          <td className="py-2.5 px-3 font-mono text-xs text-slate-600 dark:text-slate-400 tabular-nums">
+                            {st.dateOfBirth}
+                          </td>
+                          <td className="py-2.5 px-3 text-right text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                            {st.status === 'ACTIVE' ? 'Inscrit' : st.status}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <div className="py-8 text-center border border-dashed border-slate-200 dark:border-slate-700/80 rounded-md">
+                  <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                    Aucun élève inscrit dans cette classe
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
+                    Inscrivez des élèves depuis le module Élèves pour constituer l’effectif de cette division.
+                  </p>
+                  <Link
+                    to="/students"
+                    onClick={() => setRosterTarget(null)}
+                    className="mt-4 inline-flex items-center px-3 py-1.5 text-xs font-medium text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/70 rounded-md hover:bg-indigo-100 dark:hover:bg-indigo-950/80"
                   >
-                    <td className="py-2.5 px-3 font-mono text-xs font-medium text-[var(--ui-text-secondary)]">
-                      {st.matricule}
-                    </td>
-                    <td className="py-2.5 px-3 font-medium text-[var(--ui-text)]">
-                      {st.lastName} {st.firstName}
-                    </td>
-                    <td className="py-2.5 px-3 text-xs text-[var(--ui-text-secondary)]">
-                      {st.gender === 'F' ? 'Féminin' : 'Masculin'}
-                    </td>
-                    <td className="py-2.5 px-3 font-mono text-xs text-[var(--ui-text-secondary)] tabular-nums">
-                      {st.dateOfBirth}
-                    </td>
-                    <td className="py-2.5 px-3 text-right">
-                      <Badge variant="success">
-                        {st.status === 'ACTIVE' ? 'Inscrit' : st.status}
-                      </Badge>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                    Accéder aux élèves
+                  </Link>
+                </div>
+              )}
+            </div>
           </div>
-        ) : (
-          <div className="py-8 text-center border border-dashed border-[var(--ui-border)] rounded-[var(--radius-md)]">
-            <p className="text-sm font-medium text-[var(--ui-text)]">
-              Aucun élève inscrit dans cette classe
-            </p>
-            <p className="mt-1 text-xs text-[var(--ui-text-secondary)] max-w-sm mx-auto">
-              Inscrivez des élèves depuis le module Élèves pour constituer l’effectif de cette division.
-            </p>
-            <Link
-              to="/students"
-              onClick={() => setRosterTarget(null)}
-              className="mt-4 inline-flex items-center px-3 py-1.5 text-xs font-medium text-[var(--ui-accent)] bg-[var(--ui-accent-soft)] rounded-[var(--radius-md)] hover:opacity-90"
-            >
-              Accéder aux élèves
-            </Link>
-          </div>
-        )}
-      </Modal>
+        </div>
+      )}
 
       <ConfirmModal
         open={Boolean(archiveTarget)}
@@ -1650,83 +1780,81 @@ export function ClassesPage() {
         onCancel={() => setArchiveTarget(null)}
       />
 
-      <Modal
-        open={Boolean(deleteClassTarget)}
-        onClose={() => {
-          if (deleteClassMutation.isPending) return;
-          setDeleteClassTarget(null);
-          setForceDeleteClassWarning(null);
-          setForceDeleteClassConfirm(false);
-        }}
-        title={
-          deleteClassTarget ? `Supprimer la classe « ${deleteClassTarget.name} » ?` : 'Supprimer ?'
-        }
-        subtitle={
-          deleteClassTarget
-            ? `Cette action est irréversible pour l’exercice ${deleteClassTarget.academicYearName}.`
-            : undefined
-        }
-        size="md"
-        footer={
-          <>
-            <Button
-              variant="outline"
-              disabled={deleteClassMutation.isPending}
-              onClick={() => {
-                setDeleteClassTarget(null);
-                setForceDeleteClassWarning(null);
-                setForceDeleteClassConfirm(false);
-              }}
-            >
-              Annuler
-            </Button>
-            <Button
-              variant="danger"
-              loading={deleteClassMutation.isPending}
-              disabled={Boolean(forceDeleteClassWarning) && !forceDeleteClassConfirm}
-              onClick={() =>
-                deleteClassTarget &&
-                deleteClassMutation.mutate({
-                  id: deleteClassTarget.id,
-                  force: Boolean(forceDeleteClassWarning),
-                })
-              }
-            >
-              Supprimer définitivement
-            </Button>
-          </>
-        }
-      >
-        <div className="space-y-4">
-          <div className="flex items-start gap-3">
-            <div className="p-2 rounded-[var(--radius-md)] bg-red-500/10 text-red-600 dark:text-red-400 shrink-0">
-              <AlertTriangle className="w-5 h-5" />
-            </div>
-            <p className="text-xs text-[var(--ui-text-secondary)] leading-relaxed">
-              Vérifiez qu’aucune donnée active ne dépend de cette classe avant de confirmer la suppression.
-            </p>
-          </div>
-
-          {forceDeleteClassWarning && (
-            <div className="space-y-3">
-              <div className="p-3 bg-red-500/10 border border-red-500/25 rounded-[var(--radius-md)] text-xs text-red-700 dark:text-red-300 leading-relaxed">
-                {forceDeleteClassWarning}
+      {deleteClassTarget && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/65 backdrop-blur-[2px] p-0 sm:p-4 animate-fade-in">
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="w-full sm:max-w-md bg-white dark:bg-slate-900 border-t sm:border border-slate-200 dark:border-slate-700/80 rounded-t-2xl sm:rounded-xl shadow-2xl p-5 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-4 animate-slide-up"
+          >
+            <div className="flex items-start gap-3">
+              <div className="p-2 rounded-lg bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-400 shrink-0">
+                <AlertTriangle className="w-5 h-5" />
               </div>
-              <label className="flex items-start gap-2.5 text-xs text-[var(--ui-text)] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={forceDeleteClassConfirm}
-                  onChange={(e) => setForceDeleteClassConfirm(e.target.checked)}
-                  className="mt-0.5 rounded border-[var(--ui-border)] accent-red-600"
-                />
-                <span>
-                  Confirmer la suppression définitive des inscriptions, matières, notes et bulletins associés.
-                </span>
-              </label>
+              <div>
+                <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                  Supprimer la classe « {deleteClassTarget.name} » ?
+                </h3>
+                <p className="mt-1 text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                  Cette action est irréversible pour l’exercice {deleteClassTarget.academicYearName}.
+                </p>
+              </div>
             </div>
-          )}
+
+            {forceDeleteClassWarning && (
+              <div className="space-y-3">
+                <div className="p-3 bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800/70 rounded-lg text-xs text-red-900 dark:text-red-200 leading-relaxed">
+                  {forceDeleteClassWarning}
+                </div>
+                <label className="flex items-start gap-2.5 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={forceDeleteClassConfirm}
+                    onChange={(e) => setForceDeleteClassConfirm(e.target.checked)}
+                    className="mt-0.5 rounded border-slate-300 dark:border-slate-700 text-red-600"
+                  />
+                  <span>
+                    Confirmer la suppression définitive des inscriptions, matières, notes et bulletins associés.
+                  </span>
+                </label>
+              </div>
+            )}
+
+            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={deleteClassMutation.isPending}
+                onClick={() => {
+                  setDeleteClassTarget(null);
+                  setForceDeleteClassWarning(null);
+                  setForceDeleteClassConfirm(false);
+                }}
+                className="min-h-[44px] sm:min-h-0 px-4 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80 rounded-md cursor-pointer"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                disabled={
+                  deleteClassMutation.isPending ||
+                  (Boolean(forceDeleteClassWarning) && !forceDeleteClassConfirm)
+                }
+                onClick={() =>
+                  deleteClassMutation.mutate({
+                    id: deleteClassTarget.id,
+                    force: Boolean(forceDeleteClassWarning),
+                  })
+                }
+                className="min-h-[44px] sm:min-h-0 px-4 py-2 text-xs font-semibold text-white bg-red-700 hover:bg-red-800 rounded-md cursor-pointer disabled:opacity-50"
+              >
+                {deleteClassMutation.isPending
+                  ? 'Suppression...'
+                  : 'Supprimer définitivement'}
+              </button>
+            </div>
+          </div>
         </div>
-      </Modal>
+      )}
 
       <ConfirmModal
         open={Boolean(deleteLevelTarget)}

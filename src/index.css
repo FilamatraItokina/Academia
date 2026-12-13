@@ -3,206 +3,74 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-display: "Manrope", system-ui, -apple-system, sans-serif;
-  --font-sans: "Manrope", system-ui, -apple-system, sans-serif;
+  --font-display: "Bricolage Grotesque", system-ui, sans-serif;
+  --font-sans: "DM Sans", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
-  --color-indigo-50: var(--palette-50);
-  --color-indigo-100: var(--palette-100);
-  --color-indigo-200: var(--palette-200);
-  --color-indigo-300: var(--palette-300);
-  --color-indigo-400: var(--palette-400);
-  --color-indigo-500: var(--palette-500);
-  --color-indigo-600: var(--palette-600);
-  --color-indigo-700: var(--palette-700);
-  --color-indigo-800: var(--palette-800);
-  --color-indigo-900: var(--palette-900);
-  --color-indigo-950: var(--palette-950);
+  /* Imperial Cobalt & Prussian Sapphire brand ramp across the entire application */
+  --color-indigo-50: #eef4ff;
+  --color-indigo-100: #dae6ff;
+  --color-indigo-200: #bdd3ff;
+  --color-indigo-300: #90b4fe;
+  --color-indigo-400: #5c8dfb;
+  --color-indigo-500: #366af5;
+  --color-indigo-600: #1e4ed8;
+  --color-indigo-700: #1a3fb0;
+  --color-indigo-800: #1b348e;
+  --color-indigo-900: #1c2f71;
+  --color-indigo-950: #131d46;
 }
 
-/* ==========================================================================
-   Design System Tokens — Palettes configurables & Mode Clair / Sombre
-   ========================================================================== */
-
-:root,
-:root[data-palette="indigo"] {
-  --palette-50: #eef2ff;
-  --palette-100: #e0e7ff;
-  --palette-200: #c7d2fe;
-  --palette-300: #a5b4fc;
-  --palette-400: #818cf8;
-  --palette-500: #6366f1;
-  --palette-600: #4f46e5;
-  --palette-700: #4338ca;
-  --palette-800: #3730a3;
-  --palette-900: #312e81;
-  --palette-950: #1e1b4b;
-
-  --ui-canvas: #f8fafc;
-  --ui-surface: #ffffff;
-  --ui-surface-subtle: #f1f5f9;
-  --ui-sidebar: #ffffff;
-  --ui-border: #e2e8f0;
-  --ui-border-subtle: #f1f5f9;
-  --ui-text: #0f172a;
-  --ui-text-secondary: #64748b;
-  --ui-accent: #4f46e5;
-  --ui-accent-hover: #4338ca;
-  --ui-accent-soft: #eef2ff;
-}
-
-:root[data-palette="cobalt"] {
-  --palette-50: #eff6ff;
-  --palette-100: #dbeafe;
-  --palette-200: #bfdbfe;
-  --palette-300: #93c5fd;
-  --palette-400: #60a5fa;
-  --palette-500: #3b82f6;
-  --palette-600: #2563eb;
-  --palette-700: #1d4ed8;
-  --palette-800: #1e40af;
-  --palette-900: #1e3a8a;
-  --palette-950: #172554;
-
-  --ui-canvas: #f8fafc;
-  --ui-surface: #ffffff;
-  --ui-surface-subtle: #f1f5f9;
-  --ui-sidebar: #ffffff;
-  --ui-border: #e2e8f0;
-  --ui-border-subtle: #f1f5f9;
-  --ui-text: #0f172a;
-  --ui-text-secondary: #64748b;
-  --ui-accent: #2563eb;
-  --ui-accent-hover: #1d4ed8;
-  --ui-accent-soft: #eff6ff;
-}
-
-:root[data-palette="emerald"] {
-  --palette-50: #ecfdf5;
-  --palette-100: #d1fae5;
-  --palette-200: #a7f3d0;
-  --palette-300: #6ee7b7;
-  --palette-400: #34d399;
-  --palette-500: #10b981;
-  --palette-600: #059669;
-  --palette-700: #047857;
-  --palette-800: #065f46;
-  --palette-900: #064e3b;
-  --palette-950: #022c22;
-
-  --ui-canvas: #fafafa;
-  --ui-surface: #ffffff;
-  --ui-surface-subtle: #f4f4f5;
-  --ui-sidebar: #ffffff;
-  --ui-border: #e4e4e7;
-  --ui-border-subtle: #f4f4f5;
-  --ui-text: #18181b;
-  --ui-text-secondary: #71717a;
-  --ui-accent: #059669;
-  --ui-accent-hover: #047857;
-  --ui-accent-soft: #ecfdf5;
-}
-
-:root[data-palette="amber"] {
-  --palette-50: #fffbeb;
-  --palette-100: #fef3c7;
-  --palette-200: #fde68a;
-  --palette-300: #fcd34d;
-  --palette-400: #fbbf24;
-  --palette-500: #f59e0b;
-  --palette-600: #d97706;
-  --palette-700: #b45309;
-  --palette-800: #92400e;
-  --palette-900: #78350f;
-  --palette-950: #451a03;
-
-  --ui-canvas: #f8fafc;
-  --ui-surface: #ffffff;
-  --ui-surface-subtle: #f1f5f9;
-  --ui-sidebar: #ffffff;
-  --ui-border: #e2e8f0;
-  --ui-border-subtle: #f1f5f9;
-  --ui-text: #0f172a;
-  --ui-text-secondary: #64748b;
-  --ui-accent: #d97706;
-  --ui-accent-hover: #b45309;
-  --ui-accent-soft: #fffbeb;
+:root {
+  --academia-canvas: #f7f6f2;
+  --academia-surface: #ffffff;
+  --academia-muted: #f0eee8;
+  --academia-border: #e5e2d9;
+  --academia-accent: #1e4ed8;
+  --academia-brass: #b45309;
 }
 
 html.dark {
-  --ui-canvas: #090d16;
-  --ui-surface: #0f172a;
-  --ui-surface-subtle: #162033;
-  --ui-sidebar: #0b1120;
-  --ui-border: #1e293b;
-  --ui-border-subtle: #162033;
-  --ui-text: #f8fafc;
-  --ui-text-secondary: #94a3b8;
-}
-
-html.dark[data-palette="indigo"] {
-  --ui-accent: #818cf8;
-  --ui-accent-hover: #6366f1;
-  --ui-accent-soft: rgba(79, 70, 229, 0.16);
-}
-
-html.dark[data-palette="cobalt"] {
-  --ui-accent: #60a5fa;
-  --ui-accent-hover: #3b82f6;
-  --ui-accent-soft: rgba(37, 99, 235, 0.16);
-}
-
-html.dark[data-palette="emerald"] {
-  --ui-canvas: #09090b;
-  --ui-surface: #121216;
-  --ui-surface-subtle: #1c1c22;
-  --ui-sidebar: #0c0c0f;
-  --ui-border: #27272a;
-  --ui-border-subtle: #1e1e22;
-  --ui-accent: #34d399;
-  --ui-accent-hover: #10b981;
-  --ui-accent-soft: rgba(16, 185, 129, 0.16);
-}
-
-html.dark[data-palette="amber"] {
-  --ui-accent: #fbbf24;
-  --ui-accent-hover: #f59e0b;
-  --ui-accent-soft: rgba(217, 119, 6, 0.16);
+  --academia-canvas: #0b0e14;
+  --academia-surface: #121721;
+  --academia-muted: #181f2c;
+  --academia-border: #232b3b;
+  --academia-accent: #5c8dfb;
+  --academia-brass: #d97706;
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
-    color: var(--ui-text);
-    background-color: var(--ui-canvas);
+    color: #14181f;
+    background-color: var(--academia-canvas);
     color-scheme: light;
     scroll-behavior: smooth;
     overscroll-behavior-y: contain;
     -webkit-tap-highlight-color: transparent;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    transition: background-color 180ms ease, color 180ms ease;
   }
 
   html.dark {
-    color: var(--ui-text);
-    background-color: var(--ui-canvas);
+    color: #f1f4f9;
+    background-color: var(--academia-canvas);
     color-scheme: dark;
   }
 
   html.dark input:not([type="checkbox"]):not([type="radio"]),
   html.dark select,
   html.dark textarea {
-    color: var(--ui-text);
+    color: #f1f4f9;
   }
 
   h1, h2, h3, h4 {
     font-family: var(--font-display);
-    letter-spacing: -0.02em;
+    letter-spacing: -0.015em;
   }
 
   :where(a, button, input, select, textarea, [tabindex]):focus-visible {
-    outline: 2px solid var(--ui-accent);
+    outline: 2px solid var(--academia-accent);
     outline-offset: 2px;
   }
 
@@ -211,20 +79,20 @@ html.dark[data-palette="amber"] {
   }
 }
 
-/* Subtle architectural grid for auth/showcase panels */
+/* Subtle architectural dot grid background helper */
 .bg-atelier-grid {
-  background-image: radial-gradient(circle, rgba(15, 23, 42, 0.06) 1px, transparent 1px);
-  background-size: 24px 24px;
+  background-image: radial-gradient(circle, rgba(20, 24, 31, 0.08) 1px, transparent 1px);
+  background-size: 20px 20px;
 }
 
 html.dark .bg-atelier-grid {
-  background-image: radial-gradient(circle, rgba(248, 250, 252, 0.05) 1px, transparent 1px);
+  background-image: radial-gradient(circle, rgba(241, 244, 249, 0.07) 1px, transparent 1px);
 }
 
-/* Refined scrollbars */
+/* Refined scrollbars for dense workspaces */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
 }
 
 ::-webkit-scrollbar-track {
@@ -252,18 +120,18 @@ html.dark .bg-atelier-grid {
 @keyframes slideUp {
   from {
     opacity: 0;
-    transform: translateY(10px) scale(0.99);
+    transform: translateY(14px);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translateY(0);
   }
 }
 
 @keyframes slideInRight {
   from {
     opacity: 0;
-    transform: translateX(20px);
+    transform: translateX(24px);
   }
   to {
     opacity: 1;
@@ -272,15 +140,15 @@ html.dark .bg-atelier-grid {
 }
 
 .animate-fade-in {
-  animation: fadeIn 160ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: fadeIn 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .animate-slide-up {
-  animation: slideUp 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: slideUp 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .animate-slide-in-right {
-  animation: slideInRight 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: slideInRight 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .no-scrollbar {

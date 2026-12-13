@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import { useTheme } from '../../context/ThemeContext.tsx';
 
 export interface ChartTooltipRow {
   label: string;
@@ -14,15 +13,14 @@ interface ChartTooltipCardProps {
   footer?: { label: string; value: string };
 }
 
-export function getChartTheme(isDark: boolean, primaryHex = '#4F46E5') {
+export function getChartTheme(isDark: boolean) {
   return {
-    grid: isDark ? '#1E293B' : '#E2E8F0',
-    axis: isDark ? '#334155' : '#CBD5E1',
+    grid: isDark ? '#1F2634' : '#EAE7DF',
+    axis: isDark ? '#2B3548' : '#D6D2C6',
     tick: isDark ? '#94A3B8' : '#64748B',
-    cursor: isDark ? 'rgba(148, 163, 184, 0.08)' : 'rgba(15, 23, 42, 0.04)',
-    track: isDark ? '#162033' : '#F1F5F9',
-    cardBg: isDark ? '#0F172A' : '#FFFFFF',
-    primary: primaryHex,
+    cursor: isDark ? 'rgba(148, 163, 184, 0.08)' : 'rgba(20, 24, 31, 0.04)',
+    track: isDark ? '#1A212E' : '#F2EFE8',
+    cardBg: isDark ? '#121721' : '#FFFFFF',
   };
 }
 
@@ -32,22 +30,23 @@ export function ChartTooltipCard({
   rows,
   footer,
 }: ChartTooltipCardProps) {
-  const { paletteOption, isDark } = useTheme();
-  const accentColor = isDark ? paletteOption.darkSwatch : paletteOption.swatch;
-
   return (
-    <div className="bg-[var(--ui-surface)]/95 backdrop-blur-sm border border-[var(--ui-border)] rounded-xl shadow-xl px-3.5 py-2.5 text-xs min-w-[190px] max-w-[265px]">
-      <div className="pb-1.5 mb-1.5 border-b border-[var(--ui-border-subtle)]">
-        <p className="font-display font-semibold text-[var(--ui-text)] truncate">{title}</p>
+    <div className="bg-white/95 dark:bg-[#0D1118]/95 backdrop-blur-sm border border-[#E5E2D9] dark:border-[#252E3F] rounded-xl shadow-xl px-3.5 py-2.5 text-xs min-w-[190px] max-w-[265px]">
+      <div className="pb-1.5 mb-1.5 border-b border-[#EFECE4] dark:border-[#1E2635]">
+        <p className="font-display font-semibold text-slate-900 dark:text-slate-100 truncate">
+          {title}
+        </p>
         {subtitle && (
-          <p className="text-[11px] text-[var(--ui-text-secondary)] truncate mt-0.5">{subtitle}</p>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+            {subtitle}
+          </p>
         )}
       </div>
 
       <div className="space-y-1">
         {rows.map((row) => (
           <div key={row.label} className="flex items-center justify-between gap-4">
-            <span className="flex items-center gap-1.5 text-[var(--ui-text-secondary)] min-w-0">
+            <span className="flex items-center gap-1.5 text-slate-600 dark:text-slate-300 min-w-0">
               {row.color && (
                 <span
                   className="w-2 h-2 rounded-xs shrink-0"
@@ -57,7 +56,7 @@ export function ChartTooltipCard({
               )}
               <span className="truncate">{row.label}</span>
             </span>
-            <span className="font-mono font-semibold text-[var(--ui-text)] tabular-nums shrink-0">
+            <span className="font-mono font-semibold text-slate-900 dark:text-slate-100 tabular-nums shrink-0">
               {row.value}
             </span>
           </div>
@@ -65,9 +64,9 @@ export function ChartTooltipCard({
       </div>
 
       {footer && (
-        <div className="mt-2 pt-1.5 border-t border-[var(--ui-border-subtle)] flex items-center justify-between gap-3">
-          <span className="text-[11px] text-[var(--ui-text-secondary)]">{footer.label}</span>
-          <span className="font-mono font-semibold tabular-nums" style={{ color: accentColor }}>
+        <div className="mt-2 pt-1.5 border-t border-[#EFECE4] dark:border-[#1E2635] flex items-center justify-between gap-3">
+          <span className="text-[11px] text-slate-500 dark:text-slate-400">{footer.label}</span>
+          <span className="font-mono font-semibold text-indigo-600 dark:text-indigo-400 tabular-nums">
             {footer.value}
           </span>
         </div>

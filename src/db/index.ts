@@ -2,7 +2,6 @@ import { createClient, type Client } from '@libsql/client';
 import { drizzle } from 'drizzle-orm/libsql';
 import { migrate } from 'drizzle-orm/libsql/migrator';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as schema from './schema.ts';
@@ -41,21 +40,8 @@ export function resolveSqliteConnectionUrl(): string {
   if (dbPath === ':memory:') {
     return ':memory:';
   }
-  const hasExplicitPath = Boolean(
-    process.env.SQLITE_DB_PATH?.trim() || process.env.DATABASE_URL?.trim()
-  );
-  try {
-    fs.mkdirSync(path.dirname(dbPath), { recursive: true });
-    fs.accessSync(path.dirname(dbPath), fs.constants.W_OK);
-    return pathToFileURL(dbPath).href;
-  } catch (err) {
-    if (hasExplicitPath) {
-      throw err;
-    }
-    const fallbackPath = path.join(os.tmpdir(), 'academia-data', 'academia.db');
-    fs.mkdirSync(path.dirname(fallbackPath), { recursive: true });
-    return pathToFileURL(fallbackPath).href;
-  }
+  fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+  return pathToFileURL(dbPath).href;
 }
 
 export const createSqliteClient = (): Client => {

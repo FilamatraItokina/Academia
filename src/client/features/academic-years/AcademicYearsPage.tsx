@@ -14,25 +14,18 @@ import {
   RotateCcw,
   Sparkles,
   Trash2,
+  X,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { AppLayout } from '../../components/layout/AppLayout.tsx';
 import {
-  Badge,
-  Button,
-  Card,
-  CardContent,
   ConfirmModal,
   EmptyState,
   ErrorBanner,
-  FormField,
-  Input,
-  Modal,
-  Select,
   TableSkeleton,
-} from '../../components/ui/index.ts';
+} from '../../components/ui/States.tsx';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { useToast } from '../../context/ToastContext.tsx';
 import { apiFetch, ApiClientError } from '../../services/apiClient.ts';
@@ -131,25 +124,28 @@ function computeProgressPct(startDate: string, endDate: string, refIso: string):
   return Math.round(((ref - start) / (end - start)) * 100);
 }
 
-function YearStatusBadge({ status }: { status: AcademicYearItem['status'] }) {
+function YearStatusLabel({ status }: { status: AcademicYearItem['status'] }) {
   if (status === 'ACTIVE') {
     return (
-      <Badge variant="success" icon={<CheckCircle2 className="w-3 h-3" />}>
+      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300 whitespace-nowrap">
+        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
         Active
-      </Badge>
+      </span>
     );
   }
   if (status === 'CLOSED') {
     return (
-      <Badge variant="neutral" icon={<Lock className="w-3 h-3" />}>
+      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-400 whitespace-nowrap">
+        <Lock className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
         Clôturée
-      </Badge>
+      </span>
     );
   }
   return (
-    <Badge variant="warning" icon={<Clock className="w-3 h-3" />}>
+    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300 whitespace-nowrap">
+      <Clock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
       Préparation
-    </Badge>
+    </span>
   );
 }
 
@@ -181,16 +177,16 @@ function YearTimelineBar({
   const sortedTerms = [...year.terms].sort((a, b) => a.orderIndex - b.orderIndex);
 
   return (
-    <div className="px-4 sm:px-5 py-3 bg-[var(--ui-surface-subtle)] border-b border-[var(--ui-border)]">
-      <div className="flex items-center justify-between text-[11px] font-mono text-[var(--ui-text-secondary)] tabular-nums mb-1.5">
+    <div className="px-4 sm:px-5 py-3 bg-[#FAF9F5]/75 dark:bg-[#161D29]/60 border-b border-[#E5E2D9] dark:border-[#232B3B]">
+      <div className="flex items-center justify-between text-[11px] font-mono text-slate-500 dark:text-slate-400 tabular-nums mb-1.5">
         <span>{formatDisplayDate(year.startDate)}</span>
-        <span className="font-sans text-[11px] font-medium text-[var(--ui-text)]">
+        <span className="font-sans text-[11px] font-medium text-slate-600 dark:text-slate-300">
           {formatDurationLabel(year.startDate, year.endDate)}
         </span>
         <span>{formatDisplayDate(year.endDate)}</span>
       </div>
 
-      <div className="relative h-7 rounded-[var(--radius-md)] bg-[var(--ui-canvas)] overflow-hidden border border-[var(--ui-border)]">
+      <div className="relative h-7 rounded-lg bg-[#EAE7DF] dark:bg-[#1E2636] overflow-hidden border border-[#DED9CD] dark:border-[#2A3347]">
         {sortedTerms.map((term, idx) => {
           const tStart = Math.max(yearStart, parseUtcDayMs(term.startDate));
           const tEnd = Math.min(yearEnd, parseUtcDayMs(term.endDate));
@@ -198,7 +194,7 @@ function YearTimelineBar({
           const leftPct = ((tStart - yearStart) / totalSpan) * 100;
           const widthPct = Math.max(2, ((tEnd - tStart) / totalSpan) * 100);
           const tone = term.isCurrent
-            ? 'bg-[var(--ui-accent)] text-white'
+            ? 'bg-indigo-600 dark:bg-indigo-500 text-white'
             : SEGMENT_TONES[idx % SEGMENT_TONES.length];
 
           return (
@@ -206,7 +202,7 @@ function YearTimelineBar({
               key={term.id}
               title={`${term.name} (${formatDisplayDate(term.startDate)} → ${formatDisplayDate(term.endDate)})`}
               style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
-              className={`absolute inset-y-0 flex items-center justify-center px-2 text-[11px] font-medium truncate border-r border-white/25 dark:border-slate-900/40 ${tone}`}
+              className={`absolute inset-y-0 flex items-center justify-center px-2 text-[11px] font-medium truncate border-r border-white/25 dark:border-[#121721]/40 ${tone}`}
             >
               <span className="truncate">{term.name}</span>
             </div>
@@ -217,7 +213,7 @@ function YearTimelineBar({
           <div
             title={`Aujourd’hui (${formatDisplayDate(todayIso)})`}
             style={{ left: `${todayPct}%` }}
-            className="absolute inset-y-0 w-0.5 bg-[var(--ui-text)] z-10 pointer-events-none"
+            className="absolute inset-y-0 w-0.5 bg-slate-950 dark:bg-white z-10 pointer-events-none"
           >
             <span className="sr-only">Aujourd’hui</span>
           </div>
@@ -614,109 +610,115 @@ export function AcademicYearsPage() {
       deleteTargetYear.stats.attendanceCount
     : 0;
 
-  const headerActions = (
-    <div className="flex flex-wrap items-center gap-2.5">
-      <div className="inline-flex items-center gap-1 p-1 bg-[var(--ui-surface-subtle)] border border-[var(--ui-border)] rounded-[var(--radius-md)] overflow-x-auto no-scrollbar max-w-full">
-        {(
-          [
-            { id: 'ALL', label: `Toutes (${counts.all})` },
-            { id: 'ACTIVE', label: `Active (${counts.active})` },
-            { id: 'DRAFT', label: `Préparation (${counts.draft})` },
-            { id: 'CLOSED', label: `Clôturées (${counts.closed})` },
-          ] as const
-        ).map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            onClick={() => setStatusFilter(tab.id)}
-            className={`px-3 py-1.5 text-xs font-medium rounded-[calc(var(--radius-md)-2px)] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              statusFilter === tab.id
-                ? 'bg-[var(--ui-surface)] text-[var(--ui-text)] shadow-xs'
-                : 'text-[var(--ui-text-secondary)] hover:text-[var(--ui-text)]'
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
-
-      {canManage && (
-        <Button size="sm" leftIcon={<Plus className="w-4 h-4" />} onClick={openCreateYear}>
-          Nouvelle année scolaire
-        </Button>
-      )}
-    </div>
-  );
-
   return (
     <AppLayout
-      title="Années scolaires & Périodes"
-      subtitle="Pilotez le cycle des années, dupliquez vos structures de classes, réouvrez ou purgez les exercices passés."
-      actions={headerActions}
+      headerAction={
+        canManage ? (
+          <button
+            type="button"
+            onClick={openCreateYear}
+            className="inline-flex items-center gap-2 px-4 py-2 min-h-[40px] sm:min-h-0 text-xs font-semibold text-white bg-[#11151D] hover:bg-[#1C2331] dark:bg-indigo-600 dark:hover:bg-indigo-500 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Plus className="w-4 h-4 shrink-0" />
+            Nouvelle année scolaire
+          </button>
+        ) : undefined
+      }
     >
       <div className="space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">
+              Calendrier institutionnel
+            </p>
+            <h1 className="mt-1 font-display text-2xl sm:text-3xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">
+              Années scolaires & Périodes
+            </h1>
+            <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+              Pilotez le cycle des années, dupliquez vos structures de classes, réouvrez ou purgez les exercices passés.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-1 p-1 bg-[#EAE7DF] dark:bg-[#1A212E] border border-[#DFDBD0] dark:border-[#263044] rounded-xl shrink-0 self-start sm:self-auto overflow-x-auto no-scrollbar max-w-full">
+            {(
+              [
+                { id: 'ALL', label: `Toutes (${counts.all})` },
+                { id: 'ACTIVE', label: `Active (${counts.active})` },
+                { id: 'DRAFT', label: `Préparation (${counts.draft})` },
+                { id: 'CLOSED', label: `Clôturées (${counts.closed})` },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setStatusFilter(tab.id)}
+                className={`px-3 py-1.5 min-h-[36px] sm:min-h-0 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  statusFilter === tab.id
+                    ? 'bg-white dark:bg-[#121721] text-slate-900 dark:text-slate-100 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Summary KPI Strip */}
         {!yearsQuery.isLoading && !yearsQuery.isError && allYears.length > 0 && (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-            <Card>
-              <CardContent className="p-4">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-text-secondary)]">
-                  Exercice actif
-                </p>
-                <p className="mt-1.5 text-xl font-semibold text-[var(--ui-text)] font-mono tabular-nums">
-                  {activeYear ? activeYear.name : 'Aucune année active'}
-                </p>
-                <p className="mt-1 text-xs text-[var(--ui-text-secondary)] font-mono tabular-nums">
-                  {activeYear
-                    ? `${activeYearProgress ?? 0}% écoulé · ${activeRemainingDays ?? 0} j. restants`
-                    : 'Activez une année en préparation'}
-                </p>
-              </CardContent>
-            </Card>
+            <div className="bg-white dark:bg-[#121721] border border-[#E5E2D9] dark:border-[#232B3B] rounded-2xl p-4">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Exercice actif
+              </p>
+              <p className="mt-1.5 font-display text-xl font-semibold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
+                {activeYear ? activeYear.name : 'Aucune année active'}
+              </p>
+              <p className="mt-1 text-xs text-slate-600 dark:text-slate-400 font-mono tabular-nums">
+                {activeYear
+                  ? `${activeYearProgress ?? 0}% écoulé · ${activeRemainingDays ?? 0} j. restants`
+                  : 'Activez une année en préparation'}
+              </p>
+            </div>
 
-            <Card>
-              <CardContent className="p-4">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-text-secondary)]">
-                  Période courante
-                </p>
-                <p className="mt-1.5 text-xl font-semibold text-[var(--ui-text)] truncate">
-                  {currentTerm ? currentTerm.name : 'Non définie'}
-                </p>
-                <p className="mt-1 text-xs text-[var(--ui-text-secondary)] font-mono tabular-nums">
-                  {currentTerm
-                    ? `${formatDisplayDate(currentTerm.startDate)} → ${formatDisplayDate(currentTerm.endDate)}`
-                    : 'Sélectionnez la période active'}
-                </p>
-              </CardContent>
-            </Card>
+            <div className="bg-white dark:bg-[#121721] border border-[#E5E2D9] dark:border-[#232B3B] rounded-2xl p-4">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Période courante
+              </p>
+              <p className="mt-1.5 font-display text-xl font-semibold text-slate-900 dark:text-slate-100 truncate">
+                {currentTerm ? currentTerm.name : 'Non définie'}
+              </p>
+              <p className="mt-1 text-xs text-slate-600 dark:text-slate-400 font-mono tabular-nums">
+                {currentTerm
+                  ? `${formatDisplayDate(currentTerm.startDate)} → ${formatDisplayDate(currentTerm.endDate)}`
+                  : 'Sélectionnez la période active'}
+              </p>
+            </div>
 
-            <Card>
-              <CardContent className="p-4">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-text-secondary)]">
-                  Structure année active
-                </p>
-                <p className="mt-1.5 text-xl font-semibold text-[var(--ui-text)] font-mono tabular-nums">
-                  {activeYear?.stats?.classesCount ?? 0} classe(s)
-                </p>
-                <p className="mt-1 text-xs text-[var(--ui-text-secondary)] font-mono tabular-nums">
-                  {activeYear?.stats?.enrollmentsCount ?? 0} inscription(s) ·{' '}
-                  {activeYear?.stats?.assessmentsCount ?? 0} éval.
-                </p>
-              </CardContent>
-            </Card>
+            <div className="bg-white dark:bg-[#121721] border border-[#E5E2D9] dark:border-[#232B3B] rounded-2xl p-4">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Structure année active
+              </p>
+              <p className="mt-1.5 font-display text-xl font-semibold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
+                {activeYear?.stats?.classesCount ?? 0} classe(s)
+              </p>
+              <p className="mt-1 text-xs text-slate-600 dark:text-slate-400 font-mono tabular-nums">
+                {activeYear?.stats?.enrollmentsCount ?? 0} inscription(s) ·{' '}
+                {activeYear?.stats?.assessmentsCount ?? 0} éval.
+              </p>
+            </div>
 
-            <Card>
-              <CardContent className="p-4">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-text-secondary)]">
-                  Historique académique
-                </p>
-                <p className="mt-1.5 text-xl font-semibold text-[var(--ui-text)] font-mono tabular-nums">
-                  {counts.all} exercice(s)
-                </p>
-                <p className="mt-1 text-xs text-[var(--ui-text-secondary)] font-mono tabular-nums">
-                  {counts.draft} préparation · {counts.closed} clôturée(s)
-                </p>
-              </CardContent>
-            </Card>
+            <div className="bg-white dark:bg-[#121721] border border-[#E5E2D9] dark:border-[#232B3B] rounded-2xl p-4">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Historique académique
+              </p>
+              <p className="mt-1.5 font-display text-xl font-semibold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
+                {counts.all} exercice(s)
+              </p>
+              <p className="mt-1 text-xs text-slate-600 dark:text-slate-400 font-mono tabular-nums">
+                {counts.draft} préparation · {counts.closed} clôturée(s)
+              </p>
+            </div>
           </div>
         )}
 
@@ -733,9 +735,13 @@ export function AcademicYearsPage() {
             description="Créez votre première année scolaire (ex. 2026-2027) avec ses trimestres ou semestres, ou changez le filtre d’état."
             action={
               canManage && statusFilter === 'ALL' ? (
-                <Button size="sm" onClick={openCreateYear}>
+                <button
+                  type="button"
+                  onClick={openCreateYear}
+                  className="px-4 py-2 text-sm font-semibold text-white bg-[#11151D] hover:bg-[#1C2331] dark:bg-indigo-600 dark:hover:bg-indigo-500 rounded-lg cursor-pointer"
+                >
                   Créer une année scolaire
-                </Button>
+                </button>
               ) : undefined
             }
           />
@@ -753,25 +759,29 @@ export function AcademicYearsPage() {
               const isActive = year.status === 'ACTIVE';
 
               return (
-                <Card
+                <section
                   key={year.id}
-                  className={isActive ? 'ring-1 ring-[var(--ui-accent)]/30 border-[var(--ui-accent)]/50' : ''}
+                  className={`bg-white dark:bg-[#121721] border rounded-2xl overflow-hidden transition-colors ${
+                    isActive
+                      ? 'border-indigo-300 dark:border-indigo-700/70 shadow-sm'
+                      : 'border-[#E5E2D9] dark:border-[#232B3B]'
+                  }`}
                 >
-                  <div className="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[var(--ui-border)]">
+                  <div className="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#E5E2D9] dark:border-[#232B3B]">
                     <div className="space-y-1.5">
                       <div className="flex flex-wrap items-center gap-3">
-                        <h2 className="text-xl font-semibold text-[var(--ui-text)] font-mono tabular-nums">
+                        <h2 className="font-display text-xl font-semibold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
                           {year.name}
                         </h2>
-                        <YearStatusBadge status={year.status} />
+                        <YearStatusLabel status={year.status} />
                         {year.closedAt && isClosed && (
-                          <span className="text-[11px] font-mono text-[var(--ui-text-secondary)] tabular-nums">
+                          <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400 tabular-nums">
                             Clôturée le {formatDisplayDate(year.closedAt.slice(0, 10))}
                           </span>
                         )}
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--ui-text-secondary)] font-mono tabular-nums">
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-400 font-mono tabular-nums">
                         <span>
                           {formatDisplayDate(year.startDate)} → {formatDisplayDate(year.endDate)}
                         </span>
@@ -787,166 +797,168 @@ export function AcademicYearsPage() {
                       <div className="flex flex-wrap items-center gap-2 shrink-0">
                         {!isClosed && (
                           <>
-                            <Button
-                              size="xs"
-                              variant="outline"
-                              leftIcon={<Edit3 className="w-3.5 h-3.5" />}
+                            <button
+                              type="button"
                               onClick={() => openEditYear(year)}
+                              className="inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 min-h-[42px] sm:min-h-0 text-xs font-medium text-slate-700 dark:text-slate-200 bg-[#FAF9F5] dark:bg-[#181F2C] border border-[#E5E2D9] dark:border-[#252E3F] hover:bg-[#F0EEE8] dark:hover:bg-[#1E2738] rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
                             >
+                              <Edit3 className="w-3.5 h-3.5" />
                               Modifier
-                            </Button>
-                            <Button
-                              size="xs"
-                              variant="outline"
-                              leftIcon={<Plus className="w-3.5 h-3.5" />}
+                            </button>
+                            <button
+                              type="button"
                               onClick={() => openAddTerm(year)}
+                              className="inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 min-h-[42px] sm:min-h-0 text-xs font-medium text-slate-700 dark:text-slate-200 bg-[#FAF9F5] dark:bg-[#181F2C] border border-[#E5E2D9] dark:border-[#252E3F] hover:bg-[#F0EEE8] dark:hover:bg-[#1E2738] rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
                             >
+                              <Plus className="w-3.5 h-3.5" />
                               Ajouter période
-                            </Button>
-                            <Button
-                              size="xs"
-                              variant="outline"
-                              leftIcon={<Sparkles className="w-3.5 h-3.5" />}
+                            </button>
+                            <button
+                              type="button"
                               onClick={() => openGenerateTermsModal(year)}
+                              className="inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 min-h-[42px] sm:min-h-0 text-xs font-medium text-slate-700 dark:text-slate-200 bg-[#FAF9F5] dark:bg-[#181F2C] border border-[#E5E2D9] dark:border-[#252E3F] hover:bg-[#F0EEE8] dark:hover:bg-[#1E2738] rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
                             >
+                              <Sparkles className="w-3.5 h-3.5" />
                               Générer périodes
-                            </Button>
+                            </button>
                           </>
                         )}
 
-                        <Button
-                          size="xs"
-                          variant="outline"
-                          leftIcon={<Copy className="w-3.5 h-3.5" />}
+                        <button
+                          type="button"
                           onClick={() => openDuplicateModal(year)}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 min-h-[42px] sm:min-h-0 text-xs font-medium text-slate-700 dark:text-slate-200 bg-[#FAF9F5] dark:bg-[#181F2C] border border-[#E5E2D9] dark:border-[#252E3F] hover:bg-[#F0EEE8] dark:hover:bg-[#1E2738] rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
                         >
+                          <Copy className="w-3.5 h-3.5" />
                           Dupliquer
-                        </Button>
+                        </button>
 
                         {year.status === 'DRAFT' && (
-                          <Button
-                            size="xs"
-                            variant="primary"
-                            leftIcon={<CalendarCheck className="w-3.5 h-3.5" />}
+                          <button
+                            type="button"
                             onClick={() => setConfirmAction({ type: 'activate', year })}
+                            className="inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 min-h-[42px] sm:min-h-0 text-xs font-semibold text-white bg-[#11151D] hover:bg-[#1C2331] dark:bg-indigo-600 dark:hover:bg-indigo-500 rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
                           >
+                            <CalendarCheck className="w-3.5 h-3.5" />
                             Activer l’année
-                          </Button>
+                          </button>
                         )}
 
                         {year.status === 'ACTIVE' && (
-                          <Button
-                            size="xs"
-                            variant="outline"
-                            className="text-amber-700 dark:text-amber-300 border-amber-500/30 bg-amber-500/10"
-                            leftIcon={<Archive className="w-3.5 h-3.5" />}
+                          <button
+                            type="button"
                             onClick={() => setConfirmAction({ type: 'close', year })}
+                            className="inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 min-h-[42px] sm:min-h-0 text-xs font-medium text-amber-800 dark:text-amber-300 bg-amber-50/70 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 hover:bg-amber-100/80 dark:hover:bg-amber-950/70 rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
                           >
+                            <Archive className="w-3.5 h-3.5" />
                             Clôturer
-                          </Button>
+                          </button>
                         )}
 
                         {isClosed && (
-                          <Button
-                            size="xs"
-                            variant="secondary"
-                            leftIcon={<RotateCcw className="w-3.5 h-3.5" />}
+                          <button
+                            type="button"
                             onClick={() => openReopenModal(year)}
+                            className="inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 min-h-[42px] sm:min-h-0 text-xs font-semibold text-indigo-700 dark:text-indigo-300 bg-indigo-50/80 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800/70 hover:bg-indigo-100/80 dark:hover:bg-indigo-950/80 rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
                           >
+                            <RotateCcw className="w-3.5 h-3.5" />
                             Réouvrir
-                          </Button>
+                          </button>
                         )}
 
                         {!isActive && (
-                          <Button
-                            size="xs"
-                            variant="outline"
-                            className="text-red-600 dark:text-red-400"
-                            leftIcon={<Trash2 className="w-3.5 h-3.5" />}
+                          <button
+                            type="button"
                             onClick={() => openDeleteYearModal(year)}
+                            className="inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 min-h-[42px] sm:min-h-0 text-xs font-medium text-red-700 dark:text-red-400 bg-white dark:bg-[#121721] border border-red-200 dark:border-red-800/70 hover:bg-red-50 dark:hover:bg-red-950/50 rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
                           >
+                            <Trash2 className="w-3.5 h-3.5" />
                             Supprimer
-                          </Button>
+                          </button>
                         )}
                       </div>
                     )}
                   </div>
 
+                  {/* Proportional year timeline */}
                   <YearTimelineBar year={year} todayIso={todayIso} />
 
                   {year.terms.length > 0 ? (
                     <>
-                      <div className="md:hidden divide-y divide-[var(--ui-border-subtle)]">
+                      {/* Mobile stacked term cards */}
+                      <div className="md:hidden divide-y divide-[#F0EEE8] dark:divide-[#1D2432]">
                         {year.terms.map((term) => (
                           <div key={term.id} className="p-4 space-y-2.5">
                             <div className="flex items-start justify-between gap-3">
                               <div>
                                 <div className="flex items-center gap-2">
-                                  <span className="font-mono text-xs text-[var(--ui-text-secondary)] tabular-nums">
+                                  <span className="font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                                     #{term.orderIndex}
                                   </span>
-                                  <span className="text-sm font-semibold text-[var(--ui-text)]">
+                                  <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                                     {term.name}
                                   </span>
-                                  <span className="text-[11px] text-[var(--ui-text-secondary)]">
+                                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
                                     ({term.termType === 'SEMESTER' ? 'Semestre' : 'Trimestre'})
                                   </span>
                                 </div>
-                                <p className="mt-0.5 text-xs font-mono text-[var(--ui-text-secondary)] tabular-nums">
-                                  {formatDisplayDate(term.startDate)} →{' '}
-                                  {formatDisplayDate(term.endDate)} ·{' '}
+                                <p className="mt-0.5 text-xs font-mono text-slate-600 dark:text-slate-400 tabular-nums">
+                                  {formatDisplayDate(term.startDate)} → {formatDisplayDate(term.endDate)} ·{' '}
                                   {formatDurationLabel(term.startDate, term.endDate)}
                                 </p>
                               </div>
-                              {term.isCurrent ? (
-                                <Badge variant="success" icon={<CheckCircle2 className="w-3 h-3" />}>
-                                  En cours
-                                </Badge>
-                              ) : (
-                                <Badge variant="neutral">Planifiée</Badge>
-                              )}
+                              <div className="text-xs shrink-0">
+                                {term.isCurrent ? (
+                                  <span className="inline-flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-300">
+                                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                                    En cours
+                                  </span>
+                                ) : (
+                                  <span className="text-slate-500 dark:text-slate-400">Planifiée</span>
+                                )}
+                              </div>
                             </div>
 
                             {canManage && !isClosed && (
                               <div className="flex flex-wrap items-center gap-2 pt-1">
                                 {!term.isCurrent && (
-                                  <Button
-                                    size="xs"
-                                    variant="secondary"
-                                    disabled={setCurrentTermMutation.isPending}
+                                  <button
+                                    type="button"
                                     onClick={() => setCurrentTermMutation.mutate(term.id)}
+                                    disabled={setCurrentTermMutation.isPending}
+                                    className="px-3 py-1.5 min-h-[40px] text-xs font-medium text-indigo-700 dark:text-indigo-300 bg-white dark:bg-[#121721] border border-indigo-200 dark:border-indigo-800/70 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 rounded-lg whitespace-nowrap cursor-pointer"
                                   >
                                     Activer période
-                                  </Button>
+                                  </button>
                                 )}
-                                <Button
-                                  size="xs"
-                                  variant="outline"
+                                <button
+                                  type="button"
                                   onClick={() => openEditTerm(year, term)}
+                                  className="px-3 py-1.5 min-h-[40px] text-xs font-medium text-slate-700 dark:text-slate-200 border border-[#E5E2D9] dark:border-[#252E3F] rounded-lg hover:bg-[#FAF9F5] dark:hover:bg-[#181F2C] whitespace-nowrap cursor-pointer"
                                 >
                                   Modifier
-                                </Button>
-                                <Button
-                                  size="xs"
-                                  variant="ghost"
-                                  className="text-red-600 dark:text-red-400"
+                                </button>
+                                <button
+                                  type="button"
                                   aria-label={`Supprimer ${term.name}`}
                                   onClick={() =>
                                     setConfirmAction({ type: 'delete-term', year, term })
                                   }
+                                  className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center text-red-600 dark:text-red-400 border border-red-200 dark:border-red-800/60 hover:bg-red-50 dark:hover:bg-red-950/50 rounded-lg cursor-pointer"
                                 >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </Button>
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
                               </div>
                             )}
                           </div>
                         ))}
                       </div>
 
+                      {/* Desktop term table */}
                       <div className="hidden md:block overflow-x-auto">
                         <table className="w-full text-left border-collapse">
                           <thead>
-                            <tr className="bg-[var(--ui-surface-subtle)] border-b border-[var(--ui-border)] text-xs font-semibold text-[var(--ui-text-secondary)]">
+                            <tr className="bg-[#FAF9F5]/80 dark:bg-[#161D29]/80 border-b border-[#E5E2D9] dark:border-[#232B3B] text-xs font-semibold text-slate-500 dark:text-slate-400">
                               <th className="py-2.5 px-5">Ordre</th>
                               <th className="py-2.5 px-5">Période</th>
                               <th className="py-2.5 px-5">Type</th>
@@ -958,71 +970,67 @@ export function AcademicYearsPage() {
                               )}
                             </tr>
                           </thead>
-                          <tbody className="divide-y divide-[var(--ui-border-subtle)] text-sm">
+                          <tbody className="divide-y divide-[#F0EEE8] dark:divide-[#1D2432] text-sm">
                             {year.terms.map((term) => (
                               <tr
                                 key={term.id}
-                                className="hover:bg-[var(--ui-surface-subtle)]/60 transition-colors"
+                                className="hover:bg-[#FAF9F5]/60 dark:hover:bg-[#181F2C]/60 transition-colors"
                               >
-                                <td className="py-2.5 px-5 font-mono text-xs text-[var(--ui-text-secondary)] tabular-nums">
+                                <td className="py-2.5 px-5 font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                                   #{term.orderIndex}
                                 </td>
-                                <td className="py-2.5 px-5 font-semibold text-[var(--ui-text)]">
+                                <td className="py-2.5 px-5 font-semibold text-slate-900 dark:text-slate-100">
                                   {term.name}
                                 </td>
-                                <td className="py-2.5 px-5 text-xs text-[var(--ui-text-secondary)]">
+                                <td className="py-2.5 px-5 text-xs text-slate-600 dark:text-slate-400">
                                   {term.termType === 'SEMESTER' ? 'Semestre' : 'Trimestre'}
                                 </td>
-                                <td className="py-2.5 px-5 text-xs font-mono text-[var(--ui-text-secondary)] tabular-nums">
-                                  {formatDisplayDate(term.startDate)} →{' '}
-                                  {formatDisplayDate(term.endDate)}
+                                <td className="py-2.5 px-5 text-xs font-mono text-slate-600 dark:text-slate-400 tabular-nums">
+                                  {formatDisplayDate(term.startDate)} → {formatDisplayDate(term.endDate)}
                                 </td>
-                                <td className="py-2.5 px-5 text-xs font-mono text-[var(--ui-text-secondary)] tabular-nums">
+                                <td className="py-2.5 px-5 text-xs font-mono text-slate-500 dark:text-slate-400 tabular-nums">
                                   {formatDurationLabel(term.startDate, term.endDate)}
                                 </td>
-                                <td className="py-2.5 px-5">
+                                <td className="py-2.5 px-5 text-xs">
                                   {term.isCurrent ? (
-                                    <Badge
-                                      variant="success"
-                                      icon={<CheckCircle2 className="w-3 h-3" />}
-                                    >
+                                    <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-700 dark:text-emerald-300">
+                                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                                       Période en cours
-                                    </Badge>
+                                    </span>
                                   ) : (
-                                    <Badge variant="neutral">Planifiée</Badge>
+                                    <span className="text-slate-500 dark:text-slate-400">Planifiée</span>
                                   )}
                                 </td>
                                 {canManage && !isClosed && (
                                   <td className="py-2.5 px-5 text-right whitespace-nowrap">
-                                    <div className="inline-flex items-center gap-1.5">
+                                    <div className="inline-flex items-center gap-2">
                                       {!term.isCurrent && (
-                                        <Button
-                                          size="xs"
-                                          variant="secondary"
-                                          disabled={setCurrentTermMutation.isPending}
+                                        <button
+                                          type="button"
                                           onClick={() => setCurrentTermMutation.mutate(term.id)}
+                                          disabled={setCurrentTermMutation.isPending}
+                                          className="px-2.5 py-1 text-xs font-medium text-indigo-700 dark:text-indigo-300 bg-white dark:bg-[#121721] border border-indigo-200 dark:border-indigo-800/70 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 rounded-lg whitespace-nowrap cursor-pointer"
                                         >
                                           Activer période
-                                        </Button>
+                                        </button>
                                       )}
-                                      <Button
-                                        size="xs"
-                                        variant="outline"
+                                      <button
+                                        type="button"
                                         onClick={() => openEditTerm(year, term)}
+                                        className="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 border border-[#E5E2D9] dark:border-[#252E3F] rounded-lg hover:bg-[#FAF9F5] dark:hover:bg-[#181F2C] whitespace-nowrap cursor-pointer"
                                       >
                                         Modifier
-                                      </Button>
-                                      <Button
-                                        size="xs"
-                                        variant="ghost"
-                                        className="text-red-600 dark:text-red-400 hover:bg-red-500/10"
+                                      </button>
+                                      <button
+                                        type="button"
                                         aria-label={`Supprimer ${term.name}`}
                                         onClick={() =>
                                           setConfirmAction({ type: 'delete-term', year, term })
                                         }
+                                        className="p-1.5 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/50 rounded-lg cursor-pointer"
                                       >
                                         <Trash2 className="w-3.5 h-3.5" />
-                                      </Button>
+                                      </button>
                                     </div>
                                   </td>
                                 )}
@@ -1034,22 +1042,22 @@ export function AcademicYearsPage() {
                     </>
                   ) : (
                     <div className="px-4 sm:px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <p className="text-xs text-[var(--ui-text-secondary)]">
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
                         Aucune période configurée pour cette année scolaire.
                       </p>
                       {canManage && !isClosed && (
-                        <Button
-                          size="xs"
-                          variant="secondary"
-                          leftIcon={<CalendarRange className="w-3.5 h-3.5" />}
+                        <button
+                          type="button"
                           onClick={() => openGenerateTermsModal(year)}
+                          className="self-start sm:self-auto inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/70 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 rounded-lg cursor-pointer"
                         >
+                          <CalendarRange className="w-3.5 h-3.5" />
                           Générer automatiquement
-                        </Button>
+                        </button>
                       )}
                     </div>
                   )}
-                </Card>
+                </section>
               );
             })}
           </div>
@@ -1057,503 +1065,632 @@ export function AcademicYearsPage() {
       </div>
 
       {/* Create / Edit Year Modal */}
-      <Modal
-        open={yearModalOpen}
-        onClose={() => setYearModalOpen(false)}
-        title={editingYear ? 'Modifier l’année scolaire' : 'Nouvelle année scolaire'}
-        size="md"
-        footer={
-          <>
-            <Button variant="outline" onClick={() => setYearModalOpen(false)}>
-              Annuler
-            </Button>
-            <Button type="submit" form="year-form" loading={saveYearMutation.isPending}>
-              Enregistrer
-            </Button>
-          </>
-        }
-      >
-        <form
-          id="year-form"
-          onSubmit={yearForm.handleSubmit((vals) => saveYearMutation.mutate(vals))}
-          className="space-y-4"
-        >
-          <FormField
-            label="Libellé de l’année (ex: 2026-2027)"
-            htmlFor="yr-name"
-            required
-            error={yearForm.formState.errors.name?.message}
-          >
-            <Input
-              id="yr-name"
-              className="font-mono"
-              hasError={Boolean(yearForm.formState.errors.name)}
-              {...yearForm.register('name')}
-            />
-          </FormField>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <FormField label="Date de rentrée" htmlFor="yr-start" required>
-              <Input
-                id="yr-start"
-                type="date"
-                className="font-mono"
-                {...yearForm.register('startDate')}
-              />
-            </FormField>
-            <FormField
-              label="Date de fin"
-              htmlFor="yr-end"
-              required
-              error={yearForm.formState.errors.endDate?.message}
+      {yearModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/65 backdrop-blur-[2px] p-0 sm:p-4 animate-fade-in">
+          <div className="w-full max-w-md bg-white dark:bg-[#121721] border-t sm:border border-[#E5E2D9] dark:border-[#232B3B] rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden max-h-[92dvh] flex flex-col animate-slide-up">
+            <div className="px-5 sm:px-6 py-4 border-b border-[#E5E2D9] dark:border-[#232B3B] flex items-center justify-between shrink-0">
+              <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+                {editingYear ? 'Modifier l’année scolaire' : 'Nouvelle année scolaire'}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setYearModalOpen(false)}
+                aria-label="Fermer"
+                className="min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1.5 rounded-lg cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form
+              onSubmit={yearForm.handleSubmit((vals) => saveYearMutation.mutate(vals))}
+              className="p-5 sm:p-6 space-y-4 overflow-y-auto pb-[max(1.25rem,env(safe-area-inset-bottom))]"
             >
-              <Input
-                id="yr-end"
-                type="date"
-                className="font-mono"
-                hasError={Boolean(yearForm.formState.errors.endDate)}
-                {...yearForm.register('endDate')}
-              />
-            </FormField>
-          </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Libellé de l’année (ex: 2026-2027)
+                </label>
+                <input
+                  type="text"
+                  {...yearForm.register('name')}
+                  className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm font-mono bg-white dark:bg-[#161D29] text-slate-900 dark:text-slate-100 border border-[#DFDBD0] dark:border-[#252E3F] rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+                {yearForm.formState.errors.name && (
+                  <p className="mt-1 text-xs text-red-700 dark:text-red-400">
+                    {yearForm.formState.errors.name.message}
+                  </p>
+                )}
+              </div>
 
-          {!editingYear && (
-            <FormField label="Génération automatique des périodes" htmlFor="yr-gen">
-              <Select id="yr-gen" {...yearForm.register('autoGeneratePeriods')}>
-                <option value="TRIMESTER">3 Trimestres automatiques</option>
-                <option value="SEMESTER">2 Semestres automatiques</option>
-                <option value="NONE">Aucune (configurer manuellement)</option>
-              </Select>
-            </FormField>
-          )}
-        </form>
-      </Modal>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Date de rentrée
+                  </label>
+                  <input
+                    type="date"
+                    {...yearForm.register('startDate')}
+                    className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm font-mono bg-white dark:bg-[#161D29] text-slate-900 dark:text-slate-100 border border-[#DFDBD0] dark:border-[#252E3F] rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Date de fin
+                  </label>
+                  <input
+                    type="date"
+                    {...yearForm.register('endDate')}
+                    className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm font-mono bg-white dark:bg-[#161D29] text-slate-900 dark:text-slate-100 border border-[#DFDBD0] dark:border-[#252E3F] rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+              </div>
+              {yearForm.formState.errors.endDate && (
+                <p className="text-xs text-red-700 dark:text-red-400">
+                  {yearForm.formState.errors.endDate.message}
+                </p>
+              )}
+
+              {!editingYear && (
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Génération automatique des périodes
+                  </label>
+                  <select
+                    {...yearForm.register('autoGeneratePeriods')}
+                    className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-[#161D29] text-slate-900 dark:text-slate-100 border border-[#DFDBD0] dark:border-[#252E3F] rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  >
+                    <option value="TRIMESTER">3 Trimestres automatiques</option>
+                    <option value="SEMESTER">2 Semestres automatiques</option>
+                    <option value="NONE">Aucune (configurer manuellement)</option>
+                  </select>
+                </div>
+              )}
+
+              <div className="pt-4 border-t border-[#E5E2D9] dark:border-[#232B3B] flex flex-col-reverse sm:flex-row sm:justify-end gap-2 sm:gap-3">
+                <button
+                  type="button"
+                  onClick={() => setYearModalOpen(false)}
+                  className="px-4 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-sm font-medium text-slate-700 dark:text-slate-200 bg-[#FAF9F5] dark:bg-[#181F2C] border border-[#E5E2D9] dark:border-[#252E3F] rounded-lg hover:bg-[#F0EEE8] dark:hover:bg-[#1E2738] cursor-pointer"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  disabled={saveYearMutation.isPending}
+                  className="px-4 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-sm font-semibold text-white bg-[#11151D] hover:bg-[#1C2331] dark:bg-indigo-600 dark:hover:bg-indigo-500 rounded-lg disabled:opacity-60 cursor-pointer"
+                >
+                  {saveYearMutation.isPending ? 'Enregistrement...' : 'Enregistrer'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Create / Edit Term Modal */}
-      <Modal
-        open={Boolean(termModalYear)}
-        onClose={() => {
-          setTermModalYear(null);
-          setEditingTerm(null);
-        }}
-        title={
-          editingTerm
-            ? `Modifier ${editingTerm.name}`
-            : `Ajouter une période (${termModalYear?.name ?? ''})`
-        }
-        size="md"
-        footer={
-          <>
-            <Button
-              variant="outline"
-              onClick={() => {
-                setTermModalYear(null);
-                setEditingTerm(null);
-              }}
-            >
-              Annuler
-            </Button>
-            <Button type="submit" form="term-form" loading={saveTermMutation.isPending}>
-              Enregistrer
-            </Button>
-          </>
-        }
-      >
-        <form
-          id="term-form"
-          onSubmit={termForm.handleSubmit((vals) => saveTermMutation.mutate(vals))}
-          className="space-y-4"
-        >
-          <div className="grid grid-cols-3 gap-3">
-            <div className="col-span-2">
-              <FormField label="Nom de la période" htmlFor="tr-name" required>
-                <Input id="tr-name" {...termForm.register('name')} />
-              </FormField>
+      {termModalYear && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/65 backdrop-blur-[2px] p-0 sm:p-4 animate-fade-in">
+          <div className="w-full max-w-md bg-white dark:bg-[#121721] border-t sm:border border-[#E5E2D9] dark:border-[#232B3B] rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden max-h-[92dvh] flex flex-col animate-slide-up">
+            <div className="px-5 sm:px-6 py-4 border-b border-[#E5E2D9] dark:border-[#232B3B] flex items-center justify-between shrink-0">
+              <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+                {editingTerm
+                  ? `Modifier ${editingTerm.name}`
+                  : `Ajouter une période (${termModalYear.name})`}
+              </h2>
+              <button
+                type="button"
+                onClick={() => {
+                  setTermModalYear(null);
+                  setEditingTerm(null);
+                }}
+                aria-label="Fermer"
+                className="min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1.5 rounded-lg cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
-            <FormField label="Ordre" htmlFor="tr-order" required>
-              <Input
-                id="tr-order"
-                type="number"
-                min={1}
-                max={6}
-                className="font-mono"
-                {...termForm.register('orderIndex', { valueAsNumber: true })}
-              />
-            </FormField>
-          </div>
 
-          <FormField label="Type de période" htmlFor="tr-type" required>
-            <Select id="tr-type" {...termForm.register('termType')}>
-              <option value="TRIMESTER">Trimestre</option>
-              <option value="SEMESTER">Semestre</option>
-            </Select>
-          </FormField>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <FormField label="Début" htmlFor="tr-start" required>
-              <Input
-                id="tr-start"
-                type="date"
-                className="font-mono"
-                {...termForm.register('startDate')}
-              />
-            </FormField>
-            <FormField
-              label="Fin"
-              htmlFor="tr-end"
-              required
-              error={termForm.formState.errors.endDate?.message}
+            <form
+              onSubmit={termForm.handleSubmit((vals) => saveTermMutation.mutate(vals))}
+              className="p-5 sm:p-6 space-y-4 overflow-y-auto pb-[max(1.25rem,env(safe-area-inset-bottom))]"
             >
-              <Input
-                id="tr-end"
-                type="date"
-                className="font-mono"
-                hasError={Boolean(termForm.formState.errors.endDate)}
-                {...termForm.register('endDate')}
-              />
-            </FormField>
+              <div className="grid grid-cols-3 gap-3">
+                <div className="col-span-2">
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Nom de la période
+                  </label>
+                  <input
+                    type="text"
+                    {...termForm.register('name')}
+                    className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-[#161D29] text-slate-900 dark:text-slate-100 border border-[#DFDBD0] dark:border-[#252E3F] rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Ordre
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={6}
+                    {...termForm.register('orderIndex', { valueAsNumber: true })}
+                    className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm font-mono bg-white dark:bg-[#161D29] text-slate-900 dark:text-slate-100 border border-[#DFDBD0] dark:border-[#252E3F] rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Type de période
+                </label>
+                <select
+                  {...termForm.register('termType')}
+                  className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-[#161D29] text-slate-900 dark:text-slate-100 border border-[#DFDBD0] dark:border-[#252E3F] rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                >
+                  <option value="TRIMESTER">Trimestre</option>
+                  <option value="SEMESTER">Semestre</option>
+                </select>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Début
+                  </label>
+                  <input
+                    type="date"
+                    {...termForm.register('startDate')}
+                    className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm font-mono bg-white dark:bg-[#161D29] text-slate-900 dark:text-slate-100 border border-[#DFDBD0] dark:border-[#252E3F] rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Fin
+                  </label>
+                  <input
+                    type="date"
+                    {...termForm.register('endDate')}
+                    className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm font-mono bg-white dark:bg-[#161D29] text-slate-900 dark:text-slate-100 border border-[#DFDBD0] dark:border-[#252E3F] rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+              </div>
+              {termForm.formState.errors.endDate && (
+                <p className="text-xs text-red-700 dark:text-red-400">
+                  {termForm.formState.errors.endDate.message}
+                </p>
+              )}
+
+              <div className="pt-4 border-t border-[#E5E2D9] dark:border-[#232B3B] flex flex-col-reverse sm:flex-row sm:justify-end gap-2 sm:gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTermModalYear(null);
+                    setEditingTerm(null);
+                  }}
+                  className="px-4 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-sm font-medium text-slate-700 dark:text-slate-200 bg-[#FAF9F5] dark:bg-[#181F2C] border border-[#E5E2D9] dark:border-[#252E3F] rounded-lg hover:bg-[#F0EEE8] dark:hover:bg-[#1E2738] cursor-pointer"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  disabled={saveTermMutation.isPending}
+                  className="px-4 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-sm font-semibold text-white bg-[#11151D] hover:bg-[#1C2331] dark:bg-indigo-600 dark:hover:bg-indigo-500 rounded-lg disabled:opacity-60 cursor-pointer"
+                >
+                  {saveTermMutation.isPending ? 'Enregistrement...' : 'Enregistrer'}
+                </button>
+              </div>
+            </form>
           </div>
-        </form>
-      </Modal>
+        </div>
+      )}
 
       {/* Reopen Closed Academic Year Modal */}
-      <Modal
-        open={Boolean(reopenTargetYear)}
-        onClose={() => {
-          if (!reopenMutation.isPending) setReopenTargetYear(null);
-        }}
-        title={reopenTargetYear ? `Réouvrir l’année ${reopenTargetYear.name}` : ''}
-        subtitle="Choisissez l’état cible après réouverture pour autoriser à nouveau les modifications sur les périodes et les données associées."
-        size="md"
-        footer={
-          <>
-            <Button
-              variant="outline"
-              disabled={reopenMutation.isPending}
-              onClick={() => setReopenTargetYear(null)}
-            >
-              Annuler
-            </Button>
-            <Button loading={reopenMutation.isPending} onClick={() => reopenMutation.mutate()}>
-              Confirmer la réouverture
-            </Button>
-          </>
-        }
-      >
-        <div className="space-y-2.5">
-          <label
-            className={`flex items-start gap-3 p-3.5 rounded-[var(--radius-md)] border cursor-pointer transition-colors ${
-              reopenTargetStatus === 'DRAFT'
-                ? 'border-[var(--ui-accent)] bg-[var(--ui-accent-soft)]'
-                : 'border-[var(--ui-border)] hover:bg-[var(--ui-surface-subtle)]'
-            }`}
-          >
-            <input
-              type="radio"
-              name="reopenStatus"
-              value="DRAFT"
-              checked={reopenTargetStatus === 'DRAFT'}
-              onChange={() => setReopenTargetStatus('DRAFT')}
-              className="mt-1 accent-[var(--ui-accent)]"
-            />
-            <div>
-              <p className="text-sm font-semibold text-[var(--ui-text)]">
-                Remettre en préparation (brouillon)
-              </p>
-              <p className="text-xs text-[var(--ui-text-secondary)] mt-0.5">
-                Ne modifie pas l’année actuellement active. Idéal pour des ajustements ciblés.
-              </p>
+      {reopenTargetYear && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/65 backdrop-blur-[2px] p-0 sm:p-4 animate-fade-in">
+          <div className="w-full max-w-md bg-white dark:bg-[#121721] border-t sm:border border-[#E5E2D9] dark:border-[#232B3B] rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden max-h-[92dvh] flex flex-col animate-slide-up">
+            <div className="px-5 sm:px-6 py-4 border-b border-[#E5E2D9] dark:border-[#232B3B] flex items-center justify-between shrink-0">
+              <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+                Réouvrir l’année {reopenTargetYear.name}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setReopenTargetYear(null)}
+                disabled={reopenMutation.isPending}
+                aria-label="Fermer"
+                className="min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1.5 rounded-lg cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
-          </label>
 
-          <label
-            className={`flex items-start gap-3 p-3.5 rounded-[var(--radius-md)] border cursor-pointer transition-colors ${
-              reopenTargetStatus === 'ACTIVE'
-                ? 'border-[var(--ui-accent)] bg-[var(--ui-accent-soft)]'
-                : 'border-[var(--ui-border)] hover:bg-[var(--ui-surface-subtle)]'
-            }`}
-          >
-            <input
-              type="radio"
-              name="reopenStatus"
-              value="ACTIVE"
-              checked={reopenTargetStatus === 'ACTIVE'}
-              onChange={() => setReopenTargetStatus('ACTIVE')}
-              className="mt-1 accent-[var(--ui-accent)]"
-            />
-            <div>
-              <p className="text-sm font-semibold text-[var(--ui-text)]">
-                Réouvrir et activer immédiatement
+            <div className="p-5 sm:p-6 space-y-4 overflow-y-auto pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+              <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+                Choisissez l’état cible après réouverture pour autoriser à nouveau les modifications sur les périodes et les données associées.
               </p>
-              <p className="text-xs text-[var(--ui-text-secondary)] mt-0.5">
-                Redevient l’exercice courant de l’établissement.
-                {activeYear && reopenTargetYear && activeYear.id !== reopenTargetYear.id
-                  ? ` L’année « ${activeYear.name} » actuellement active sera clôturée automatiquement.`
-                  : ''}
-              </p>
+
+              <div className="space-y-2.5">
+                <label
+                  className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition-colors ${
+                    reopenTargetStatus === 'DRAFT'
+                      ? 'border-indigo-500 bg-indigo-50/50 dark:bg-indigo-950/30'
+                      : 'border-[#E5E2D9] dark:border-[#252E3F] hover:bg-[#FAF9F5] dark:hover:bg-[#181F2C]'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="reopenStatus"
+                    value="DRAFT"
+                    checked={reopenTargetStatus === 'DRAFT'}
+                    onChange={() => setReopenTargetStatus('DRAFT')}
+                    className="mt-1 accent-indigo-600"
+                  />
+                  <div>
+                    <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                      Remettre en préparation (brouillon)
+                    </p>
+                    <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+                      Ne modifie pas l’année actuellement active. Idéal pour des ajustements ciblés.
+                    </p>
+                  </div>
+                </label>
+
+                <label
+                  className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition-colors ${
+                    reopenTargetStatus === 'ACTIVE'
+                      ? 'border-indigo-500 bg-indigo-50/50 dark:bg-indigo-950/30'
+                      : 'border-[#E5E2D9] dark:border-[#252E3F] hover:bg-[#FAF9F5] dark:hover:bg-[#181F2C]'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="reopenStatus"
+                    value="ACTIVE"
+                    checked={reopenTargetStatus === 'ACTIVE'}
+                    onChange={() => setReopenTargetStatus('ACTIVE')}
+                    className="mt-1 accent-indigo-600"
+                  />
+                  <div>
+                    <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                      Réouvrir et activer immédiatement
+                    </p>
+                    <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+                      Redevient l’exercice courant de l’établissement.
+                      {activeYear && activeYear.id !== reopenTargetYear.id
+                        ? ` L’année « ${activeYear.name} » actuellement active sera clôturée automatiquement.`
+                        : ''}
+                    </p>
+                  </div>
+                </label>
+              </div>
+
+              <div className="pt-4 border-t border-[#E5E2D9] dark:border-[#232B3B] flex flex-col-reverse sm:flex-row sm:justify-end gap-2 sm:gap-3">
+                <button
+                  type="button"
+                  onClick={() => setReopenTargetYear(null)}
+                  disabled={reopenMutation.isPending}
+                  className="px-4 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-sm font-medium text-slate-700 dark:text-slate-200 bg-[#FAF9F5] dark:bg-[#181F2C] border border-[#E5E2D9] dark:border-[#252E3F] rounded-lg hover:bg-[#F0EEE8] dark:hover:bg-[#1E2738] cursor-pointer"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="button"
+                  onClick={() => reopenMutation.mutate()}
+                  disabled={reopenMutation.isPending}
+                  className="px-4 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-sm font-semibold text-white bg-[#11151D] hover:bg-[#1C2331] dark:bg-indigo-600 dark:hover:bg-indigo-500 rounded-lg disabled:opacity-60 cursor-pointer"
+                >
+                  {reopenMutation.isPending ? 'Réouverture...' : 'Confirmer la réouverture'}
+                </button>
+              </div>
             </div>
-          </label>
+          </div>
         </div>
-      </Modal>
+      )}
 
       {/* Delete Academic Year Modal */}
-      <Modal
-        open={Boolean(deleteTargetYear)}
-        onClose={() => {
-          if (!deleteYearMutation.isPending) setDeleteTargetYear(null);
-        }}
-        title={deleteTargetYear ? `Supprimer l’année ${deleteTargetYear.name} ?` : ''}
-        size="md"
-        footer={
-          <>
-            <Button
-              variant="outline"
-              disabled={deleteYearMutation.isPending}
-              onClick={() => setDeleteTargetYear(null)}
-            >
-              Annuler
-            </Button>
-            <Button
-              variant="danger"
-              loading={deleteYearMutation.isPending}
-              disabled={deleteLinkedTotal > 0 && !deleteForceConfirmed}
-              onClick={() =>
-                deleteTargetYear &&
-                deleteYearMutation.mutate({
-                  id: deleteTargetYear.id,
-                  force: deleteLinkedTotal > 0,
-                })
-              }
-            >
-              Supprimer définitivement
-            </Button>
-          </>
-        }
-      >
-        {deleteTargetYear && (
-          <div className="space-y-4">
-            <div className="flex items-center gap-2 text-red-600 dark:text-red-400">
-              <AlertTriangle className="w-4 h-4 shrink-0" />
-              <span className="text-xs font-semibold uppercase tracking-wider">
-                Suppression définitive
-              </span>
+      {deleteTargetYear && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/65 backdrop-blur-[2px] p-0 sm:p-4 animate-fade-in">
+          <div className="w-full max-w-md bg-white dark:bg-[#121721] border-t sm:border border-[#E5E2D9] dark:border-[#232B3B] rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden max-h-[92dvh] flex flex-col animate-slide-up">
+            <div className="px-5 sm:px-6 py-4 border-b border-[#E5E2D9] dark:border-[#232B3B] flex items-center justify-between shrink-0">
+              <div className="flex items-center gap-2 text-red-700 dark:text-red-400">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <h2 className="font-display text-base font-semibold">
+                  Supprimer l’année {deleteTargetYear.name} ?
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDeleteTargetYear(null)}
+                disabled={deleteYearMutation.isPending}
+                aria-label="Fermer"
+                className="min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1.5 rounded-lg cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
 
-            {deleteLinkedTotal > 0 ? (
-              <>
-                <div className="p-3.5 rounded-[var(--radius-md)] bg-red-500/10 border border-red-500/25 text-xs text-red-700 dark:text-red-300 space-y-2">
-                  <p className="font-semibold">
-                    Attention : cette année contient des données scolaires rattachées qui seront définitivement effacées :
-                  </p>
-                  <ul className="grid grid-cols-2 gap-1 font-mono tabular-nums">
-                    <li>• {deleteTargetYear.stats?.classesCount ?? 0} classe(s)</li>
-                    <li>• {deleteTargetYear.stats?.enrollmentsCount ?? 0} inscription(s)</li>
-                    <li>• {deleteTargetYear.stats?.assessmentsCount ?? 0} évaluation(s)</li>
-                    <li>• {deleteTargetYear.stats?.reportCardsCount ?? 0} bulletin(s)</li>
-                    <li>• {deleteTargetYear.stats?.attendanceCount ?? 0} présence(s)</li>
-                    <li>• {deleteTargetYear.terms.length} période(s)</li>
-                  </ul>
-                </div>
+            <div className="p-5 sm:p-6 space-y-4 overflow-y-auto pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+              {deleteLinkedTotal > 0 ? (
+                <>
+                  <div className="p-3.5 rounded-xl bg-red-50/90 dark:bg-red-950/40 border border-red-200 dark:border-red-800/70 text-xs text-red-900 dark:text-red-200 space-y-2">
+                    <p className="font-semibold">
+                      Attention : cette année contient des données scolaires rattachées qui seront définitivement effacées :
+                    </p>
+                    <ul className="grid grid-cols-2 gap-1 font-mono tabular-nums">
+                      <li>• {deleteTargetYear.stats?.classesCount ?? 0} classe(s)</li>
+                      <li>• {deleteTargetYear.stats?.enrollmentsCount ?? 0} inscription(s)</li>
+                      <li>• {deleteTargetYear.stats?.assessmentsCount ?? 0} évaluation(s)</li>
+                      <li>• {deleteTargetYear.stats?.reportCardsCount ?? 0} bulletin(s)</li>
+                      <li>• {deleteTargetYear.stats?.attendanceCount ?? 0} présence(s)</li>
+                      <li>• {deleteTargetYear.terms.length} période(s)</li>
+                    </ul>
+                  </div>
 
-                <label className="flex items-start gap-2.5 text-xs text-[var(--ui-text)] cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={deleteForceConfirmed}
-                    onChange={(e) => setDeleteForceConfirmed(e.target.checked)}
-                    className="mt-0.5 accent-red-600"
-                  />
-                  <span>
-                    Je comprends que toutes les données liées à l’année{' '}
-                    <strong className="font-mono">{deleteTargetYear.name}</strong> seront
-                    définitivement supprimées.
-                  </span>
-                </label>
-              </>
-            ) : (
-              <p className="text-sm text-[var(--ui-text-secondary)] leading-relaxed">
-                Cette année scolaire et ses {deleteTargetYear.terms.length} période(s) ne
-                contiennent aucune classe ni note rattachée. Elle sera définitivement supprimée.
-              </p>
-            )}
+                  <label className="flex items-start gap-2.5 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={deleteForceConfirmed}
+                      onChange={(e) => setDeleteForceConfirmed(e.target.checked)}
+                      className="mt-0.5 accent-red-700"
+                    />
+                    <span>
+                      Je comprends que toutes les données liées à l’année{' '}
+                      <strong className="font-mono">{deleteTargetYear.name}</strong> seront
+                      définitivement supprimées.
+                    </span>
+                  </label>
+                </>
+              ) : (
+                <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+                  Cette année scolaire et ses {deleteTargetYear.terms.length} période(s) ne
+                  contiennent aucune classe ni note rattachée. Elle sera définitivement supprimée.
+                </p>
+              )}
+
+              <div className="pt-4 border-t border-[#E5E2D9] dark:border-[#232B3B] flex flex-col-reverse sm:flex-row sm:justify-end gap-2 sm:gap-3">
+                <button
+                  type="button"
+                  onClick={() => setDeleteTargetYear(null)}
+                  disabled={deleteYearMutation.isPending}
+                  className="px-4 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-sm font-medium text-slate-700 dark:text-slate-200 bg-[#FAF9F5] dark:bg-[#181F2C] border border-[#E5E2D9] dark:border-[#252E3F] rounded-lg hover:bg-[#F0EEE8] dark:hover:bg-[#1E2738] cursor-pointer"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="button"
+                  disabled={
+                    deleteYearMutation.isPending ||
+                    (deleteLinkedTotal > 0 && !deleteForceConfirmed)
+                  }
+                  onClick={() =>
+                    deleteYearMutation.mutate({
+                      id: deleteTargetYear.id,
+                      force: deleteLinkedTotal > 0,
+                    })
+                  }
+                  className="px-4 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-sm font-semibold text-white bg-red-700 hover:bg-red-800 rounded-lg disabled:opacity-50 cursor-pointer"
+                >
+                  {deleteYearMutation.isPending ? 'Suppression...' : 'Supprimer définitivement'}
+                </button>
+              </div>
+            </div>
           </div>
-        )}
-      </Modal>
+        </div>
+      )}
 
       {/* Duplicate / Carry-over Academic Year Modal */}
-      <Modal
-        open={Boolean(duplicateSourceYear)}
-        onClose={() => setDuplicateSourceYear(null)}
-        title={
-          duplicateSourceYear ? `Dupliquer l’année ${duplicateSourceYear.name}` : 'Dupliquer'
-        }
-        subtitle="Préparez rapidement la rentrée suivante en reprenant le calendrier, les classes et les maquettes de matières sans reprendre les notes ni les absences."
-        size="lg"
-        footer={
-          <>
-            <Button variant="outline" onClick={() => setDuplicateSourceYear(null)}>
-              Annuler
-            </Button>
-            <Button
-              type="submit"
-              form="duplicate-year-form"
-              loading={duplicateYearMutation.isPending}
-            >
-              Créer la copie en brouillon
-            </Button>
-          </>
-        }
-      >
-        {duplicateSourceYear && (
-          <form
-            id="duplicate-year-form"
-            onSubmit={duplicateForm.handleSubmit((vals) => duplicateYearMutation.mutate(vals))}
-            className="space-y-4"
-          >
-            <FormField
-              label="Libellé de la nouvelle année"
-              htmlFor="dup-name"
-              required
-              error={duplicateForm.formState.errors.name?.message}
-            >
-              <Input
-                id="dup-name"
-                className="font-mono"
-                hasError={Boolean(duplicateForm.formState.errors.name)}
-                {...duplicateForm.register('name')}
-              />
-            </FormField>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <FormField label="Date de rentrée" htmlFor="dup-start" required>
-                <Input
-                  id="dup-start"
-                  type="date"
-                  className="font-mono"
-                  {...duplicateForm.register('startDate')}
-                />
-              </FormField>
-              <FormField
-                label="Date de fin"
-                htmlFor="dup-end"
-                required
-                error={duplicateForm.formState.errors.endDate?.message}
+      {duplicateSourceYear && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/65 backdrop-blur-[2px] p-0 sm:p-4 animate-fade-in">
+          <div className="w-full max-w-lg bg-white dark:bg-[#121721] border-t sm:border border-[#E5E2D9] dark:border-[#232B3B] rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden max-h-[92dvh] flex flex-col animate-slide-up">
+            <div className="px-5 sm:px-6 py-4 border-b border-[#E5E2D9] dark:border-[#232B3B] flex items-center justify-between shrink-0">
+              <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+                Dupliquer l’année {duplicateSourceYear.name}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setDuplicateSourceYear(null)}
+                aria-label="Fermer"
+                className="min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1.5 rounded-lg cursor-pointer"
               >
-                <Input
-                  id="dup-end"
-                  type="date"
-                  className="font-mono"
-                  hasError={Boolean(duplicateForm.formState.errors.endDate)}
-                  {...duplicateForm.register('endDate')}
-                />
-              </FormField>
+                <X className="w-4 h-4" />
+              </button>
             </div>
 
-            <FormField label="Découpage des périodes" htmlFor="dup-mode">
-              <Select id="dup-mode" {...duplicateForm.register('periodMode')}>
-                <option value="COPY_SHIFTED">Transposer les périodes existantes (+1 an)</option>
-                <option value="TRIMESTER">Générer 3 Trimestres équilibrés</option>
-                <option value="SEMESTER">Générer 2 Semestres équilibrés</option>
-                <option value="NONE">Aucune période</option>
-              </Select>
-            </FormField>
+            <form
+              onSubmit={duplicateForm.handleSubmit((vals) => duplicateYearMutation.mutate(vals))}
+              className="p-5 sm:p-6 space-y-4 overflow-y-auto pb-[max(1.25rem,env(safe-area-inset-bottom))]"
+            >
+              <p className="text-xs text-slate-600 dark:text-slate-400">
+                Préparez rapidement la rentrée suivante en reprenant le calendrier, les classes et les maquettes de matières sans reprendre les notes ni les absences.
+              </p>
 
-            <div className="space-y-2 pt-1">
-              <label className="flex items-start gap-2.5 text-xs text-[var(--ui-text)] cursor-pointer">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Libellé de la nouvelle année
+                </label>
                 <input
-                  type="checkbox"
-                  {...duplicateForm.register('copyClasses')}
-                  className="mt-0.5 accent-[var(--ui-accent)]"
+                  type="text"
+                  {...duplicateForm.register('name')}
+                  className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm font-mono bg-white dark:bg-[#161D29] text-slate-900 dark:text-slate-100 border border-[#DFDBD0] dark:border-[#252E3F] rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
-                <span>
-                  Reconduire les classes actives ({duplicateSourceYear.stats?.classesCount ?? 0}{' '}
-                  classe(s) dans l’année source)
-                </span>
-              </label>
-              <label
-                className={`flex items-start gap-2.5 text-xs ${
-                  copyClassesWatch
-                    ? 'text-[var(--ui-text)] cursor-pointer'
-                    : 'text-[var(--ui-text-secondary)] opacity-60 cursor-not-allowed'
-                }`}
-              >
-                <input
-                  type="checkbox"
-                  disabled={!copyClassesWatch}
-                  {...duplicateForm.register('copyCurriculum')}
-                  className="mt-0.5 accent-[var(--ui-accent)]"
-                />
-                <span>
-                  Reprendre aussi les matières, coefficients et enseignants assignés par classe
-                </span>
-              </label>
-            </div>
-          </form>
-        )}
-      </Modal>
+                {duplicateForm.formState.errors.name && (
+                  <p className="mt-1 text-xs text-red-700 dark:text-red-400">
+                    {duplicateForm.formState.errors.name.message}
+                  </p>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Date de rentrée
+                  </label>
+                  <input
+                    type="date"
+                    {...duplicateForm.register('startDate')}
+                    className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm font-mono bg-white dark:bg-[#161D29] text-slate-900 dark:text-slate-100 border border-[#DFDBD0] dark:border-[#252E3F] rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Date de fin
+                  </label>
+                  <input
+                    type="date"
+                    {...duplicateForm.register('endDate')}
+                    className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm font-mono bg-white dark:bg-[#161D29] text-slate-900 dark:text-slate-100 border border-[#DFDBD0] dark:border-[#252E3F] rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+              </div>
+              {duplicateForm.formState.errors.endDate && (
+                <p className="text-xs text-red-700 dark:text-red-400">
+                  {duplicateForm.formState.errors.endDate.message}
+                </p>
+              )}
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Découpage des périodes
+                </label>
+                <select
+                  {...duplicateForm.register('periodMode')}
+                  className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-[#161D29] text-slate-900 dark:text-slate-100 border border-[#DFDBD0] dark:border-[#252E3F] rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                >
+                  <option value="COPY_SHIFTED">
+                    Transposer les périodes existantes (+1 an)
+                  </option>
+                  <option value="TRIMESTER">Générer 3 Trimestres équilibrés</option>
+                  <option value="SEMESTER">Générer 2 Semestres équilibrés</option>
+                  <option value="NONE">Aucune période</option>
+                </select>
+              </div>
+
+              <div className="space-y-2 pt-1">
+                <label className="flex items-start gap-2.5 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    {...duplicateForm.register('copyClasses')}
+                    className="mt-0.5 accent-indigo-600"
+                  />
+                  <span>
+                    Reconduire les classes actives ({duplicateSourceYear.stats?.classesCount ?? 0}{' '}
+                    classe(s) dans l’année source)
+                  </span>
+                </label>
+                <label
+                  className={`flex items-start gap-2.5 text-xs cursor-pointer ${
+                    copyClassesWatch
+                      ? 'text-slate-700 dark:text-slate-300'
+                      : 'text-slate-400 dark:text-slate-500 cursor-not-allowed'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    disabled={!copyClassesWatch}
+                    {...duplicateForm.register('copyCurriculum')}
+                    className="mt-0.5 accent-indigo-600"
+                  />
+                  <span>
+                    Reprendre aussi les matières, coefficients et enseignants assignés par classe
+                  </span>
+                </label>
+              </div>
+
+              <div className="pt-4 border-t border-[#E5E2D9] dark:border-[#232B3B] flex flex-col-reverse sm:flex-row sm:justify-end gap-2 sm:gap-3">
+                <button
+                  type="button"
+                  onClick={() => setDuplicateSourceYear(null)}
+                  className="px-4 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-sm font-medium text-slate-700 dark:text-slate-200 bg-[#FAF9F5] dark:bg-[#181F2C] border border-[#E5E2D9] dark:border-[#252E3F] rounded-lg hover:bg-[#F0EEE8] dark:hover:bg-[#1E2738] cursor-pointer"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  disabled={duplicateYearMutation.isPending}
+                  className="px-4 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-sm font-semibold text-white bg-[#11151D] hover:bg-[#1C2331] dark:bg-indigo-600 dark:hover:bg-indigo-500 rounded-lg disabled:opacity-60 cursor-pointer"
+                >
+                  {duplicateYearMutation.isPending ? 'Création...' : 'Créer la copie en brouillon'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Generate Terms Modal */}
-      <Modal
-        open={Boolean(generateTermsYear)}
-        onClose={() => setGenerateTermsYear(null)}
-        title={
-          generateTermsYear
-            ? `Générer les périodes (${generateTermsYear.name})`
-            : 'Générer les périodes'
-        }
-        size="md"
-        footer={
-          <>
-            <Button variant="outline" onClick={() => setGenerateTermsYear(null)}>
-              Annuler
-            </Button>
-            <Button
-              loading={generateTermsMutation.isPending}
-              disabled={
-                Boolean(generateTermsYear && generateTermsYear.terms.length > 0) &&
-                !generateReplaceExisting
-              }
-              onClick={() => generateTermsMutation.mutate()}
-            >
-              Générer les périodes
-            </Button>
-          </>
-        }
-      >
-        {generateTermsYear && (
-          <div className="space-y-4">
-            <p className="text-xs text-[var(--ui-text-secondary)]">
-              Découpe automatiquement l’intervalle du{' '}
-              {formatDisplayDate(generateTermsYear.startDate)} au{' '}
-              {formatDisplayDate(generateTermsYear.endDate)} en périodes égales sans chevauchement.
-            </p>
-
-            <FormField label="Modèle de découpage" htmlFor="gen-mode">
-              <Select
-                id="gen-mode"
-                value={generateMode}
-                onChange={(e) => setGenerateMode(e.target.value as 'TRIMESTER' | 'SEMESTER')}
+      {generateTermsYear && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/65 backdrop-blur-[2px] p-0 sm:p-4 animate-fade-in">
+          <div className="w-full max-w-md bg-white dark:bg-[#121721] border-t sm:border border-[#E5E2D9] dark:border-[#232B3B] rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden max-h-[92dvh] flex flex-col animate-slide-up">
+            <div className="px-5 sm:px-6 py-4 border-b border-[#E5E2D9] dark:border-[#232B3B] flex items-center justify-between shrink-0">
+              <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+                Générer les périodes ({generateTermsYear.name})
+              </h2>
+              <button
+                type="button"
+                onClick={() => setGenerateTermsYear(null)}
+                aria-label="Fermer"
+                className="min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1.5 rounded-lg cursor-pointer"
               >
-                <option value="TRIMESTER">3 Trimestres (Trimestre 1, 2 et 3)</option>
-                <option value="SEMESTER">2 Semestres (Semestre 1 et 2)</option>
-              </Select>
-            </FormField>
+                <X className="w-4 h-4" />
+              </button>
+            </div>
 
-            {generateTermsYear.terms.length > 0 && (
-              <label className="flex items-start gap-2.5 text-xs text-[var(--ui-text)] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={generateReplaceExisting}
-                  onChange={(e) => setGenerateReplaceExisting(e.target.checked)}
-                  className="mt-0.5 accent-[var(--ui-accent)]"
-                />
-                <span>
-                  Remplacer les {generateTermsYear.terms.length} période(s) existante(s) (autorisé uniquement s’il n’y a aucune évaluation ni bulletin rattaché).
-                </span>
-              </label>
-            )}
+            <div className="p-5 sm:p-6 space-y-4 overflow-y-auto pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+              <p className="text-xs text-slate-600 dark:text-slate-400">
+                Découpe automatiquement l’intervalle du {formatDisplayDate(generateTermsYear.startDate)} au{' '}
+                {formatDisplayDate(generateTermsYear.endDate)} en périodes égales sans chevauchement.
+              </p>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Modèle de découpage
+                </label>
+                <select
+                  value={generateMode}
+                  onChange={(e) => setGenerateMode(e.target.value as 'TRIMESTER' | 'SEMESTER')}
+                  className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-[#161D29] text-slate-900 dark:text-slate-100 border border-[#DFDBD0] dark:border-[#252E3F] rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                >
+                  <option value="TRIMESTER">3 Trimestres (Trimestre 1, 2 et 3)</option>
+                  <option value="SEMESTER">2 Semestres (Semestre 1 et 2)</option>
+                </select>
+              </div>
+
+              {generateTermsYear.terms.length > 0 && (
+                <label className="flex items-start gap-2.5 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={generateReplaceExisting}
+                    onChange={(e) => setGenerateReplaceExisting(e.target.checked)}
+                    className="mt-0.5 accent-indigo-600"
+                  />
+                  <span>
+                    Remplacer les {generateTermsYear.terms.length} période(s) existante(s) (autorisé uniquement s’il n’y a aucune évaluation ni bulletin rattaché).
+                  </span>
+                </label>
+              )}
+
+              <div className="pt-4 border-t border-[#E5E2D9] dark:border-[#232B3B] flex flex-col-reverse sm:flex-row sm:justify-end gap-2 sm:gap-3">
+                <button
+                  type="button"
+                  onClick={() => setGenerateTermsYear(null)}
+                  className="px-4 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-sm font-medium text-slate-700 dark:text-slate-200 bg-[#FAF9F5] dark:bg-[#181F2C] border border-[#E5E2D9] dark:border-[#252E3F] rounded-lg hover:bg-[#F0EEE8] dark:hover:bg-[#1E2738] cursor-pointer"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="button"
+                  disabled={
+                    generateTermsMutation.isPending ||
+                    (generateTermsYear.terms.length > 0 && !generateReplaceExisting)
+                  }
+                  onClick={() => generateTermsMutation.mutate()}
+                  className="px-4 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-sm font-semibold text-white bg-[#11151D] hover:bg-[#1C2331] dark:bg-indigo-600 dark:hover:bg-indigo-500 rounded-lg disabled:opacity-50 cursor-pointer"
+                >
+                  {generateTermsMutation.isPending ? 'Génération...' : 'Générer les périodes'}
+                </button>
+              </div>
+            </div>
           </div>
-        )}
-      </Modal>
+        </div>
+      )}
 
       <ConfirmModal
         open={Boolean(confirmAction)}

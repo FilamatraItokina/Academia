@@ -2,13 +2,7 @@ import { Building2, KeyRound, Lock, Moon, ShieldCheck, Sun, UserPlus } from 'luc
 import { type FormEvent, useState } from 'react';
 import { AcademiaLogo } from '../../components/brand/AcademiaLogo.tsx';
 import { PWAInstallButton } from '../../components/pwa/PWAInstallButton.tsx';
-import {
-  Button,
-  ErrorBanner,
-  FormField,
-  Input,
-  PaletteSwitcher,
-} from '../../components/ui/index.ts';
+import { ErrorBanner } from '../../components/ui/States.tsx';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { useTheme } from '../../context/ThemeContext.tsx';
 import { isTauri } from '../../lib/tauri.ts';
@@ -96,9 +90,9 @@ export function LoginPage() {
   const displayedError = localValidationError || authError;
 
   return (
-    <div className="min-h-[100dvh] grid lg:grid-cols-12 bg-[var(--ui-canvas)]">
+    <div className="min-h-[100dvh] grid lg:grid-cols-12 bg-[#F7F6F2] dark:bg-[#0B0E14]">
       {/* Left Showcase Panel */}
-      <div className="relative hidden lg:flex lg:col-span-7 flex-col justify-between bg-[#0B1120] overflow-hidden border-r border-white/10">
+      <div className="relative hidden lg:flex lg:col-span-7 flex-col justify-between bg-[#0E131D] overflow-hidden border-r border-white/10">
         {!imageError ? (
           <img
             src="/src/assets/images/campus_architecture_courtyard_1795706846248.jpg"
@@ -108,12 +102,12 @@ export function LoginPage() {
             className="absolute inset-0 w-full h-full object-cover scale-[1.02] saturate-[0.82] contrast-[1.06]"
           />
         ) : (
-          <div className="absolute inset-0 bg-gradient-to-br from-[#0F172A] via-[#0B0E14] to-indigo-950/60 flex items-center justify-center">
+          <div className="absolute inset-0 bg-gradient-to-br from-[#0F172A] via-[#0B0E14] to-[#17389A]/40 flex items-center justify-center">
             <Building2 className="w-24 h-24 text-slate-700" />
           </div>
         )}
 
-        <div className="absolute inset-0 bg-gradient-to-t from-[#070B14] via-[#0B101D]/75 to-[#070B14]/50" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#090C11] via-[#0B101A]/70 to-[#090C11]/45" />
         <div
           className="absolute inset-0 opacity-20"
           style={{
@@ -133,8 +127,8 @@ export function LoginPage() {
 
         <div className="relative z-10 p-10 xl:p-12 space-y-8">
           <div className="max-w-xl">
-            <p className="text-xs font-mono uppercase tracking-[0.16em] text-indigo-300">
-              Plateforme de pilotage académique
+            <p className="text-xs font-mono uppercase tracking-[0.16em] text-amber-300/90">
+              Atelier de pilotage académique
             </p>
             <h1 className="mt-3 font-display text-3xl xl:text-[38px] font-bold text-white leading-[1.12] [text-wrap:balance]">
               L’architecture numérique complète de votre établissement scolaire.
@@ -150,26 +144,32 @@ export function LoginPage() {
               <p className="text-[11px] font-mono uppercase tracking-[0.12em] text-slate-400">
                 Gouvernance
               </p>
-              <p className="mt-1 text-sm font-semibold text-white">8 rôles &amp; RBAC granulaire</p>
+              <p className="mt-1 text-sm font-semibold text-white">
+                8 rôles &amp; RBAC granulaire
+              </p>
             </div>
             <div className="px-5">
               <p className="text-[11px] font-mono uppercase tracking-[0.12em] text-slate-400">
                 Stockage
               </p>
-              <p className="mt-1 text-sm font-semibold text-white">Base SQLite autonome</p>
+              <p className="mt-1 text-sm font-semibold text-white">
+                Base SQLite autonome
+              </p>
             </div>
             <div className="pl-5">
               <p className="text-[11px] font-mono uppercase tracking-[0.12em] text-slate-400">
                 Édition officielle
               </p>
-              <p className="mt-1 text-sm font-semibold text-white">Bulletins PDF &amp; Word</p>
+              <p className="mt-1 text-sm font-semibold text-white">
+                Bulletins PDF &amp; Word
+              </p>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Right Sign-In Panel */}
-      <div className="lg:col-span-5 flex flex-col min-h-[100dvh] px-4 py-5 sm:px-10 sm:py-8 xl:px-14 bg-[var(--ui-canvas)] pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+      {/* Right Sign-In Atelier */}
+      <div className="lg:col-span-5 flex flex-col min-h-[100dvh] px-4 py-5 sm:px-10 sm:py-8 xl:px-14 bg-[#F7F6F2] dark:bg-[#0B0E14] bg-atelier-grid pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
         <div className="flex items-center justify-between lg:justify-end gap-3 mb-6 sm:mb-8">
           <div className="lg:hidden">
             <AcademiaLogo size="sm" subtitle="Gestion scolaire" />
@@ -177,30 +177,27 @@ export function LoginPage() {
 
           <div className="flex items-center gap-2">
             {!inDesktop && <PWAInstallButton compact />}
-            <PaletteSwitcher />
-            <Button
-              variant="secondary"
-              size="sm"
+            <button
+              type="button"
               onClick={toggleTheme}
               aria-label={isDark ? 'Passer en mode clair' : 'Passer en mode sombre'}
               title={isDark ? 'Passer en mode clair' : 'Passer en mode sombre'}
-              leftIcon={
-                isDark ? (
-                  <Sun className="w-3.5 h-3.5 text-amber-400" />
-                ) : (
-                  <Moon className="w-3.5 h-3.5 text-[var(--ui-text-secondary)]" />
-                )
-              }
+              className="inline-flex items-center justify-center gap-1.5 min-h-[38px] sm:min-h-0 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-[#121721] hover:bg-[#F0EEE8] dark:hover:bg-[#19202E] border border-[#E5E2D9] dark:border-[#232B3B] rounded-lg transition-colors cursor-pointer"
             >
-              <span className="hidden sm:inline">{isDark ? 'Clair' : 'Sombre'}</span>
-            </Button>
+              {isDark ? (
+                <Sun className="w-3.5 h-3.5 text-amber-400" />
+              ) : (
+                <Moon className="w-3.5 h-3.5 text-slate-600" />
+              )}
+              <span className="hidden sm:inline">{isDark ? 'Mode clair' : 'Mode sombre'}</span>
+            </button>
           </div>
         </div>
 
         <div className="flex-1 flex items-center justify-center">
           <div className="w-full max-w-[440px]">
-            <div className="bg-[var(--ui-surface)] border border-[var(--ui-border)] rounded-2xl p-6 sm:p-9 shadow-[0_18px_45px_-20px_rgba(15,23,42,0.12)] dark:shadow-[0_18px_45px_-20px_rgba(0,0,0,0.65)]">
-              <div className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-[0.12em] text-indigo-600 dark:text-indigo-400">
+            <div className="bg-white dark:bg-[#121721] border border-[#E5E2D9] dark:border-[#232B3B] rounded-2xl p-6 sm:p-9 shadow-[0_18px_45px_-20px_rgba(15,23,42,0.12)] dark:shadow-[0_18px_45px_-20px_rgba(0,0,0,0.65)]">
+              <div className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-[0.12em] text-indigo-700 dark:text-indigo-400">
                 <ShieldCheck className="w-4 h-4 shrink-0" />
                 <span>
                   {showLocalAuth
@@ -215,10 +212,10 @@ export function LoginPage() {
 
               {showLocalAuth && authMode.needsLocalSetup ? (
                 <>
-                  <h2 className="mt-3.5 font-display text-2xl sm:text-[26px] font-bold text-[var(--ui-text)] leading-tight">
+                  <h2 className="mt-3.5 font-display text-2xl sm:text-[26px] font-bold text-slate-900 dark:text-slate-100 leading-tight">
                     Créer le compte administrateur
                   </h2>
-                  <p className="mt-2 text-sm text-[var(--ui-text-secondary)] leading-relaxed">
+                  <p className="mt-2 text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
                     Premier démarrage détecté. Créez l’administrateur principal qui pilotera
                     l’établissement sur ce poste en toute autonomie.
                   </p>
@@ -231,92 +228,94 @@ export function LoginPage() {
 
                   <form onSubmit={handleLocalSetupSubmit} className="mt-6 space-y-3.5">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <FormField label="Prénom" required htmlFor="setup-firstname">
-                        <Input
-                          id="setup-firstname"
+                      <div>
+                        <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                          Prénom
+                        </label>
+                        <input
                           type="text"
                           required
                           value={firstName}
                           onChange={(e) => setFirstName(e.target.value)}
                           placeholder="Jean"
+                          className="w-full px-3 py-2 text-sm bg-[#FAF9F5] dark:bg-[#181F2C] text-slate-900 dark:text-slate-100 border border-[#E5E2D9] dark:border-[#252E3F] rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
                         />
-                      </FormField>
-                      <FormField label="Nom" required htmlFor="setup-lastname">
-                        <Input
-                          id="setup-lastname"
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                          Nom
+                        </label>
+                        <input
                           type="text"
                           required
                           value={lastName}
                           onChange={(e) => setLastName(e.target.value)}
                           placeholder="Dupont"
+                          className="w-full px-3 py-2 text-sm bg-[#FAF9F5] dark:bg-[#181F2C] text-slate-900 dark:text-slate-100 border border-[#E5E2D9] dark:border-[#252E3F] rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
                         />
-                      </FormField>
+                      </div>
                     </div>
 
-                    <FormField
-                      label="Adresse e-mail administrateur"
-                      required
-                      htmlFor="setup-email"
-                    >
-                      <Input
-                        id="setup-email"
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                        Adresse e-mail administrateur
+                      </label>
+                      <input
                         type="email"
                         required
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
                         placeholder="direction@etablissement.local"
+                        className="w-full px-3 py-2 text-sm bg-[#FAF9F5] dark:bg-[#181F2C] text-slate-900 dark:text-slate-100 border border-[#E5E2D9] dark:border-[#252E3F] rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
                       />
-                    </FormField>
+                    </div>
 
-                    <FormField
-                      label="Mot de passe"
-                      required
-                      hint="8 caractères minimum"
-                      htmlFor="setup-password"
-                    >
-                      <Input
-                        id="setup-password"
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                        Mot de passe (8 caractères minimum)
+                      </label>
+                      <input
                         type="password"
                         required
                         minLength={8}
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
+                        className="w-full px-3 py-2 text-sm bg-[#FAF9F5] dark:bg-[#181F2C] text-slate-900 dark:text-slate-100 border border-[#E5E2D9] dark:border-[#252E3F] rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
                       />
-                    </FormField>
+                    </div>
 
-                    <FormField
-                      label="Confirmer le mot de passe"
-                      required
-                      htmlFor="setup-confirm"
-                    >
-                      <Input
-                        id="setup-confirm"
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                        Confirmer le mot de passe
+                      </label>
+                      <input
                         type="password"
                         required
                         minLength={8}
                         value={confirmPassword}
                         onChange={(e) => setConfirmPassword(e.target.value)}
+                        className="w-full px-3 py-2 text-sm bg-[#FAF9F5] dark:bg-[#181F2C] text-slate-900 dark:text-slate-100 border border-[#E5E2D9] dark:border-[#252E3F] rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
                       />
-                    </FormField>
+                    </div>
 
-                    <Button
+                    <button
                       type="submit"
-                      variant="primary"
-                      size="lg"
-                      loading={loading}
-                      leftIcon={<UserPlus className="w-4 h-4" />}
-                      className="w-full"
+                      disabled={loading}
+                      className="w-full min-h-[46px] flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition-all cursor-pointer disabled:opacity-60"
                     >
-                      {loading ? 'Initialisation en cours...' : 'Créer et ouvrir Académia'}
-                    </Button>
+                      <UserPlus className="w-4 h-4 shrink-0" />
+                      <span>
+                        {loading ? 'Initialisation en cours...' : 'Créer et ouvrir Académia'}
+                      </span>
+                    </button>
                   </form>
                 </>
               ) : showLocalAuth ? (
                 <>
-                  <h2 className="mt-3.5 font-display text-2xl sm:text-[26px] font-bold text-[var(--ui-text)] leading-tight">
+                  <h2 className="mt-3.5 font-display text-2xl sm:text-[26px] font-bold text-slate-900 dark:text-slate-100 leading-tight">
                     Connexion au logiciel local
                   </h2>
-                  <p className="mt-2 text-sm text-[var(--ui-text-secondary)] leading-relaxed">
+                  <p className="mt-2 text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
                     Saisissez votre adresse e-mail et votre mot de passe pour accéder aux données
                     SQLite locales de l’établissement.
                   </p>
@@ -328,53 +327,57 @@ export function LoginPage() {
                   )}
 
                   <form onSubmit={handleLocalLoginSubmit} className="mt-6 space-y-4">
-                    <FormField label="Adresse e-mail" required htmlFor="local-email">
-                      <Input
-                        id="local-email"
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                        Adresse e-mail
+                      </label>
+                      <input
                         type="email"
                         required
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
                         placeholder="direction@etablissement.local"
+                        className="w-full px-3 py-2.5 text-sm bg-[#FAF9F5] dark:bg-[#181F2C] text-slate-900 dark:text-slate-100 border border-[#E5E2D9] dark:border-[#252E3F] rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
                       />
-                    </FormField>
+                    </div>
 
-                    <FormField label="Mot de passe" required htmlFor="local-password">
-                      <Input
-                        id="local-password"
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                        Mot de passe
+                      </label>
+                      <input
                         type="password"
                         required
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
+                        className="w-full px-3 py-2.5 text-sm bg-[#FAF9F5] dark:bg-[#181F2C] text-slate-900 dark:text-slate-100 border border-[#E5E2D9] dark:border-[#252E3F] rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
                       />
-                    </FormField>
+                    </div>
 
-                    <Button
+                    <button
                       type="submit"
-                      variant="primary"
-                      size="lg"
-                      loading={loading}
-                      leftIcon={<Lock className="w-4 h-4" />}
-                      className="w-full"
+                      disabled={loading}
+                      className="w-full min-h-[46px] flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition-all cursor-pointer disabled:opacity-60"
                     >
-                      {loading ? 'Vérification...' : 'Ouvrir la session'}
-                    </Button>
+                      <Lock className="w-4 h-4 shrink-0" />
+                      <span>{loading ? 'Vérification...' : 'Ouvrir la session'}</span>
+                    </button>
                   </form>
 
-                  <div className="mt-6 pt-5 border-t border-[var(--ui-border-subtle)] text-xs text-[var(--ui-text-secondary)] leading-relaxed flex items-start gap-2">
-                    <KeyRound className="w-4 h-4 shrink-0 mt-0.5" />
+                  <div className="mt-6 pt-5 border-t border-[#EAE7DF] dark:border-[#1E2636] text-xs text-slate-500 dark:text-slate-400 leading-relaxed flex items-start gap-2">
+                    <KeyRound className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
                     <p>
-                      Toutes les données (élèves, notes, bulletins, emplois du temps) sont
-                      enregistrées localement dans votre base SQLite sans dépendance internet.
+                      Toutes les données (élèves, notes, bulletins, comptabilité) sont enregistrées
+                      localement dans votre base SQLite sans dépendance internet.
                     </p>
                   </div>
                 </>
               ) : (
                 <>
-                  <h2 className="mt-3.5 font-display text-2xl sm:text-[26px] font-bold text-[var(--ui-text)] leading-tight">
+                  <h2 className="mt-3.5 font-display text-2xl sm:text-[26px] font-bold text-slate-900 dark:text-slate-100 leading-tight">
                     Accéder à l’espace établissement
                   </h2>
-                  <p className="mt-2.5 text-sm text-[var(--ui-text-secondary)] leading-relaxed">
+                  <p className="mt-2.5 text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
                     {authMode.openTestAccess
                       ? 'Connectez-vous avec n’importe quel compte Google pour accéder immédiatement à l’application et évaluer l’ensemble des modules.'
                       : 'Connectez-vous avec votre compte Google autorisé par l’établissement pour ouvrir votre session de travail.'}
@@ -387,32 +390,28 @@ export function LoginPage() {
                   )}
 
                   <div className="mt-7 space-y-3">
-                    <Button
+                    <button
                       type="button"
-                      variant="primary"
-                      size="lg"
-                      loading={loading}
                       onClick={() => signInWithGoogle()}
-                      leftIcon={<GoogleGlyph />}
-                      className="w-full"
+                      disabled={loading}
+                      className="w-full min-h-[48px] flex items-center justify-center gap-3 px-4 py-3 text-sm font-semibold text-white bg-[#11151D] hover:bg-[#1C2331] dark:bg-indigo-600 dark:hover:bg-indigo-500 rounded-xl transition-all active:scale-[0.99] whitespace-nowrap cursor-pointer disabled:opacity-60 shadow-sm"
                     >
-                      {loading ? 'Vérification en cours...' : 'Continuer avec Google'}
-                    </Button>
+                      <GoogleGlyph />
+                      <span>{loading ? 'Vérification en cours...' : 'Continuer avec Google'}</span>
+                    </button>
 
                     {firebaseUser && authError && (
-                      <Button
+                      <button
                         type="button"
-                        variant="secondary"
-                        size="md"
                         onClick={() => signOut()}
-                        className="w-full"
+                        className="w-full min-h-[44px] px-4 py-2.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-[#F7F6F2] dark:bg-[#181F2C] border border-[#E5E2D9] dark:border-[#252E3F] hover:bg-[#EDEAE1] dark:hover:bg-[#1E2738] rounded-xl transition-colors cursor-pointer"
                       >
                         Changer de compte Google ({firebaseUser.email})
-                      </Button>
+                      </button>
                     )}
                   </div>
 
-                  <div className="mt-7 pt-5 border-t border-[var(--ui-border-subtle)] text-xs text-[var(--ui-text-secondary)] leading-relaxed">
+                  <div className="mt-7 pt-5 border-t border-[#EAE7DF] dark:border-[#1E2636] text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
                     <p>
                       {authMode.openTestAccess
                         ? 'Mode test ouvert activé : chaque compte Google connecté obtient automatiquement un accès complet pour tester l’interface et les modules scolaires.'

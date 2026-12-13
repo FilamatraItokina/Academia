@@ -15,7 +15,6 @@ import {
 } from './client/services/offlineCache.ts';
 import { auth } from './lib/firebase.ts';
 import { AcademicYearsPage } from './client/features/academic-years/AcademicYearsPage.tsx';
-import { AttendancePage } from './client/features/attendance/AttendancePage.tsx';
 import { AuditLogsPage } from './client/features/audit/AuditLogsPage.tsx';
 import { LoginPage } from './client/features/auth/LoginPage.tsx';
 import { ClassesPage } from './client/features/classes/ClassesPage.tsx';
@@ -76,7 +75,7 @@ function ProtectedRoute({
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[var(--ui-canvas)] text-sm text-[var(--ui-text-secondary)]">
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950 text-sm text-slate-600 dark:text-slate-300">
         Chargement de votre espace scolaire...
       </div>
     );
@@ -157,14 +156,6 @@ function AppRoutes() {
         element={
           <ProtectedRoute permission="timetables:read">
             <TimetablePage />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/attendance"
-        element={
-          <ProtectedRoute permission="attendance:read">
-            <AttendancePage />
           </ProtectedRoute>
         }
       />

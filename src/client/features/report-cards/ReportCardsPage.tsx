@@ -11,24 +11,13 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { AppLayout } from '../../components/layout/AppLayout.tsx';
+import { DetailDrawer } from '../../components/ui/DetailDrawer.tsx';
 import {
-  Avatar,
-  Badge,
-  Button,
-  Card,
-  CardContent,
   ConfirmModal,
-  DataTable,
-  DetailDrawer,
   EmptyState,
   ErrorBanner,
-  FormField,
-  Input,
-  Select,
   TableSkeleton,
-  Textarea,
-  type DataTableColumn,
-} from '../../components/ui/index.ts';
+} from '../../components/ui/States.tsx';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { useToast } from '../../context/ToastContext.tsx';
 import { initBackendBaseUrl, isTauri, saveBinaryFile } from '../../lib/tauri.ts';
@@ -40,7 +29,6 @@ import type {
   MyReportCardsResponse,
   PaginatedResponse,
   ReportCardDetail,
-  ReportCardItem,
 } from '../../types/api.ts';
 
 const HONOR_MENTIONS = [
@@ -109,6 +97,7 @@ function StaffReportCardsView() {
     termName: string;
   } | null>(null);
 
+  // Drawer editable state
   const [honorMention, setHonorMention] = useState('');
   const [councilRemark, setCouncilRemark] = useState('');
   const [subjectRemarksDraft, setSubjectRemarksDraft] = useState<Record<number, string>>({});
@@ -330,428 +319,421 @@ function StaffReportCardsView() {
   const isClosedYear = currentYear?.status === 'CLOSED';
   const detail = detailQuery.data;
 
-  const columns: DataTableColumn<ReportCardItem>[] = [
-    {
-      key: 'student',
-      header: 'Élève',
-      sortValue: (card) => `${card.studentLastName} ${card.studentFirstName}`,
-      render: (card) => (
-        <div className="flex items-center gap-3">
-          <Avatar firstName={card.studentFirstName} lastName={card.studentLastName} size="sm" />
-          <div>
-            <p className="font-semibold text-[var(--ui-text)]">
-              {card.studentLastName} {card.studentFirstName}
-            </p>
-            <p className="text-xs font-mono text-[var(--ui-text-secondary)]">
-              {card.studentMatricule}
-            </p>
-          </div>
-        </div>
-      ),
-    },
-    {
-      key: 'average',
-      header: 'Moyenne',
-      sortValue: (card) => card.generalAverage ?? -1,
-      render: (card) => (
-        <span className="font-mono font-bold tabular-nums">
-          {card.generalAverage !== null ? (
-            <span
-              className={
-                card.generalAverage >= 10
-                  ? 'text-[var(--ui-text)]'
-                  : 'text-red-600 dark:text-red-400'
-              }
-            >
-              {card.generalAverage.toFixed(2)} / 20
-            </span>
-          ) : (
-            <span className="text-[var(--ui-text-secondary)]">—</span>
-          )}
-        </span>
-      ),
-    },
-    {
-      key: 'rank',
-      header: 'Rang',
-      sortValue: (card) => card.rank ?? 9999,
-      render: (card) => (
-        <span className="font-mono text-xs text-[var(--ui-text-secondary)] tabular-nums">
-          {card.rank !== null ? `${card.rank}e / ${card.totalStudents}` : '—'}
-        </span>
-      ),
-    },
-    {
-      key: 'attendance',
-      header: 'Assiduité',
-      sortValue: (card) => card.absencesCount,
-      render: (card) => (
-        <span className="font-mono text-xs text-[var(--ui-text-secondary)] tabular-nums">
-          {card.absencesCount} abs. · {card.latesCount} ret.
-        </span>
-      ),
-    },
-    {
-      key: 'mention',
-      header: 'Mention',
-      sortValue: (card) => card.honorMention || '',
-      render: (card) => (
-        <span className="text-xs text-[var(--ui-text-secondary)]">
-          {card.honorMention || '—'}
-        </span>
-      ),
-    },
-    {
-      key: 'status',
-      header: 'Statut',
-      sortValue: (card) => (card.status === 'VALIDATED' ? 1 : 0),
-      render: (card) =>
-        card.status === 'VALIDATED' ? (
-          <Badge variant="success" icon={<CheckCircle2 className="w-3 h-3" />}>
-            Validé
-          </Badge>
-        ) : (
-          <Badge variant="warning">Brouillon</Badge>
-        ),
-    },
-    {
-      key: 'actions',
-      header: 'Actions',
-      align: 'right',
-      render: (card) => (
-        <div
-          className="inline-flex items-center gap-1.5 whitespace-nowrap"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <Button size="xs" variant="outline" onClick={() => setSelectedCardId(card.id)}>
-            Appréciations
-          </Button>
-          <Button
-            size="xs"
-            variant="secondary"
-            loading={downloadingKey === `${card.id}-pdf`}
-            leftIcon={<Download className="w-3.5 h-3.5" />}
-            onClick={() =>
-              handleDownloadFile(card.id, 'pdf', card.studentMatricule, card.termName)
-            }
-          >
-            PDF
-          </Button>
-          <Button
-            size="xs"
-            variant="outline"
-            loading={downloadingKey === `${card.id}-docx`}
-            leftIcon={<FileText className="w-3.5 h-3.5" />}
-            onClick={() =>
-              handleDownloadFile(card.id, 'docx', card.studentMatricule, card.termName)
-            }
-          >
-            Word
-          </Button>
-          {canManage && !isClosedYear && card.status === 'DRAFT' && (
-            <Button
-              size="xs"
-              variant="ghost"
-              className="text-red-600 dark:text-red-400 hover:bg-red-500/10"
-              aria-label={`Supprimer le bulletin de ${card.studentFirstName} ${card.studentLastName}`}
-              title="Supprimer le bulletin brouillon"
-              onClick={() =>
-                setDeleteCardTarget({
-                  id: card.id,
-                  studentName: `${card.studentFirstName} ${card.studentLastName}`,
-                  termName: card.termName,
-                })
-              }
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-            </Button>
-          )}
-        </div>
-      ),
-    },
-  ];
-
-  const primaryAction =
-    canManage && !isClosedYear && selectedClassId > 0 && selectedTermId > 0 ? (
-      <Button
-        size="sm"
-        variant="primary"
-        loading={generateMutation.isPending}
-        leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
-        onClick={() => generateMutation.mutate()}
-      >
-        Générer / Actualiser les bulletins
-      </Button>
-    ) : undefined;
-
   return (
     <AppLayout
-      title="Bulletins scolaires · Export PDF & Word"
-      subtitle="Consolidez les moyennes et absences par trimestre, rédigez les appréciations du conseil de classe, validez les bulletins et exportez-les au format PDF ou Word (.docx)."
-      actions={primaryAction}
+      headerAction={
+        canManage && !isClosedYear && selectedClassId > 0 && selectedTermId > 0 ? (
+          <button
+            type="button"
+            disabled={generateMutation.isPending}
+            onClick={() => generateMutation.mutate()}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
+          >
+            <RefreshCw
+              className={`w-3.5 h-3.5 ${generateMutation.isPending ? 'animate-spin' : ''}`}
+            />
+            Générer / Actualiser les bulletins
+          </button>
+        ) : undefined
+      }
     >
-      <div className="space-y-5">
-        <Card>
-          <CardContent className="p-4 flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 flex-1">
-              <FormField label="Année scolaire" htmlFor="rc-year">
-                <Select
-                  id="rc-year"
-                  controlSize="sm"
-                  value={selectedYearId}
-                  onChange={(e) => setSelectedYearId(Number(e.target.value))}
-                >
-                  {years.map((y) => (
-                    <option key={y.id} value={y.id}>
-                      {y.name} {y.status === 'ACTIVE' ? '(Active)' : ''}
-                    </option>
-                  ))}
-                </Select>
-              </FormField>
+      <div className="space-y-6">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">
+            Bulletins scolaires · Export PDF & Word
+          </h1>
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+            Consolidez les moyennes et absences par trimestre, rédigez les appréciations du conseil de classe, validez les bulletins et exportez-les au format PDF ou Word (.docx).
+          </p>
+        </div>
 
-              <FormField label="Période" htmlFor="rc-term">
-                <Select
-                  id="rc-term"
-                  controlSize="sm"
-                  value={selectedTermId}
-                  onChange={(e) => setSelectedTermId(Number(e.target.value))}
-                  disabled={termsForYear.length === 0}
-                >
-                  {termsForYear.length === 0 ? (
-                    <option value={0}>Aucune période</option>
-                  ) : (
-                    termsForYear.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name}
-                      </option>
-                    ))
-                  )}
-                </Select>
-              </FormField>
-
-              <FormField label="Classe" htmlFor="rc-class">
-                <Select
-                  id="rc-class"
-                  controlSize="sm"
-                  value={selectedClassId}
-                  onChange={(e) => setSelectedClassId(Number(e.target.value))}
-                  disabled={filteredClasses.length === 0}
-                >
-                  {filteredClasses.length === 0 ? (
-                    <option value={0}>Aucune classe</option>
-                  ) : (
-                    filteredClasses.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name} — {c.levelName}
-                      </option>
-                    ))
-                  )}
-                </Select>
-              </FormField>
+        {/* Sélecteurs Année / Période / Classe */}
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg p-4 flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 lg:flex lg:flex-wrap items-end gap-3 sm:gap-4 w-full lg:w-auto">
+            <div>
+              <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                Année scolaire
+              </label>
+              <select
+                value={selectedYearId}
+                onChange={(e) => setSelectedYearId(Number(e.target.value))}
+                className="w-full lg:w-auto px-3 py-2 sm:py-1.5 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md text-slate-800 dark:text-slate-200"
+              >
+                {years.map((y) => (
+                  <option key={y.id} value={y.id}>
+                    {y.name} {y.status === 'ACTIVE' ? '(Active)' : ''}
+                  </option>
+                ))}
+              </select>
             </div>
 
-            {canManage && !isClosedYear && data && data.stats.draftCount > 0 && (
-              <Button
-                size="sm"
-                variant="secondary"
-                className="text-emerald-700 dark:text-emerald-300 border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/15 shrink-0"
-                loading={validateAllMutation.isPending}
-                leftIcon={<ShieldCheck className="w-4 h-4" />}
-                onClick={() => validateAllMutation.mutate()}
+            <div>
+              <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                Période
+              </label>
+              <select
+                value={selectedTermId}
+                onChange={(e) => setSelectedTermId(Number(e.target.value))}
+                disabled={termsForYear.length === 0}
+                className="w-full lg:w-auto px-3 py-2 sm:py-1.5 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md text-slate-800 dark:text-slate-200"
               >
-                Valider les {data.stats.draftCount} brouillon(s)
-              </Button>
-            )}
-          </CardContent>
-        </Card>
+                {termsForYear.length === 0 ? (
+                  <option value={0}>Aucune période</option>
+                ) : (
+                  termsForYear.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))
+                )}
+              </select>
+            </div>
 
-        {data && data.items.length > 0 && (
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-            <Card>
-              <CardContent className="p-4">
-                <p className="text-xs font-medium text-[var(--ui-text-secondary)]">
-                  Bulletins générés
-                </p>
-                <p className="mt-1 text-xl sm:text-2xl font-bold text-[var(--ui-text)] font-mono tabular-nums">
-                  {data.stats.totalCards}
-                </p>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardContent className="p-4">
-                <p className="text-xs font-medium text-[var(--ui-text-secondary)]">
-                  Validés / Publiés
-                </p>
-                <p className="mt-1 text-xl sm:text-2xl font-bold text-emerald-600 dark:text-emerald-400 font-mono tabular-nums">
-                  {data.stats.validatedCount}
-                </p>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardContent className="p-4">
-                <p className="text-xs font-medium text-[var(--ui-text-secondary)]">En brouillon</p>
-                <p className="mt-1 text-xl sm:text-2xl font-bold text-amber-600 dark:text-amber-400 font-mono tabular-nums">
-                  {data.stats.draftCount}
-                </p>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardContent className="p-4">
-                <p className="text-xs font-medium text-[var(--ui-text-secondary)]">
-                  Moyenne générale classe
-                </p>
-                <p className="mt-1 text-xl sm:text-2xl font-bold text-[var(--ui-accent)] font-mono tabular-nums">
-                  {data.stats.classAverage !== null
-                    ? `${data.stats.classAverage.toFixed(2)} / 20`
-                    : '—'}
-                </p>
-              </CardContent>
-            </Card>
+            <div>
+              <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                Classe
+              </label>
+              <select
+                value={selectedClassId}
+                onChange={(e) => setSelectedClassId(Number(e.target.value))}
+                disabled={filteredClasses.length === 0}
+                className="w-full lg:w-auto px-3 py-2 sm:py-1.5 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md text-slate-900 dark:text-slate-100 font-medium lg:min-w-[200px]"
+              >
+                {filteredClasses.length === 0 ? (
+                  <option value={0}>Aucune classe</option>
+                ) : (
+                  filteredClasses.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} — {c.levelName}
+                    </option>
+                  ))
+                )}
+              </select>
+            </div>
           </div>
-        )}
 
-        {classCardsQuery.isError ? (
-          <ErrorBanner
-            message="Impossible de charger les bulletins de cette classe."
-            onRetry={() => classCardsQuery.refetch()}
-          />
-        ) : (
-          <DataTable
-            rows={data?.items ?? []}
-            columns={columns}
-            getRowKey={(card) => card.id}
-            isLoading={classCardsQuery.isLoading}
-            skeletonRows={5}
-            onRowClick={(card) => setSelectedCardId(card.id)}
-            emptyTitle="Aucun bulletin généré pour cette classe et période"
-            emptyDescription="Générez les bulletins pour calculer automatiquement les moyennes pondérées, le classement et le relevé d’assiduité de chaque élève."
-            emptyAction={
-              canManage && !isClosedYear && selectedClassId > 0 && selectedTermId > 0 ? (
-                <Button
-                  size="sm"
-                  loading={generateMutation.isPending}
-                  leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
+          {canManage && !isClosedYear && data && data.stats.draftCount > 0 && (
+            <button
+              type="button"
+              disabled={validateAllMutation.isPending}
+              onClick={() => validateAllMutation.mutate()}
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-xs font-medium text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/70 hover:bg-emerald-100 dark:hover:bg-emerald-950/70 rounded-md cursor-pointer shrink-0"
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              Valider les {data.stats.draftCount} brouillon(s)
+            </button>
+          )}
+        </div>
+
+        {/* Corps principal */}
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg overflow-hidden">
+          {classCardsQuery.isLoading ? (
+            <div className="p-6">
+              <TableSkeleton rows={5} cols={6} />
+            </div>
+          ) : classCardsQuery.isError ? (
+            <div className="p-6">
+              <ErrorBanner
+                message="Impossible de charger les bulletins de cette classe."
+                onRetry={() => classCardsQuery.refetch()}
+              />
+            </div>
+          ) : !data || data.items.length === 0 ? (
+            <div className="p-10 text-center">
+              <FileText className="w-7 h-7 text-slate-400 mx-auto" />
+              <h2 className="mt-2.5 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                Aucun bulletin généré pour cette classe et période
+              </h2>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+                Générez les bulletins pour calculer automatiquement les moyennes pondérées, le classement et le relevé d’assiduité de chaque élève.
+              </p>
+              {canManage && !isClosedYear && selectedClassId > 0 && selectedTermId > 0 && (
+                <button
+                  type="button"
+                  disabled={generateMutation.isPending}
                   onClick={() => generateMutation.mutate()}
+                  className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md cursor-pointer"
                 >
+                  <RefreshCw className="w-3.5 h-3.5" />
                   Générer les bulletins maintenant
-                </Button>
-              ) : undefined
-            }
-            renderMobileCard={(card) => (
-              <div className="space-y-3">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <Avatar
-                      firstName={card.studentFirstName}
-                      lastName={card.studentLastName}
-                      size="sm"
-                    />
-                    <div className="min-w-0">
-                      <p className="font-semibold text-[var(--ui-text)] truncate">
-                        {card.studentLastName} {card.studentFirstName}
-                      </p>
-                      <p className="text-xs font-mono text-[var(--ui-text-secondary)]">
-                        {card.studentMatricule}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="text-right font-mono tabular-nums shrink-0">
-                    {card.generalAverage !== null ? (
-                      <p
-                        className={`text-sm font-bold ${
-                          card.generalAverage >= 10
-                            ? 'text-[var(--ui-text)]'
-                            : 'text-red-600 dark:text-red-400'
-                        }`}
-                      >
-                        {card.generalAverage.toFixed(2)} / 20
-                      </p>
-                    ) : (
-                      <p className="text-sm text-[var(--ui-text-secondary)]">—</p>
-                    )}
-                    <p className="text-[11px] text-[var(--ui-text-secondary)]">
-                      {card.rank !== null ? `${card.rank}e / ${card.totalStudents}` : 'Non classé'}
-                    </p>
-                  </div>
+                </button>
+              )}
+            </div>
+          ) : (
+            <>
+              <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 dark:divide-slate-800 border-b border-slate-200 dark:border-slate-700/80 bg-slate-50/40 dark:bg-slate-800/30">
+                <div className="p-4 sm:px-6 sm:py-4">
+                  <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Bulletins générés</p>
+                  <p className="mt-1 text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
+                    {data.stats.totalCards}
+                  </p>
                 </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <div className="text-[var(--ui-text-secondary)] font-mono tabular-nums">
-                    {card.absencesCount} abs. · {card.latesCount} ret.
-                    {card.honorMention ? (
-                      <span className="font-sans text-[var(--ui-text)]">
-                        {' '}
-                        · {card.honorMention}
-                      </span>
-                    ) : null}
-                  </div>
-                  {card.status === 'VALIDATED' ? (
-                    <Badge variant="success" icon={<CheckCircle2 className="w-3 h-3" />}>
-                      Validé
-                    </Badge>
-                  ) : (
-                    <Badge variant="warning">Brouillon</Badge>
-                  )}
+                <div className="p-4 sm:px-6 sm:py-4">
+                  <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Validés / Publiés</p>
+                  <p className="mt-1 text-xl sm:text-2xl font-bold text-emerald-700 dark:text-emerald-400 font-mono tabular-nums">
+                    {data.stats.validatedCount}
+                  </p>
                 </div>
-
-                <div
-                  className="flex flex-wrap items-center gap-2 pt-1"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="flex-1"
-                    onClick={() => setSelectedCardId(card.id)}
-                  >
-                    Appréciations
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    loading={downloadingKey === `${card.id}-pdf`}
-                    leftIcon={<Download className="w-3.5 h-3.5" />}
-                    onClick={() =>
-                      handleDownloadFile(card.id, 'pdf', card.studentMatricule, card.termName)
-                    }
-                  >
-                    PDF
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    loading={downloadingKey === `${card.id}-docx`}
-                    leftIcon={<FileText className="w-3.5 h-3.5" />}
-                    onClick={() =>
-                      handleDownloadFile(card.id, 'docx', card.studentMatricule, card.termName)
-                    }
-                  >
-                    Word
-                  </Button>
-                  {canManage && !isClosedYear && card.status === 'DRAFT' && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="text-red-600 dark:text-red-400"
-                      aria-label={`Supprimer le bulletin de ${card.studentFirstName} ${card.studentLastName}`}
-                      onClick={() =>
-                        setDeleteCardTarget({
-                          id: card.id,
-                          studentName: `${card.studentFirstName} ${card.studentLastName}`,
-                          termName: card.termName,
-                        })
-                      }
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </Button>
-                  )}
+                <div className="p-4 sm:px-6 sm:py-4">
+                  <p className="text-xs font-medium text-slate-500 dark:text-slate-400">En brouillon</p>
+                  <p className="mt-1 text-xl sm:text-2xl font-bold text-amber-700 dark:text-amber-400 font-mono tabular-nums">
+                    {data.stats.draftCount}
+                  </p>
+                </div>
+                <div className="p-4 sm:px-6 sm:py-4">
+                  <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Moyenne générale classe</p>
+                  <p className="mt-1 text-xl sm:text-2xl font-bold text-indigo-700 dark:text-indigo-300 font-mono tabular-nums">
+                    {data.stats.classAverage !== null
+                      ? `${data.stats.classAverage.toFixed(2)} / 20`
+                      : '—'}
+                  </p>
                 </div>
               </div>
-            )}
-          />
-        )}
+
+              {/* Mobile report cards list */}
+              <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+                {data.items.map((card) => (
+                  <div key={card.id} className="p-4 space-y-2.5">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="font-semibold text-slate-900 dark:text-slate-100 truncate">
+                          {card.studentLastName} {card.studentFirstName}
+                        </p>
+                        <p className="text-xs font-mono text-slate-500 dark:text-slate-400">
+                          {card.studentMatricule}
+                        </p>
+                      </div>
+                      <div className="text-right font-mono tabular-nums shrink-0">
+                        {card.generalAverage !== null ? (
+                          <p
+                            className={`text-sm font-bold ${
+                              card.generalAverage >= 10
+                                ? 'text-slate-900 dark:text-slate-100'
+                                : 'text-red-700 dark:text-red-400'
+                            }`}
+                          >
+                            {card.generalAverage.toFixed(2)} / 20
+                          </p>
+                        ) : (
+                          <p className="text-sm text-slate-400">—</p>
+                        )}
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                          {card.rank !== null ? `${card.rank}e / ${card.totalStudents}` : 'Non classé'}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div className="text-slate-600 dark:text-slate-400 font-mono tabular-nums">
+                        {card.absencesCount} abs. · {card.latesCount} ret.
+                        {card.honorMention ? (
+                          <span className="font-sans text-slate-700 dark:text-slate-300">
+                            {' '}
+                            · {card.honorMention}
+                          </span>
+                        ) : null}
+                      </div>
+                      <div>
+                        {card.status === 'VALIDATED' ? (
+                          <span className="inline-flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-400">
+                            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                            Validé
+                          </span>
+                        ) : (
+                          <span className="text-amber-700 dark:text-amber-400 font-medium">Brouillon</span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedCardId(card.id)}
+                        className="flex-1 px-2.5 py-2 min-h-[40px] text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-md cursor-pointer"
+                      >
+                        Appréciations
+                      </button>
+                      <button
+                        type="button"
+                        disabled={downloadingKey === `${card.id}-pdf`}
+                        onClick={() =>
+                          handleDownloadFile(
+                            card.id,
+                            'pdf',
+                            card.studentMatricule,
+                            card.termName
+                          )
+                        }
+                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[40px] text-xs font-medium text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/70 hover:bg-indigo-100 dark:hover:bg-indigo-950/80 rounded-md cursor-pointer disabled:opacity-50"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        PDF
+                      </button>
+                      <button
+                        type="button"
+                        disabled={downloadingKey === `${card.id}-docx`}
+                        onClick={() =>
+                          handleDownloadFile(
+                            card.id,
+                            'docx',
+                            card.studentMatricule,
+                            card.termName
+                          )
+                        }
+                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[40px] text-xs font-medium text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800/70 hover:bg-sky-100 dark:hover:bg-sky-950/80 rounded-md cursor-pointer disabled:opacity-50"
+                      >
+                        <FileText className="w-3.5 h-3.5" />
+                        Word
+                      </button>
+                      {canManage && !isClosedYear && card.status === 'DRAFT' && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDeleteCardTarget({
+                              id: card.id,
+                              studentName: `${card.studentFirstName} ${card.studentLastName}`,
+                              termName: card.termName,
+                            })
+                          }
+                          aria-label={`Supprimer le bulletin de ${card.studentFirstName} ${card.studentLastName}`}
+                          className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center px-2.5 py-2 text-xs font-medium text-red-700 dark:text-red-400 bg-white dark:bg-slate-900 border border-red-200 dark:border-red-800/70 hover:bg-red-50 dark:hover:bg-red-950/50 rounded-md cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop report cards table */}
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/50 text-xs font-medium text-slate-600 dark:text-slate-400">
+                      <th className="py-3 px-6">Élève</th>
+                      <th className="py-3 px-4">Moyenne</th>
+                      <th className="py-3 px-4">Rang</th>
+                      <th className="py-3 px-4">Assiduité</th>
+                      <th className="py-3 px-4">Mention</th>
+                      <th className="py-3 px-4">Statut</th>
+                      <th className="py-3 px-6 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
+                    {data.items.map((card) => (
+                      <tr key={card.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/50">
+                        <td className="py-3.5 px-6">
+                          <p className="font-semibold text-slate-900 dark:text-slate-100">
+                            {card.studentLastName} {card.studentFirstName}
+                          </p>
+                          <p className="text-xs font-mono text-slate-500 dark:text-slate-400">
+                            {card.studentMatricule}
+                          </p>
+                        </td>
+                        <td className="py-3.5 px-4 font-mono font-bold tabular-nums">
+                          {card.generalAverage !== null ? (
+                            <span
+                              className={
+                                card.generalAverage >= 10 ? 'text-slate-900 dark:text-slate-100' : 'text-red-700 dark:text-red-400'
+                              }
+                            >
+                              {card.generalAverage.toFixed(2)} / 20
+                            </span>
+                          ) : (
+                            <span className="text-slate-400">—</span>
+                          )}
+                        </td>
+                        <td className="py-3.5 px-4 font-mono text-xs text-slate-700 dark:text-slate-300 tabular-nums">
+                          {card.rank !== null ? `${card.rank}e / ${card.totalStudents}` : '—'}
+                        </td>
+                        <td className="py-3.5 px-4 font-mono text-xs text-slate-600 dark:text-slate-400 tabular-nums">
+                          {card.absencesCount} abs. · {card.latesCount} ret.
+                        </td>
+                        <td className="py-3.5 px-4 text-xs text-slate-700 dark:text-slate-300">
+                          {card.honorMention || '—'}
+                        </td>
+                        <td className="py-3.5 px-4 text-xs whitespace-nowrap">
+                          {card.status === 'VALIDATED' ? (
+                            <span className="inline-flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-400">
+                              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                              Validé
+                            </span>
+                          ) : (
+                            <span className="text-amber-700 dark:text-amber-400 font-medium">Brouillon</span>
+                          )}
+                        </td>
+                        <td className="py-3.5 px-6 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedCardId(card.id)}
+                              className="px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded cursor-pointer"
+                            >
+                              Appréciations
+                            </button>
+                            <button
+                              type="button"
+                              disabled={downloadingKey === `${card.id}-pdf`}
+                              onClick={() =>
+                                handleDownloadFile(
+                                  card.id,
+                                  'pdf',
+                                  card.studentMatricule,
+                                  card.termName
+                                )
+                              }
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/70 hover:bg-indigo-100 dark:hover:bg-indigo-950/80 rounded cursor-pointer disabled:opacity-50"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                              PDF
+                            </button>
+                            <button
+                              type="button"
+                              disabled={downloadingKey === `${card.id}-docx`}
+                              onClick={() =>
+                                handleDownloadFile(
+                                  card.id,
+                                  'docx',
+                                  card.studentMatricule,
+                                  card.termName
+                                )
+                              }
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800/70 hover:bg-sky-100 dark:hover:bg-sky-950/80 rounded cursor-pointer disabled:opacity-50"
+                            >
+                              <FileText className="w-3.5 h-3.5" />
+                              Word
+                            </button>
+                            {canManage && !isClosedYear && card.status === 'DRAFT' && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setDeleteCardTarget({
+                                    id: card.id,
+                                    studentName: `${card.studentFirstName} ${card.studentLastName}`,
+                                    termName: card.termName,
+                                  })
+                                }
+                                aria-label={`Supprimer le bulletin de ${card.studentFirstName} ${card.studentLastName}`}
+                                title="Supprimer le bulletin brouillon"
+                                className="inline-flex items-center justify-center p-1.5 text-red-700 dark:text-red-400 bg-white dark:bg-slate-900 border border-red-200 dark:border-red-800/70 hover:bg-red-50 dark:hover:bg-red-950/50 rounded cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+        </div>
       </div>
 
+      {/* Tiroir détail & appréciations du bulletin */}
       <DetailDrawer
         open={selectedCardId !== null}
         onClose={() => setSelectedCardId(null)}
@@ -770,65 +752,62 @@ function StaffReportCardsView() {
         footer={
           detail ? (
             <>
-              <Button
-                size="sm"
-                variant="secondary"
-                loading={downloadingKey === `${detail.id}-pdf`}
-                leftIcon={<Download className="w-3.5 h-3.5" />}
+              <button
+                type="button"
+                disabled={downloadingKey === `${detail.id}-pdf`}
                 onClick={() =>
                   handleDownloadFile(detail.id, 'pdf', detail.studentMatricule, detail.termName)
                 }
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-xs font-medium text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/70 hover:bg-indigo-100 dark:hover:bg-indigo-950/80 rounded-md cursor-pointer disabled:opacity-50"
               >
+                <Download className="w-3.5 h-3.5" />
                 PDF
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                loading={downloadingKey === `${detail.id}-docx`}
-                leftIcon={<FileText className="w-3.5 h-3.5" />}
+              </button>
+              <button
+                type="button"
+                disabled={downloadingKey === `${detail.id}-docx`}
                 onClick={() =>
                   handleDownloadFile(detail.id, 'docx', detail.studentMatricule, detail.termName)
                 }
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-xs font-medium text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800/70 hover:bg-sky-100 dark:hover:bg-sky-950/80 rounded-md cursor-pointer disabled:opacity-50"
               >
+                <FileText className="w-3.5 h-3.5" />
                 Word (.docx)
-              </Button>
+              </button>
 
               {canManage && !isClosedYear && (
-                <Button
-                  size="sm"
-                  variant={detail.status === 'VALIDATED' ? 'outline' : 'secondary'}
-                  className={
-                    detail.status === 'VALIDATED'
-                      ? ''
-                      : 'text-emerald-700 dark:text-emerald-300 border-emerald-500/30 bg-emerald-500/10'
-                  }
-                  loading={statusToggleMutation.isPending}
-                  leftIcon={
-                    detail.status === 'VALIDATED' ? (
-                      <Unlock className="w-3.5 h-3.5" />
-                    ) : (
-                      <Lock className="w-3.5 h-3.5" />
-                    )
-                  }
+                <button
+                  type="button"
+                  disabled={statusToggleMutation.isPending}
                   onClick={() =>
                     statusToggleMutation.mutate({
                       id: detail.id,
                       action: detail.status === 'VALIDATED' ? 'reopen' : 'validate',
                     })
                   }
+                  className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-xs font-medium rounded-md cursor-pointer ${
+                    detail.status === 'VALIDATED'
+                      ? 'text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70'
+                      : 'text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/70 hover:bg-emerald-100 dark:hover:bg-emerald-950/70'
+                  }`}
                 >
-                  {detail.status === 'VALIDATED'
-                    ? 'Repasser en brouillon'
-                    : 'Valider le bulletin'}
-                </Button>
+                  {detail.status === 'VALIDATED' ? (
+                    <>
+                      <Unlock className="w-3.5 h-3.5" />
+                      Repasser en brouillon
+                    </>
+                  ) : (
+                    <>
+                      <Lock className="w-3.5 h-3.5" />
+                      Valider le bulletin
+                    </>
+                  )}
+                </button>
               )}
 
               {canManage && !isClosedYear && detail.status === 'DRAFT' && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="text-red-600 dark:text-red-400"
-                  leftIcon={<Trash2 className="w-3.5 h-3.5" />}
+                <button
+                  type="button"
                   onClick={() =>
                     setDeleteCardTarget({
                       id: detail.id,
@@ -836,20 +815,22 @@ function StaffReportCardsView() {
                       termName: detail.termName,
                     })
                   }
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-xs font-medium text-red-700 dark:text-red-400 bg-white dark:bg-slate-900 border border-red-200 dark:border-red-800/70 hover:bg-red-50 dark:hover:bg-red-950/50 rounded-md cursor-pointer"
                 >
+                  <Trash2 className="w-3.5 h-3.5" />
                   Supprimer
-                </Button>
+                </button>
               )}
 
               {detail.status === 'DRAFT' && !isClosedYear && (
-                <Button
-                  size="sm"
-                  variant="primary"
-                  loading={saveDetailMutation.isPending}
+                <button
+                  type="button"
+                  disabled={saveDetailMutation.isPending}
                   onClick={() => saveDetailMutation.mutate()}
+                  className="px-4 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md cursor-pointer disabled:opacity-60"
                 >
-                  Enregistrer
-                </Button>
+                  {saveDetailMutation.isPending ? 'Enregistrement...' : 'Enregistrer'}
+                </button>
               )}
             </>
           ) : undefined
@@ -862,31 +843,31 @@ function StaffReportCardsView() {
         ) : (
           <div className="space-y-5">
             {detail.status === 'VALIDATED' && (
-              <div className="px-4 py-3 bg-emerald-500/10 border border-emerald-500/25 rounded-[var(--radius-md)] text-xs text-emerald-700 dark:text-emerald-300">
+              <div className="px-4 py-3 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/70 rounded-md text-xs text-emerald-900 dark:text-emerald-200">
                 Bulletin validé et verrouillé — visible dans l’espace élève et parent.
               </div>
             )}
 
-            <div className="divide-y divide-[var(--ui-border-subtle)] border border-[var(--ui-border)] rounded-[var(--radius-md)]">
+            <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-700/80 rounded-md">
               {detail.subjects.map((sub) => (
                 <div key={sub.classSubjectId} className="p-3.5 space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Badge variant="primary" className="font-mono">
+                    <div>
+                      <span className="font-mono text-xs font-semibold text-indigo-700 dark:text-indigo-300 mr-2">
                         {sub.subjectCode}
-                      </Badge>
-                      <span className="text-sm font-semibold text-[var(--ui-text)]">
+                      </span>
+                      <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                         {sub.subjectName}
                       </span>
-                      <span className="text-xs text-[var(--ui-text-secondary)]">
+                      <span className="ml-2 text-xs text-slate-500 dark:text-slate-400">
                         coeff. {sub.coefficient}
                       </span>
                     </div>
                     <div className="font-mono text-xs tabular-nums text-right shrink-0">
-                      <span className="font-bold text-[var(--ui-text)]">
+                      <span className="font-bold text-slate-900 dark:text-slate-100">
                         {sub.subjectAverage !== null ? `${sub.subjectAverage.toFixed(2)}` : '—'}
                       </span>
-                      <span className="text-[var(--ui-text-secondary)]">
+                      <span className="text-slate-400">
                         {' '}
                         / cl.{' '}
                         {sub.classSubjectAverage !== null
@@ -895,8 +876,8 @@ function StaffReportCardsView() {
                       </span>
                     </div>
                   </div>
-                  <Input
-                    controlSize="sm"
+                  <input
+                    type="text"
                     disabled={detail.status === 'VALIDATED' || isClosedYear}
                     value={subjectRemarksDraft[sub.classSubjectId] ?? ''}
                     onChange={(e) =>
@@ -906,37 +887,44 @@ function StaffReportCardsView() {
                       }))
                     }
                     placeholder="Appréciation du professeur dans la matière..."
+                    className="w-full px-2.5 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 text-xs text-slate-900 dark:text-slate-100 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-1 focus:ring-indigo-500 disabled:opacity-70"
                   />
                 </div>
               ))}
             </div>
 
-            <div className="space-y-4 pt-3 border-t border-[var(--ui-border)]">
-              <FormField label="Distinction / Mention du conseil" htmlFor="rc-mention">
-                <Select
-                  id="rc-mention"
+            <div className="space-y-3 pt-2 border-t border-slate-200 dark:border-slate-700/80">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Distinction / Mention du conseil
+                </label>
+                <select
                   disabled={!canManage || detail.status === 'VALIDATED' || isClosedYear}
                   value={honorMention}
                   onChange={(e) => setHonorMention(e.target.value)}
+                  className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md disabled:bg-slate-100 dark:disabled:bg-slate-800/70"
                 >
                   {HONOR_MENTIONS.map((m) => (
                     <option key={m || 'none'} value={m}>
                       {m || 'Aucune mention particulière'}
                     </option>
                   ))}
-                </Select>
-              </FormField>
+                </select>
+              </div>
 
-              <FormField label="Appréciation générale du conseil de classe" htmlFor="rc-remark">
-                <Textarea
-                  id="rc-remark"
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Appréciation générale du conseil de classe
+                </label>
+                <textarea
                   rows={3}
                   disabled={!canManage || detail.status === 'VALIDATED' || isClosedYear}
                   value={councilRemark}
                   onChange={(e) => setCouncilRemark(e.target.value)}
                   placeholder="Bilan trimestriel, attitude en classe et conseils..."
+                  className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md disabled:bg-slate-100 dark:disabled:bg-slate-800/70"
                 />
-              </FormField>
+              </div>
             </div>
           </div>
         )}
@@ -994,43 +982,51 @@ function StudentParentReportCardsView() {
   };
 
   return (
-    <AppLayout
-      title="Bulletins scolaires officiels"
-      subtitle="Consultez et téléchargez au format PDF ou Word (.docx) les bulletins validés par le conseil de classe."
-    >
-      {query.isLoading ? (
-        <TableSkeleton rows={4} cols={4} />
-      ) : query.isError ? (
-        <ErrorBanner
-          message="Impossible de charger vos bulletins scolaires."
-          onRetry={() => query.refetch()}
-        />
-      ) : !query.data || query.data.items.length === 0 ? (
-        <EmptyState
-          title="Aucun bulletin validé disponible"
-          description="Vos bulletins trimestriels apparaîtront ici dès leur validation officielle par la direction."
-        />
-      ) : (
-        <Card>
-          <div className="divide-y divide-[var(--ui-border-subtle)]">
+    <AppLayout>
+      <div className="space-y-6">
+        <div>
+          <p className="text-xs font-medium text-indigo-700 dark:text-indigo-300">Espace Scolarité</p>
+          <h1 className="mt-1 text-2xl font-bold text-slate-900 dark:text-slate-100">
+            Bulletins scolaires officiels
+          </h1>
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+            Consultez et téléchargez au format PDF ou Word (.docx) les bulletins validés par le conseil de classe.
+          </p>
+        </div>
+
+        {query.isLoading ? (
+          <TableSkeleton rows={4} cols={4} />
+        ) : query.isError ? (
+          <ErrorBanner
+            message="Impossible de charger vos bulletins scolaires."
+            onRetry={() => query.refetch()}
+          />
+        ) : !query.data || query.data.items.length === 0 ? (
+          <EmptyState
+            title="Aucun bulletin validé disponible"
+            description="Vos bulletins trimestriels apparaîtront ici dès leur validation officielle par la direction."
+          />
+        ) : (
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg divide-y divide-slate-200 dark:divide-slate-800">
             {query.data.items.map((card) => (
               <div
                 key={card.id}
                 className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
               >
-                <div className="space-y-1.5">
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--ui-text-secondary)]">
-                    <Badge variant="primary">{card.termName}</Badge>
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                    <span className="font-semibold text-indigo-700 dark:text-indigo-300">{card.termName}</span>
+                    <span>·</span>
                     <span>{card.academicYearName}</span>
                     <span>·</span>
                     <span>{card.className}</span>
                   </div>
-                  <h2 className="text-base font-semibold text-[var(--ui-text)]">
+                  <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
                     {card.studentLastName} {card.studentFirstName}
                   </h2>
-                  <p className="text-xs text-[var(--ui-text-secondary)] font-mono tabular-nums">
+                  <p className="text-xs text-slate-600 dark:text-slate-400 font-mono tabular-nums">
                     Moyenne :{' '}
-                    <strong className="text-[var(--ui-text)]">
+                    <strong>
                       {card.generalAverage !== null
                         ? `${card.generalAverage.toFixed(2)} / 20`
                         : '—'}
@@ -1039,39 +1035,39 @@ function StudentParentReportCardsView() {
                     {card.honorMention ? ` · ${card.honorMention}` : ''}
                   </p>
                   {card.councilRemark && (
-                    <p className="text-xs text-[var(--ui-text-secondary)]">{card.councilRemark}</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">{card.councilRemark}</p>
                   )}
                 </div>
 
                 <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
-                  <Button
-                    size="sm"
-                    variant="primary"
-                    loading={downloadingKey === `${card.id}-pdf`}
-                    leftIcon={<Download className="w-3.5 h-3.5" />}
+                  <button
+                    type="button"
+                    disabled={downloadingKey === `${card.id}-pdf`}
                     onClick={() =>
                       handleDownload(card.id, 'pdf', card.studentMatricule, card.termName)
                     }
+                    className="inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md whitespace-nowrap cursor-pointer disabled:opacity-50"
                   >
+                    <Download className="w-3.5 h-3.5 shrink-0" />
                     Télécharger PDF
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    loading={downloadingKey === `${card.id}-docx`}
-                    leftIcon={<FileText className="w-3.5 h-3.5" />}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={downloadingKey === `${card.id}-docx`}
                     onClick={() =>
                       handleDownload(card.id, 'docx', card.studentMatricule, card.termName)
                     }
+                    className="inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-xs font-medium text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800/70 hover:bg-sky-100 dark:hover:bg-sky-950/80 rounded-md whitespace-nowrap cursor-pointer disabled:opacity-50"
                   >
+                    <FileText className="w-3.5 h-3.5 shrink-0" />
                     Télécharger Word
-                  </Button>
+                  </button>
                 </div>
               </div>
             ))}
           </div>
-        </Card>
-      )}
+        )}
+      </div>
     </AppLayout>
   );
 }
