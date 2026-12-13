@@ -16,13 +16,16 @@ datas = [
 binaries = []
 hiddenimports = [
     "sqlite3",
-    "webview",
+    "tkinter",
+    "tkinter.ttk",
+    "tkinter.filedialog",
+    "tkinter.messagebox",
     "reportlab",
     "docx",
     "lxml",
 ]
 
-for pkg in ("webview", "reportlab", "docx"):
+for pkg in ("reportlab", "docx"):
     try:
         pkg_datas, pkg_bins, pkg_hidden = collect_all(pkg)
         datas += pkg_datas

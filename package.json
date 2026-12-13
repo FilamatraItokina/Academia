@@ -1,0 +1,13 @@
+{
+  "name": "academia-desktop",
+  "private": true,
+  "version": "2.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "node preview.mjs",
+    "start": "node preview.mjs",
+    "build": "python3 -m compileall -q main.py academia",
+    "lint": "python3 -m compileall -q main.py academia tests_py",
+    "test": "python3 -m unittest discover -s tests_py -v"
+  }
+}

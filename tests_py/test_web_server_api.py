@@ -347,6 +347,29 @@ class WebServerApiTests(unittest.TestCase):
         else:
             self.assertEqual(st, 400)
 
+        if importlib.util.find_spec("reportlab") is not None:
+            st, zip_pdf_bytes, zip_ct = self._raw(
+                "GET", f"/api/report-cards/export-batch?class_id={cid}&term_id={term_id}&fmt=pdf", token=token
+            )
+            self.assertEqual(st, 200)
+            self.assertIn("application/zip", zip_ct)
+            self.assertTrue(zip_pdf_bytes.startswith(b"PK"))
+        else:
+            from unittest.mock import patch as mock_patch
+
+            def _fake_pdf(detail: dict[str, Any], target: Path | str) -> Path:
+                p = Path(target)
+                p.write_bytes(b"%PDF-1.4\n%fake\n")
+                return p
+
+            with mock_patch("academia.services.report_card_service.export_report_card_pdf_to_path", side_effect=_fake_pdf):
+                st, zip_pdf_bytes, zip_ct = self._raw(
+                    "GET", f"/api/report-cards/export-batch?class_id={cid}&term_id={term_id}&fmt=pdf", token=token
+                )
+                self.assertEqual(st, 200)
+                self.assertIn("application/zip", zip_ct)
+                self.assertTrue(zip_pdf_bytes.startswith(b"PK"))
+
         st, reopened = self._api("POST", f"/api/report-cards/{rc_id}/reopen", body={}, token=token)
         self.assertEqual(st, 200)
         self.assertEqual(reopened["status"], "DRAFT")

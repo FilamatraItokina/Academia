@@ -92,16 +92,20 @@ export async function renderReportCards(container, { actor }) {
       );
     }
 
-    if (hasNativeBridge() && cards.length && selectedClassId && selectedTermId) {
+    if (cards.length && selectedClassId && selectedTermId) {
       actions.push(
         el('button', {
           type: 'button',
           className: 'btn',
           onClick: async () => {
             const r = await saveExport({
-              bridgeCall: (b, tok) => b.save_report_cards_batch(tok, Number(selectedClassId), Number(selectedTermId), 'pdf'),
+              bridgeCall: hasNativeBridge()
+                ? (b, tok) => b.save_report_cards_batch(tok, Number(selectedClassId), Number(selectedTermId), 'pdf')
+                : null,
+              httpPath: `/api/report-cards/export-batch?class_id=${selectedClassId}&term_id=${selectedTermId}&fmt=pdf`,
+              fallbackFilename: `bulletins_classe_${selectedClassId}_periode_${selectedTermId}_pdf.zip`,
             });
-            if (!r?.cancelled) showToast(`${r.count} bulletin(s) PDF exporté(s).`, 'success');
+            if (!r?.cancelled) showToast('Archive ZIP des bulletins PDF téléchargée.', 'success');
           },
         }, icon('download', 14), 'Lot PDF'),
         el('button', {
@@ -109,9 +113,13 @@ export async function renderReportCards(container, { actor }) {
           className: 'btn',
           onClick: async () => {
             const r = await saveExport({
-              bridgeCall: (b, tok) => b.save_report_cards_batch(tok, Number(selectedClassId), Number(selectedTermId), 'docx'),
+              bridgeCall: hasNativeBridge()
+                ? (b, tok) => b.save_report_cards_batch(tok, Number(selectedClassId), Number(selectedTermId), 'docx')
+                : null,
+              httpPath: `/api/report-cards/export-batch?class_id=${selectedClassId}&term_id=${selectedTermId}&fmt=docx`,
+              fallbackFilename: `bulletins_classe_${selectedClassId}_periode_${selectedTermId}_docx.zip`,
             });
-            if (!r?.cancelled) showToast(`${r.count} bulletin(s) Word exporté(s).`, 'success');
+            if (!r?.cancelled) showToast('Archive ZIP des bulletins Word téléchargée.', 'success');
           },
         }, icon('download', 14), 'Lot Word'),
       );

@@ -104,6 +104,7 @@ from academia.services.guardian_service import (
 )
 from academia.services.report_card_service import (
     delete_report_card,
+    export_class_report_cards_zip,
     export_single_report_card,
     generate_class_report_cards,
     get_report_card_detail,
@@ -191,10 +192,14 @@ def _parse_bool(value: str | None, default: bool = False) -> bool:
     return str(value).strip().lower() in {"1", "true", "yes", "oui"}
 
 
+class _ReusableHTTPServer(ThreadingHTTPServer):
+    allow_reuse_address = True
+
+
 class AcademiaLocalServer:
     """Serveur HTTP multithread local pour l'interface HTML/CSS/JS d'Académia."""
 
-    def __init__(self, db_path: Path | str | None = None, port: int = 0) -> None:
+    def __init__(self, db_path: Path | str | None = None, port: int = 0, host: str = "127.0.0.1") -> None:
         self.db_path = db_path
         init_database(self.db_path)
         self.launch_token = secrets.token_urlsafe(24)
@@ -203,6 +208,7 @@ class AcademiaLocalServer:
         self._httpd: ThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
         self._requested_port = port
+        self._host = host
 
     @property
     def port(self) -> int:
@@ -236,6 +242,14 @@ class AcademiaLocalServer:
             self.invalidate_session(token)
             return None
         return actor
+
+    def switch_database(self, new_db_path: Path | str) -> Path:
+        """Bascule le serveur local vers une autre base SQLite et invalide les sessions actives."""
+        resolved = init_database(new_db_path)
+        self.db_path = resolved
+        with self._sessions_lock:
+            self._sessions.clear()
+        return resolved
 
     def start(self) -> str:
         if self._httpd is not None:
@@ -1158,6 +1172,27 @@ class AcademiaLocalServer:
                             self._send_json(200, reopen_report_card(rc_id, actor, server_ref.db_path))
                         return
 
+                    if method == "GET" and path == "/api/report-cards/export-batch":
+                        actor.require_permission("report_cards:read")
+                        cid = _parse_int(q1("class_id"))
+                        tid = _parse_int(q1("term_id"))
+                        if not cid or not tid:
+                            raise ValidationError("class_id et term_id requis.")
+                        fmt = (q1("fmt", "pdf") or "pdf").lower()
+                        zip_bytes, archive_name, exported_count = export_class_report_cards_zip(
+                            cid, tid, fmt, actor, server_ref.db_path
+                        )
+                        self._send_bytes(
+                            200,
+                            zip_bytes,
+                            "application/zip",
+                            {
+                                "Content-Disposition": f'attachment; filename="{archive_name}"',
+                                "X-Export-Count": str(exported_count),
+                            },
+                        )
+                        return
+
                     m = re.fullmatch(r"/api/report-cards/(\d+)/export", path)
                     if m and method == "GET":
                         rc_id = int(m.group(1))
@@ -1318,6 +1353,9 @@ class AcademiaLocalServer:
 
             def do_GET(self) -> None:
                 path = urlparse(self.path).path
+                if path == "/healthz":
+                    self._send_json(200, {"status": "ok", "database": "sqlite"})
+                    return
                 if path.startswith("/api/"):
                     self._handle_api("GET")
                 else:
@@ -1332,7 +1370,7 @@ class AcademiaLocalServer:
             def do_DELETE(self) -> None:
                 self._handle_api("DELETE")
 
-        self._httpd = ThreadingHTTPServer(("127.0.0.1", self._requested_port), _RequestHandler)
+        self._httpd = _ReusableHTTPServer((self._host, self._requested_port), _RequestHandler)
         self._thread = threading.Thread(target=self._httpd.serve_forever, daemon=True)
         self._thread.start()
         return self.base_url

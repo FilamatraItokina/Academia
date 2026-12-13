@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import io
 import re
 import sqlite3
+import tempfile
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -596,3 +599,29 @@ def export_class_report_cards_batch(
             details={"format": ext, "count": len(exported_paths), "dir": str(folder)},
         )
     return exported_paths
+
+
+def export_class_report_cards_zip(
+    class_id: int,
+    term_id: int,
+    fmt: str,
+    actor: ActorContext,
+    db_path: Path | str | None = None,
+) -> tuple[bytes, str, int]:
+    fmt_clean = fmt.lower().strip()
+    ext = "pdf" if fmt_clean == "pdf" else "docx"
+    with tempfile.TemporaryDirectory() as tmpdir:
+        paths = export_class_report_cards_batch(
+            class_id=class_id,
+            term_id=term_id,
+            output_dir=tmpdir,
+            fmt=ext,
+            actor=actor,
+            db_path=db_path,
+        )
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            for p in paths:
+                zf.write(p, arcname=p.name)
+        archive_name = f"bulletins_classe_{class_id}_periode_{term_id}_{ext}.zip"
+        return buf.getvalue(), archive_name, len(paths)

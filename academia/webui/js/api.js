@@ -1,4 +1,4 @@
-// Client API local & passerelle pywebview (jeton applicatif + session Bearer en mémoire).
+// Client API local hors ligne (jeton applicatif + session Bearer en mémoire).
 
 let sessionToken = null;
 
