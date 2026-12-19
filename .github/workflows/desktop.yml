@@ -9,9 +9,6 @@ on:
 permissions:
   contents: write
 
-env:
-  NODE_VERSION: '22.23.4'
-
 jobs:
   build:
     name: Build ${{ matrix.name }}
@@ -20,18 +17,26 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: Windows x64
+          - name: Linux amd64 (.deb, .AppImage)
+            os: ubuntu-24.04
+            artifact: academia-linux-amd64
+            build_cmd: bun run electron:build:linux:x64
+          - name: Linux arm64 (.deb, .AppImage)
+            os: ubuntu-24.04-arm
+            artifact: academia-linux-arm64
+            build_cmd: bun run electron:build:linux:arm64
+          - name: Windows amd64 (.exe setup + portable)
             os: windows-latest
-            target: x86_64-pc-windows-msvc
-          - name: Linux x64
-            os: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
-          - name: macOS Intel
-            os: macos-13
-            target: x86_64-apple-darwin
-          - name: macOS Apple Silicon
+            artifact: academia-windows-amd64
+            build_cmd: bun run electron:build:win:x64
+          - name: Windows arm64 (.exe setup + portable)
+            os: windows-11-arm
+            artifact: academia-windows-arm64
+            build_cmd: bun run electron:build:win:arm64
+          - name: macOS arm64 (.dmg, .zip)
             os: macos-14
-            target: aarch64-apple-darwin
+            artifact: academia-macos-arm64
+            build_cmd: bun run electron:build:mac:arm64
 
     steps:
       - name: Checkout
@@ -41,48 +46,58 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version-file: .node-version
-          cache: npm
 
-      - name: Install Linux dependencies
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - name: Install Linux packaging tools
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+          sudo apt-get install -y dpkg fakeroot
 
-      - name: Install Rust target
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
 
-      - name: Install JavaScript dependencies
-        run: npm ci
+      - name: Ensure Electron binary is present
+        run: node node_modules/electron/install.js
 
-      - name: Build installer
-        run: npm run tauri:build
+      - name: Build desktop packages
+        run: ${{ matrix.build_cmd }}
         env:
-          ACADEMIA_NODE_VERSION: ${{ env.NODE_VERSION }}
-          TAURI_ENV_TARGET_TRIPLE: ${{ matrix.target }}
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
 
       - name: Upload installer artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: academia-${{ matrix.target }}
+          name: ${{ matrix.artifact }}
           path: |
-            src-tauri/target/release/bundle/**/*.msi
-            src-tauri/target/release/bundle/**/*.exe
-            src-tauri/target/release/bundle/**/*.dmg
-            src-tauri/target/release/bundle/**/*.deb
-            src-tauri/target/release/bundle/**/*.AppImage
+            release/*.deb
+            release/*.AppImage
+            release/*.exe
+            release/*.dmg
+            release/*.zip
           if-no-files-found: error
 
+  release:
+    name: Publish GitHub Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download all desktop artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: List release assets
+        run: ls -lh artifacts
+
       - name: Publish release assets
-        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: |
-            src-tauri/target/release/bundle/**/*.msi
-            src-tauri/target/release/bundle/**/*.exe
-            src-tauri/target/release/bundle/**/*.dmg
-            src-tauri/target/release/bundle/**/*.deb
-            src-tauri/target/release/bundle/**/*.AppImage
+          files: artifacts/*
           generate_release_notes: true

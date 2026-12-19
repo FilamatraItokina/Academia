@@ -28,24 +28,60 @@ win:
     - target: nsis
       arch:
         - x64
+        - arm64
     - target: portable
       arch:
         - x64
+        - arm64
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
   shortcutName: Académia
+  artifactName: academia-${version}-win-${arch}-setup.${ext}
+portable:
+  artifactName: academia-${version}-win-${arch}-portable.${ext}
+linux:
+  icon: electron/icons/icon.png
+  executableName: academia
+  maintainer: Académia <contact@academia.local>
+  vendor: Académia
+  synopsis: Gestion scolaire modulaire avec base SQLite locale
+  description: Application de gestion scolaire multi-plateforme (élèves, classes, notes, bulletins, emplois du temps et présences) avec base de données SQLite embarquée.
+  category: Education
+  artifactName: academia-${version}-linux-${arch}.${ext}
+  target:
+    - target: deb
+      arch:
+        - x64
+        - arm64
+    - target: AppImage
+      arch:
+        - x64
+        - arm64
+deb:
+  packageName: academia
+  depends:
+    - libgtk-3-0
+    - libnotify4
+    - libnss3
+    - libxss1
+    - libxtst6
+    - xdg-utils
+    - libatspi2.0-0
+    - libuuid1
+    - libsecret-1-0
 mac:
   icon: electron/icons/icon.icns
   category: public.app-category.education
+  artifactName: academia-${version}-mac-${arch}.${ext}
   target:
-    - dmg
-    - zip
-linux:
-  icon: electron/icons/icon.png
-  category: Education
-  target:
-    - AppImage
-    - deb
+    - target: dmg
+      arch:
+        - arm64
+        - x64
+    - target: zip
+      arch:
+        - arm64
+        - x64

@@ -1,54 +1,61 @@
-# Installation desktop d’Académia
+# Installation desktop d’Académia (Electron + SQLite)
 
-Académia peut être distribué comme application desktop Tauri pour Windows, macOS et Linux. Le paquet contient l’interface, le serveur local et le runtime Node.js requis : l’utilisateur final n’a donc pas besoin d’installer Node.js, Docker ou PostgreSQL.
+Académia est distribué comme application desktop **Electron.js** autonome avec une base de données **SQLite** embarquée. L’utilisateur final n’a besoin d’installer ni Node.js, ni Rust, ni Docker, ni PostgreSQL.
 
-## Générer un paquet local
+## Formats et architectures générés
 
-Depuis la racine du projet :
+| Plateforme | Architecture | Paquets générés |
+| --- | --- | --- |
+| Linux | `amd64` (`x64`) | `.deb`, `.AppImage` |
+| Linux | `arm64` | `.deb`, `.AppImage` |
+| Windows | `amd64` (`x64`) | `.exe` (installateur NSIS + portable) |
+| Windows | `arm64` | `.exe` (installateur NSIS + portable) |
+| macOS | `arm64` | `.dmg`, `.zip` |
 
-```bash
-npm ci
-npm run tauri:build
-```
+Les fichiers produits se trouvent dans le dossier `release/` et incluent l’architecture dans leur nom (`x64` ou `arm64`).
 
-Le paquet généré se trouve dans `src-tauri/target/release/bundle/`. Le build télécharge automatiquement le runtime Node.js adapté à la cible et l’intègre dans `resources/server`.
+## Génération automatique via GitHub Actions
 
-Pour choisir une version précise du runtime :
+Le workflow `.github/workflows/desktop.yml` compile automatiquement chaque cible sur un runner natif (afin d’embarquer le bon binaire natif SQLite `@libsql/client` pour `amd64` et `arm64`) :
 
-```bash
-ACADEMIA_NODE_VERSION=22.23.4 npm run tauri:build
-```
-
-Sous PowerShell :
-
-```powershell
-$env:ACADEMIA_NODE_VERSION = "22.23.4"
-npm run tauri:build
-```
-
-## Formats produits
-
-- Windows : installateur `.msi` et exécutable `.exe` selon la configuration Tauri.
-- macOS : image disque `.dmg`.
-- Linux : paquet `.deb` et/ou AppImage selon la cible et les outils installés.
-
-Un paquet doit être généré pour chaque système et architecture. Un installateur Windows ne fonctionne pas sur macOS ou Linux.
-
-## Génération automatique
-
-Le workflow `.github/workflows/desktop.yml` construit automatiquement les installateurs Windows x64, Linux x64, macOS Intel et macOS Apple Silicon lorsqu’il est lancé manuellement. Il publie également les fichiers dans une Release GitHub lorsqu’un tag au format `v1.0.0` est poussé.
-
-Exemple :
+- **Lancement manuel** : ouvrez l’onglet *Actions* → *Desktop installers* → *Run workflow*, puis téléchargez les artefacts produits.
+- **Publication automatique (Release GitHub)** : poussez un tag de version :
 
 ```bash
 git tag v1.0.0
 git push origin v1.0.0
 ```
 
-## Authentification et données
+Une Release GitHub unique est créée automatiquement avec tous les paquets `.deb`, `.AppImage`, `.exe`, `.dmg` et `.zip`.
 
-L’application desktop utilise une base SQLite locale dans le dossier de données de l’application. L’authentification Google/Firebase nécessite une connexion Internet. Une sauvegarde régulière des données est recommandée avant toute mise à jour ou désinstallation.
+## Génération locale
 
-## Signature des installateurs
+Installez les dépendances avec Bun (ou npm) puis lancez la commande correspondant à votre machine :
 
-Les paquets fonctionnent sans signature, mais Windows et macOS peuvent afficher un avertissement de sécurité. Avant une distribution publique, il faudra ajouter les certificats de signature Windows et macOS dans les secrets GitHub Actions, puis configurer la signature Tauri.
+```bash
+bun install --frozen-lockfile
+
+# Linux
+bun run electron:build:linux:x64
+bun run electron:build:linux:arm64
+
+# Windows
+bun run electron:build:win:x64
+bun run electron:build:win:arm64
+
+# macOS Apple Silicon
+bun run electron:build:mac:arm64
+```
+
+> Les binaires SQLite natifs (`@libsql/client`) dépendent du système et de l’architecture de compilation. Utilisez la machine correspondante ou le workflow GitHub Actions pour produire les paquets multi-architectures.
+
+## Développement local
+
+```bash
+npm run electron:dev
+```
+
+## Données et signature
+
+- La base SQLite locale (`academia.db`) est stockée dans le dossier de données utilisateur de l’application et créée automatiquement au premier lancement.
+- Les paquets fonctionnent sans certificat de signature, mais Windows et macOS peuvent afficher un avertissement lors de la première ouverture tant qu’aucun certificat de signature n’est configuré dans les secrets GitHub Actions.
