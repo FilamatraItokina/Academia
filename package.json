@@ -1,5 +1,5 @@
 {
-  "name": "react-example",
+  "name": "academia",
   "private": true,
   "version": "1.0.0",
   "description": "Application de gestion scolaire multi-plateforme (Electron + SQLite).",
