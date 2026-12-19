@@ -199,6 +199,7 @@ async function startEmbeddedBackend(requestedPort) {
   process.env.PORT = String(requestedPort);
   process.env.ACADEMIA_DESKTOP_ELECTRON = 'true';
   process.env.ACADEMIA_ELECTRON_EMBEDDED = 'true';
+  process.env.LOCAL_SINGLE_PC_MODE = 'true';
   process.env.SQLITE_DB_PATH = resolvedDbPath;
   process.env.ACADEMIA_MIGRATIONS_DIR = path.join(process.resourcesPath, 'drizzle');
 
