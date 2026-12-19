@@ -3,7 +3,9 @@ import {
   BorderStyle,
   convertMillimetersToTwip,
   Document,
+  ImageRun,
   Packer,
+  PageOrientation,
   Paragraph,
   ShadingType,
   Table,
@@ -13,81 +15,56 @@ import {
   VerticalAlign,
   WidthType,
 } from 'docx';
+import { renderProgressionChartPng } from './progression-chart.png.ts';
+import type { SchoolHeaderInfo } from './report-card.pdf.ts';
 import type { ReportCardDetail } from './report-card.types.ts';
 
-interface SchoolHeaderInfo {
-  schoolName: string;
-  address: string;
-  phone: string;
-  email: string;
+const NO_BORDER = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
+const THIN_SLATE_BORDER = { style: BorderStyle.SINGLE, size: 4, color: 'CBD5E1' };
+const SOFT_ROW_BORDER = { style: BorderStyle.SINGLE, size: 4, color: 'E2E8F0' };
+const SUMMARY_BORDER = { style: BorderStyle.SINGLE, size: 6, color: '94A3B8' };
+const CUT_BORDER = { style: BorderStyle.DASHED, size: 6, color: 'CBD5E1' };
+
+function compactText(text: string, size: number, opts?: { bold?: boolean; color?: string; italics?: boolean }) {
+  return new TextRun({
+    text,
+    size,
+    bold: opts?.bold,
+    italics: opts?.italics,
+    color: opts?.color ?? '0F172A',
+    font: 'Calibri',
+  });
 }
 
-const NO_BORDER = {
-  style: BorderStyle.NONE,
-  size: 0,
-  color: 'FFFFFF',
-};
-
-const THIN_SLATE_BORDER = {
-  style: BorderStyle.SINGLE,
-  size: 4,
-  color: 'CBD5E1',
-};
-
-const SOFT_ROW_BORDER = {
-  style: BorderStyle.SINGLE,
-  size: 4,
-  color: 'E2E8F0',
-};
-
-const SUMMARY_BORDER = {
-  style: BorderStyle.SINGLE,
-  size: 6,
-  color: '94A3B8',
-};
-
-export async function buildReportCardDocxBuffer(
+function buildHalfReportCardContent(
   detail: ReportCardDetail,
-  school: SchoolHeaderInfo
-): Promise<Buffer> {
-  const usableWidthDxa = convertMillimetersToTwip(180); // A4 (210mm) - 2*15mm margins
-  const halfWidthDxa = Math.floor(usableWidthDxa / 2);
+  school: SchoolHeaderInfo,
+  halfWidthDxa: number,
+  includeMiniChart: boolean
+): Array<Paragraph | Table> {
+  const displaySchoolName = (school.appName?.trim() || school.schoolName || 'Académia').toUpperCase();
+  const cohortText = detail.cohortLabel || detail.levelName;
+  const cohortAvg = detail.cohortAverage ?? detail.classAverage;
 
-  // Header Banner
   const headerTable = new Table({
-    width: { size: usableWidthDxa, type: WidthType.DXA },
-    columnWidths: [Math.round(usableWidthDxa * 0.62), Math.round(usableWidthDxa * 0.38)],
+    width: { size: halfWidthDxa, type: WidthType.DXA },
+    columnWidths: [Math.round(halfWidthDxa * 0.62), halfWidthDxa - Math.round(halfWidthDxa * 0.62)],
     rows: [
       new TableRow({
         children: [
           new TableCell({
             shading: { type: ShadingType.CLEAR, color: 'auto', fill: '0F172A' },
             borders: { top: NO_BORDER, bottom: NO_BORDER, left: NO_BORDER, right: NO_BORDER },
-            margins: { top: 140, bottom: 140, left: 180, right: 120 },
-            verticalAlign: VerticalAlign.CENTER,
+            margins: { top: 90, bottom: 90, left: 110, right: 60 },
             children: [
-              new Paragraph({
-                spacing: { after: 60 },
-                children: [
-                  new TextRun({
-                    text: school.schoolName.toUpperCase(),
-                    bold: true,
-                    size: 26,
-                    color: 'FFFFFF',
-                    font: 'Calibri',
-                  }),
-                ],
-              }),
+              new Paragraph({ children: [compactText(displaySchoolName, 18, { bold: true, color: 'FFFFFF' })] }),
               new Paragraph({
                 children: [
-                  new TextRun({
-                    text:
-                      [school.address, school.phone, school.email].filter(Boolean).join(' · ') ||
-                      'Établissement d’enseignement secondaire',
-                    size: 16,
-                    color: 'CBD5E1',
-                    font: 'Calibri',
-                  }),
+                  compactText(
+                    [school.address, school.phone].filter(Boolean).join(' · ') || 'Établissement secondaire',
+                    13,
+                    { color: 'CBD5E1' }
+                  ),
                 ],
               }),
             ],
@@ -95,31 +72,63 @@ export async function buildReportCardDocxBuffer(
           new TableCell({
             shading: { type: ShadingType.CLEAR, color: 'auto', fill: '0F172A' },
             borders: { top: NO_BORDER, bottom: NO_BORDER, left: NO_BORDER, right: NO_BORDER },
-            margins: { top: 140, bottom: 140, left: 120, right: 180 },
-            verticalAlign: VerticalAlign.CENTER,
+            margins: { top: 90, bottom: 90, left: 60, right: 110 },
             children: [
               new Paragraph({
                 alignment: AlignmentType.RIGHT,
-                spacing: { after: 60 },
                 children: [
-                  new TextRun({
-                    text: 'BULLETIN SCOLAIRE',
+                  compactText(detail.isFinalTerm ? 'BULLETIN FINAL' : 'BULLETIN SCOLAIRE', 16, {
                     bold: true,
-                    size: 22,
                     color: 'FFFFFF',
-                    font: 'Calibri',
                   }),
                 ],
               }),
               new Paragraph({
                 alignment: AlignmentType.RIGHT,
+                children: [compactText(`${detail.termName} · ${detail.academicYearName}`, 13, { color: 'E2E8F0' })],
+              }),
+            ],
+          }),
+        ],
+      }),
+    ],
+  });
+
+  const infoSplit = Math.round(halfWidthDxa * 0.54);
+  const studentTable = new Table({
+    width: { size: halfWidthDxa, type: WidthType.DXA },
+    columnWidths: [infoSplit, halfWidthDxa - infoSplit],
+    rows: [
+      new TableRow({
+        children: [
+          new TableCell({
+            borders: { top: THIN_SLATE_BORDER, bottom: THIN_SLATE_BORDER, left: THIN_SLATE_BORDER, right: SOFT_ROW_BORDER },
+            margins: { top: 65, bottom: 65, left: 90, right: 60 },
+            children: [
+              new Paragraph({ children: [compactText('ÉLÈVE', 12, { color: '64748B' })] }),
+              new Paragraph({
+                children: [compactText(`${detail.studentLastName} ${detail.studentFirstName}`, 17, { bold: true })],
+              }),
+              new Paragraph({
+                children: [compactText(`Mat. ${detail.studentMatricule} · Né(e) ${detail.studentDateOfBirth}`, 12, { color: '475569' })],
+              }),
+            ],
+          }),
+          new TableCell({
+            borders: { top: THIN_SLATE_BORDER, bottom: THIN_SLATE_BORDER, left: SOFT_ROW_BORDER, right: THIN_SLATE_BORDER },
+            margins: { top: 65, bottom: 65, left: 80, right: 90 },
+            children: [
+              new Paragraph({ children: [compactText('CLASSE & COHORTE', 12, { color: '64748B' })] }),
+              new Paragraph({
+                children: [compactText(`${detail.className} · ${cohortText}`, 15, { bold: true })],
+              }),
+              new Paragraph({
                 children: [
-                  new TextRun({
-                    text: `${detail.termName} · ${detail.academicYearName}`,
-                    size: 18,
-                    color: 'E2E8F0',
-                    font: 'Calibri',
-                  }),
+                  compactText(
+                    `Eff. niv. ${detail.totalStudents} · Abs. ${detail.absencesCount} · Ret. ${detail.latesCount}`,
+                    12,
+                    { color: '475569' }
+                  ),
                 ],
               }),
             ],
@@ -129,351 +138,145 @@ export async function buildReportCardDocxBuffer(
     ],
   });
 
-  // Student & Attendance Info Box
-  const studentInfoTable = new Table({
-    width: { size: usableWidthDxa, type: WidthType.DXA },
-    columnWidths: [halfWidthDxa, usableWidthDxa - halfWidthDxa],
-    rows: [
-      new TableRow({
-        children: [
+  const c1 = Math.round(halfWidthDxa * 0.31);
+  const c2 = Math.round(halfWidthDxa * 0.08);
+  const c3 = Math.round(halfWidthDxa * 0.12);
+  const c4 = Math.round(halfWidthDxa * 0.12);
+  const c5 = halfWidthDxa - c1 - c2 - c3 - c4;
+
+  const subjectRows = [
+    new TableRow({
+      tableHeader: true,
+      children: [
+        { text: 'Matière', align: AlignmentType.LEFT },
+        { text: 'Coef.', align: AlignmentType.CENTER },
+        { text: 'Élève', align: AlignmentType.RIGHT },
+        { text: 'Niv.', align: AlignmentType.RIGHT },
+        { text: 'Appréciation', align: AlignmentType.LEFT },
+      ].map(
+        (h) =>
           new TableCell({
-            borders: {
-              top: THIN_SLATE_BORDER,
-              bottom: THIN_SLATE_BORDER,
-              left: THIN_SLATE_BORDER,
-              right: SOFT_ROW_BORDER,
-            },
-            margins: { top: 120, bottom: 120, left: 160, right: 120 },
+            shading: { type: ShadingType.CLEAR, color: 'auto', fill: 'F1F5F9' },
+            borders: { top: THIN_SLATE_BORDER, bottom: THIN_SLATE_BORDER, left: SOFT_ROW_BORDER, right: SOFT_ROW_BORDER },
+            margins: { top: 45, bottom: 45, left: 55, right: 55 },
             children: [
               new Paragraph({
-                spacing: { after: 40 },
-                children: [
-                  new TextRun({
-                    text: 'ÉLÈVE',
-                    size: 15,
-                    color: '64748B',
-                    font: 'Calibri',
-                  }),
-                ],
+                alignment: h.align,
+                children: [compactText(h.text, 13, { bold: true, color: '334155' })],
               }),
+            ],
+          })
+      ),
+    }),
+    ...detail.subjects.map((sub, idx) => {
+      const fill = idx % 2 === 1 ? 'F8FAFC' : 'FFFFFF';
+      const borders = { top: SOFT_ROW_BORDER, bottom: SOFT_ROW_BORDER, left: SOFT_ROW_BORDER, right: SOFT_ROW_BORDER };
+      const margins = { top: 40, bottom: 40, left: 55, right: 55 };
+      return new TableRow({
+        cantSplit: true,
+        children: [
+          new TableCell({
+            shading: { type: ShadingType.CLEAR, color: 'auto', fill },
+            borders,
+            margins,
+            verticalAlign: VerticalAlign.CENTER,
+            children: [new Paragraph({ children: [compactText(sub.subjectName, 13, { bold: true })] })],
+          }),
+          new TableCell({
+            shading: { type: ShadingType.CLEAR, color: 'auto', fill },
+            borders,
+            margins,
+            children: [
               new Paragraph({
-                spacing: { after: 40 },
-                children: [
-                  new TextRun({
-                    text: `${detail.studentLastName} ${detail.studentFirstName}`,
-                    bold: true,
-                    size: 23,
-                    color: '0F172A',
-                    font: 'Calibri',
-                  }),
-                ],
+                alignment: AlignmentType.CENTER,
+                children: [compactText(String(sub.coefficient), 13, { color: '334155' })],
               }),
+            ],
+          }),
+          new TableCell({
+            shading: { type: ShadingType.CLEAR, color: 'auto', fill },
+            borders,
+            margins,
+            children: [
               new Paragraph({
+                alignment: AlignmentType.RIGHT,
                 children: [
-                  new TextRun({
-                    text: `Matricule : ${detail.studentMatricule}   ·   Né(e) le : ${detail.studentDateOfBirth}`,
-                    size: 17,
-                    color: '475569',
-                    font: 'Calibri',
-                  }),
+                  compactText(
+                    sub.subjectAverage !== null ? sub.subjectAverage.toFixed(2) : '—',
+                    13,
+                    {
+                      bold: true,
+                      color: sub.subjectAverage !== null && sub.subjectAverage < 10 ? 'B91C1C' : '0F172A',
+                    }
+                  ),
                 ],
               }),
             ],
           }),
           new TableCell({
-            borders: {
-              top: THIN_SLATE_BORDER,
-              bottom: THIN_SLATE_BORDER,
-              left: SOFT_ROW_BORDER,
-              right: THIN_SLATE_BORDER,
-            },
-            margins: { top: 120, bottom: 120, left: 140, right: 160 },
+            shading: { type: ShadingType.CLEAR, color: 'auto', fill },
+            borders,
+            margins,
             children: [
               new Paragraph({
-                spacing: { after: 40 },
+                alignment: AlignmentType.RIGHT,
                 children: [
-                  new TextRun({
-                    text: 'CLASSE & ASSIDUITÉ',
-                    size: 15,
-                    color: '64748B',
-                    font: 'Calibri',
-                  }),
+                  compactText(
+                    sub.classSubjectAverage !== null ? sub.classSubjectAverage.toFixed(2) : '—',
+                    13,
+                    { color: '64748B' }
+                  ),
                 ],
               }),
-              new Paragraph({
-                spacing: { after: 40 },
-                children: [
-                  new TextRun({
-                    text: `${detail.className} (${detail.levelName})`,
-                    bold: true,
-                    size: 21,
-                    color: '0F172A',
-                    font: 'Calibri',
-                  }),
-                ],
-              }),
-              new Paragraph({
-                children: [
-                  new TextRun({
-                    text: `Effectif : ${detail.totalStudents} élève(s)   ·   Absences : ${detail.absencesCount}   ·   Retards : ${detail.latesCount}`,
-                    size: 17,
-                    color: '475569',
-                    font: 'Calibri',
-                  }),
-                ],
-              }),
+            ],
+          }),
+          new TableCell({
+            shading: { type: ShadingType.CLEAR, color: 'auto', fill },
+            borders,
+            margins,
+            children: [
+              new Paragraph({ children: [compactText(sub.teacherRemark || '—', 12, { color: '334155' })] }),
             ],
           }),
         ],
-      }),
-    ],
-  });
-
-  // Subjects Table
-  const colWidths = [
-    Math.round(usableWidthDxa * 0.30),
-    Math.round(usableWidthDxa * 0.08),
-    Math.round(usableWidthDxa * 0.12),
-    Math.round(usableWidthDxa * 0.12),
-    usableWidthDxa -
-      Math.round(usableWidthDxa * 0.30) -
-      Math.round(usableWidthDxa * 0.08) -
-      Math.round(usableWidthDxa * 0.12) -
-      Math.round(usableWidthDxa * 0.12),
+      });
+    }),
   ];
 
-  const subjectHeaderRow = new TableRow({
-    tableHeader: true,
-    children: [
-      { label: 'Matière & Enseignant', align: AlignmentType.LEFT },
-      { label: 'Coeff.', align: AlignmentType.CENTER },
-      { label: 'Moy. Élève', align: AlignmentType.RIGHT },
-      { label: 'Moy. Classe', align: AlignmentType.RIGHT },
-      { label: 'Appréciation du professeur', align: AlignmentType.LEFT },
-    ].map(
-      (col) =>
-        new TableCell({
-          shading: { type: ShadingType.CLEAR, color: 'auto', fill: 'F1F5F9' },
-          borders: {
-            top: THIN_SLATE_BORDER,
-            bottom: THIN_SLATE_BORDER,
-            left: SOFT_ROW_BORDER,
-            right: SOFT_ROW_BORDER,
-          },
-          margins: { top: 90, bottom: 90, left: 100, right: 100 },
-          verticalAlign: VerticalAlign.CENTER,
-          children: [
-            new Paragraph({
-              alignment: col.align,
-              children: [
-                new TextRun({
-                  text: col.label,
-                  bold: true,
-                  size: 17,
-                  color: '334155',
-                  font: 'Calibri',
-                }),
-              ],
-            }),
-          ],
-        })
-    ),
-  });
-
-  const subjectRows = detail.subjects.map((sub, idx) => {
-    const fill = idx % 2 === 1 ? 'F8FAFC' : 'FFFFFF';
-    const isLow = sub.subjectAverage !== null && sub.subjectAverage < 10;
-    const cellBorders = {
-      top: SOFT_ROW_BORDER,
-      bottom: SOFT_ROW_BORDER,
-      left: SOFT_ROW_BORDER,
-      right: SOFT_ROW_BORDER,
-    };
-    const cellMargins = { top: 80, bottom: 80, left: 100, right: 100 };
-
-    return new TableRow({
-      cantSplit: true,
-      children: [
-        new TableCell({
-          shading: { type: ShadingType.CLEAR, color: 'auto', fill },
-          borders: cellBorders,
-          margins: cellMargins,
-          verticalAlign: VerticalAlign.CENTER,
-          children: [
-            new Paragraph({
-              children: [
-                new TextRun({
-                  text: sub.subjectName,
-                  bold: true,
-                  size: 17,
-                  color: '0F172A',
-                  font: 'Calibri',
-                }),
-              ],
-            }),
-            ...(sub.teacherFullName
-              ? [
-                  new Paragraph({
-                    children: [
-                      new TextRun({
-                        text: sub.teacherFullName,
-                        size: 15,
-                        color: '64748B',
-                        font: 'Calibri',
-                      }),
-                    ],
-                  }),
-                ]
-              : []),
-          ],
-        }),
-        new TableCell({
-          shading: { type: ShadingType.CLEAR, color: 'auto', fill },
-          borders: cellBorders,
-          margins: cellMargins,
-          verticalAlign: VerticalAlign.CENTER,
-          children: [
-            new Paragraph({
-              alignment: AlignmentType.CENTER,
-              children: [
-                new TextRun({
-                  text: String(sub.coefficient),
-                  size: 17,
-                  color: '334155',
-                  font: 'Calibri',
-                }),
-              ],
-            }),
-          ],
-        }),
-        new TableCell({
-          shading: { type: ShadingType.CLEAR, color: 'auto', fill },
-          borders: cellBorders,
-          margins: cellMargins,
-          verticalAlign: VerticalAlign.CENTER,
-          children: [
-            new Paragraph({
-              alignment: AlignmentType.RIGHT,
-              children: [
-                new TextRun({
-                  text: sub.subjectAverage !== null ? sub.subjectAverage.toFixed(2) : '—',
-                  bold: true,
-                  size: 18,
-                  color: isLow ? 'B91C1C' : '0F172A',
-                  font: 'Calibri',
-                }),
-              ],
-            }),
-          ],
-        }),
-        new TableCell({
-          shading: { type: ShadingType.CLEAR, color: 'auto', fill },
-          borders: cellBorders,
-          margins: cellMargins,
-          verticalAlign: VerticalAlign.CENTER,
-          children: [
-            new Paragraph({
-              alignment: AlignmentType.RIGHT,
-              children: [
-                new TextRun({
-                  text: sub.classSubjectAverage !== null ? sub.classSubjectAverage.toFixed(2) : '—',
-                  size: 17,
-                  color: '64748B',
-                  font: 'Calibri',
-                }),
-              ],
-            }),
-          ],
-        }),
-        new TableCell({
-          shading: { type: ShadingType.CLEAR, color: 'auto', fill },
-          borders: cellBorders,
-          margins: cellMargins,
-          verticalAlign: VerticalAlign.CENTER,
-          children: [
-            new Paragraph({
-              children: [
-                new TextRun({
-                  text: sub.teacherRemark || '—',
-                  size: 16,
-                  color: '334155',
-                  font: 'Calibri',
-                }),
-              ],
-            }),
-          ],
-        }),
-      ],
-    });
-  });
-
   const subjectsTable = new Table({
-    width: { size: usableWidthDxa, type: WidthType.DXA },
-    columnWidths: colWidths,
-    rows: [subjectHeaderRow, ...subjectRows],
+    width: { size: halfWidthDxa, type: WidthType.DXA },
+    columnWidths: [c1, c2, c3, c4, c5],
+    rows: subjectRows,
   });
 
-  // Summary Metrics Table
-  const thirdWidthDxa = Math.floor(usableWidthDxa / 3);
+  const tW = Math.floor(halfWidthDxa / 3);
   const summaryTable = new Table({
-    width: { size: usableWidthDxa, type: WidthType.DXA },
-    columnWidths: [thirdWidthDxa, thirdWidthDxa, usableWidthDxa - thirdWidthDxa * 2],
+    width: { size: halfWidthDxa, type: WidthType.DXA },
+    columnWidths: [tW, tW, halfWidthDxa - tW * 2],
     rows: [
       new TableRow({
-        cantSplit: true,
         children: [
           {
             label: 'MOYENNE GÉNÉRALE',
-            value:
-              detail.generalAverage !== null ? `${detail.generalAverage.toFixed(2)} / 20` : '—',
-            size: 24,
+            value: detail.generalAverage !== null ? `${detail.generalAverage.toFixed(2)} / 20` : '—',
           },
           {
-            label: 'MOYENNE DE CLASSE',
-            value: detail.classAverage !== null ? `${detail.classAverage.toFixed(2)} / 20` : '—',
-            size: 24,
+            label: `MOYENNE ${cohortText.toUpperCase()}`.slice(0, 22),
+            value: cohortAvg !== null ? `${cohortAvg.toFixed(2)} / 20` : '—',
           },
           {
-            label: 'RANG & DISTINCTION',
-            value: `${detail.rank !== null ? `${detail.rank}e / ${detail.totalStudents}` : '—'}${
-              detail.honorMention ? ` · ${detail.honorMention}` : ''
-            }`,
-            size: 20,
+            label: 'RANG NIVEAU',
+            value: detail.rank !== null ? `${detail.rank}e / ${detail.totalStudents}` : 'Non classé',
           },
         ].map(
-          (item) =>
+          (k) =>
             new TableCell({
               shading: { type: ShadingType.CLEAR, color: 'auto', fill: 'F8FAFC' },
-              borders: {
-                top: SUMMARY_BORDER,
-                bottom: SUMMARY_BORDER,
-                left: SUMMARY_BORDER,
-                right: SUMMARY_BORDER,
-              },
-              margins: { top: 110, bottom: 110, left: 140, right: 140 },
+              borders: { top: SUMMARY_BORDER, bottom: SUMMARY_BORDER, left: SUMMARY_BORDER, right: SUMMARY_BORDER },
+              margins: { top: 60, bottom: 60, left: 70, right: 70 },
               children: [
-                new Paragraph({
-                  spacing: { after: 50 },
-                  children: [
-                    new TextRun({
-                      text: item.label,
-                      size: 15,
-                      color: '64748B',
-                      font: 'Calibri',
-                    }),
-                  ],
-                }),
-                new Paragraph({
-                  children: [
-                    new TextRun({
-                      text: item.value,
-                      bold: true,
-                      size: item.size,
-                      color: '0F172A',
-                      font: 'Calibri',
-                    }),
-                  ],
-                }),
+                new Paragraph({ children: [compactText(k.label, 11, { color: '64748B' })] }),
+                new Paragraph({ children: [compactText(k.value, 18, { bold: true })] }),
               ],
             })
         ),
@@ -481,94 +284,124 @@ export async function buildReportCardDocxBuffer(
     ],
   });
 
-  // Council Remark Box
-  const councilRemarkTable = new Table({
-    width: { size: usableWidthDxa, type: WidthType.DXA },
-    columnWidths: [usableWidthDxa],
-    rows: [
-      new TableRow({
-        cantSplit: true,
-        children: [
-          new TableCell({
-            borders: {
-              top: THIN_SLATE_BORDER,
-              bottom: THIN_SLATE_BORDER,
-              left: THIN_SLATE_BORDER,
-              right: THIN_SLATE_BORDER,
+  const spacer = () => new Paragraph({ spacing: { before: 70, after: 20 }, children: [] });
+
+  const children: Array<Paragraph | Table> = [
+    headerTable,
+    spacer(),
+    studentTable,
+    spacer(),
+    subjectsTable,
+    spacer(),
+    summaryTable,
+  ];
+
+  if (includeMiniChart) {
+    const pts =
+      detail.progressionSeries && detail.progressionSeries.length > 0
+        ? detail.progressionSeries
+        : [
+            {
+              termId: detail.termId,
+              termName: detail.termName,
+              orderIndex: detail.termOrderIndex,
+              studentAverage: detail.generalAverage,
+              cohortAverage: cohortAvg,
+              rank: detail.rank,
+              totalStudents: detail.totalStudents,
+              isCurrent: true,
             },
-            margins: { top: 110, bottom: 120, left: 160, right: 160 },
-            children: [
-              new Paragraph({
-                spacing: { after: 60 },
-                children: [
-                  new TextRun({
-                    text: 'APPRÉCIATION DU CONSEIL DE CLASSE',
-                    bold: true,
-                    size: 16,
-                    color: '64748B',
-                    font: 'Calibri',
-                  }),
-                ],
-              }),
-              new Paragraph({
-                children: [
-                  new TextRun({
-                    text: detail.councilRemark || 'Aucune appréciation générale enregistrée.',
-                    size: 18,
-                    color: '1E293B',
-                    font: 'Calibri',
-                  }),
-                ],
-              }),
-            ],
+          ];
+    const chartPng = renderProgressionChartPng(pts, 520, 175);
+    children.push(
+      spacer(),
+      new Paragraph({
+        alignment: AlignmentType.CENTER,
+        children: [
+          new ImageRun({
+            type: 'png',
+            data: chartPng,
+            transformation: { width: 455, height: 152 },
           }),
         ],
-      }),
-    ],
-  });
+      })
+    );
+  }
 
-  // Footer Signature Table
-  const statusLabel =
-    detail.status === 'VALIDATED' && detail.validatedAt
-      ? `Document validé le ${detail.validatedAt.slice(0, 10)}`
-      : 'Document provisoire (brouillon non validé)';
+  children.push(
+    spacer(),
+    new Table({
+      width: { size: halfWidthDxa, type: WidthType.DXA },
+      columnWidths: [halfWidthDxa],
+      rows: [
+        new TableRow({
+          children: [
+            new TableCell({
+              borders: { top: THIN_SLATE_BORDER, bottom: THIN_SLATE_BORDER, left: THIN_SLATE_BORDER, right: THIN_SLATE_BORDER },
+              margins: { top: 60, bottom: 70, left: 90, right: 90 },
+              children: [
+                new Paragraph({
+                  children: [compactText('APPRÉCIATION DU CONSEIL DE CLASSE', 12, { bold: true, color: '64748B' })],
+                }),
+                new Paragraph({
+                  children: [compactText(detail.councilRemark || 'Aucune appréciation enregistrée.', 14, { color: '1E293B' })],
+                }),
+              ],
+            }),
+          ],
+        }),
+      ],
+    }),
+    new Paragraph({
+      spacing: { before: 80 },
+      children: [
+        compactText(
+          detail.status === 'VALIDATED' && detail.validatedAt
+            ? `Validé le ${detail.validatedAt.slice(0, 10)}${detail.honorMention ? ` · ${detail.honorMention}` : ''}`
+            : 'Document provisoire (brouillon)',
+          12,
+          { italics: true, color: '64748B' }
+        ),
+      ],
+    })
+  );
 
-  const footerTable = new Table({
-    width: { size: usableWidthDxa, type: WidthType.DXA },
-    columnWidths: [halfWidthDxa, usableWidthDxa - halfWidthDxa],
+  return children;
+}
+
+function buildAnnualSummaryHalfContent(
+  detail: ReportCardDetail,
+  school: SchoolHeaderInfo,
+  halfWidthDxa: number
+): Array<Paragraph | Table> {
+  const summary = detail.annualSummary!;
+  const cohortText = detail.cohortLabel || detail.levelName;
+  const displaySchoolName = (school.appName?.trim() || school.schoolName || 'Académia').toUpperCase();
+  const spacer = () => new Paragraph({ spacing: { before: 70, after: 20 }, children: [] });
+
+  const headerTable = new Table({
+    width: { size: halfWidthDxa, type: WidthType.DXA },
+    columnWidths: [Math.round(halfWidthDxa * 0.68), halfWidthDxa - Math.round(halfWidthDxa * 0.68)],
     rows: [
       new TableRow({
         children: [
           new TableCell({
+            shading: { type: ShadingType.CLEAR, color: 'auto', fill: '1E293B' },
             borders: { top: NO_BORDER, bottom: NO_BORDER, left: NO_BORDER, right: NO_BORDER },
+            margins: { top: 90, bottom: 90, left: 110, right: 60 },
             children: [
-              new Paragraph({
-                children: [
-                  new TextRun({
-                    text: statusLabel,
-                    italics: true,
-                    size: 16,
-                    color: '64748B',
-                    font: 'Calibri',
-                  }),
-                ],
-              }),
+              new Paragraph({ children: [compactText('BILAN ANNUEL & PROGRESSION', 18, { bold: true, color: 'FFFFFF' })] }),
+              new Paragraph({ children: [compactText(`${displaySchoolName} · ${detail.academicYearName}`, 13, { color: 'CBD5E1' })] }),
             ],
           }),
           new TableCell({
+            shading: { type: ShadingType.CLEAR, color: 'auto', fill: '1E293B' },
             borders: { top: NO_BORDER, bottom: NO_BORDER, left: NO_BORDER, right: NO_BORDER },
+            margins: { top: 90, bottom: 90, left: 60, right: 110 },
             children: [
               new Paragraph({
                 alignment: AlignmentType.RIGHT,
-                children: [
-                  new TextRun({
-                    text: 'Le Chef d’établissement',
-                    bold: true,
-                    size: 17,
-                    color: '0F172A',
-                    font: 'Calibri',
-                  }),
-                ],
+                children: [compactText(cohortText, 16, { bold: true, color: 'E0E7FF' })],
               }),
             ],
           }),
@@ -577,15 +410,260 @@ export async function buildReportCardDocxBuffer(
     ],
   });
 
-  const spacer = () =>
+  const pW = [
+    Math.round(halfWidthDxa * 0.30),
+    Math.round(halfWidthDxa * 0.14),
+    Math.round(halfWidthDxa * 0.14),
+    Math.round(halfWidthDxa * 0.18),
+    halfWidthDxa - Math.round(halfWidthDxa * 0.76),
+  ];
+
+  const periodTable = new Table({
+    width: { size: halfWidthDxa, type: WidthType.DXA },
+    columnWidths: pW,
+    rows: [
+      new TableRow({
+        tableHeader: true,
+        children: ['Période', 'Élève', 'Niveau', 'Rang niv.', 'Mention'].map(
+          (lbl, i) =>
+            new TableCell({
+              shading: { type: ShadingType.CLEAR, color: 'auto', fill: 'F1F5F9' },
+              borders: { top: THIN_SLATE_BORDER, bottom: THIN_SLATE_BORDER, left: SOFT_ROW_BORDER, right: SOFT_ROW_BORDER },
+              margins: { top: 45, bottom: 45, left: 55, right: 55 },
+              children: [
+                new Paragraph({
+                  alignment: i === 1 || i === 2 ? AlignmentType.RIGHT : i === 3 ? AlignmentType.CENTER : AlignmentType.LEFT,
+                  children: [compactText(lbl, 13, { bold: true, color: '334155' })],
+                }),
+              ],
+            })
+        ),
+      }),
+      ...summary.periods.map((p, idx) => {
+        const fill = idx % 2 === 1 ? 'F8FAFC' : 'FFFFFF';
+        const borders = { top: SOFT_ROW_BORDER, bottom: SOFT_ROW_BORDER, left: SOFT_ROW_BORDER, right: SOFT_ROW_BORDER };
+        const margins = { top: 45, bottom: 45, left: 55, right: 55 };
+        return new TableRow({
+          children: [
+            new TableCell({
+              shading: { type: ShadingType.CLEAR, color: 'auto', fill },
+              borders,
+              margins,
+              children: [new Paragraph({ children: [compactText(p.termName, 13, { bold: true })] })],
+            }),
+            new TableCell({
+              shading: { type: ShadingType.CLEAR, color: 'auto', fill },
+              borders,
+              margins,
+              children: [
+                new Paragraph({
+                  alignment: AlignmentType.RIGHT,
+                  children: [compactText(p.studentAverage !== null ? p.studentAverage.toFixed(2) : '—', 13, { bold: true })],
+                }),
+              ],
+            }),
+            new TableCell({
+              shading: { type: ShadingType.CLEAR, color: 'auto', fill },
+              borders,
+              margins,
+              children: [
+                new Paragraph({
+                  alignment: AlignmentType.RIGHT,
+                  children: [compactText(p.cohortAverage !== null ? p.cohortAverage.toFixed(2) : '—', 13, { color: '64748B' })],
+                }),
+              ],
+            }),
+            new TableCell({
+              shading: { type: ShadingType.CLEAR, color: 'auto', fill },
+              borders,
+              margins,
+              children: [
+                new Paragraph({
+                  alignment: AlignmentType.CENTER,
+                  children: [compactText(p.rank !== null ? `${p.rank}e / ${p.totalStudents}` : '—', 13)],
+                }),
+              ],
+            }),
+            new TableCell({
+              shading: { type: ShadingType.CLEAR, color: 'auto', fill },
+              borders,
+              margins,
+              children: [new Paragraph({ children: [compactText(p.honorMention || '—', 12, { color: '475569' })] })],
+            }),
+          ],
+        });
+      }),
+    ],
+  });
+
+  const tW = Math.floor(halfWidthDxa / 3);
+  const annualKpiTable = new Table({
+    width: { size: halfWidthDxa, type: WidthType.DXA },
+    columnWidths: [tW, tW, halfWidthDxa - tW * 2],
+    rows: [
+      new TableRow({
+        children: [
+          {
+            label: 'MOYENNE ANNUELLE',
+            value: summary.annualAverage !== null ? `${summary.annualAverage.toFixed(2)} / 20` : '—',
+          },
+          {
+            label: 'MOY. ANN. NIVEAU',
+            value: summary.cohortAnnualAverage !== null ? `${summary.cohortAnnualAverage.toFixed(2)} / 20` : '—',
+          },
+          {
+            label: 'RANG ANNUEL NIVEAU',
+            value:
+              summary.annualRank !== null
+                ? `${summary.annualRank}e / ${summary.cohortTotalStudents}`
+                : 'Non classé',
+          },
+        ].map(
+          (k) =>
+            new TableCell({
+              shading: { type: ShadingType.CLEAR, color: 'auto', fill: 'EEF2FF' },
+              borders: { top: SUMMARY_BORDER, bottom: SUMMARY_BORDER, left: SUMMARY_BORDER, right: SUMMARY_BORDER },
+              margins: { top: 65, bottom: 65, left: 70, right: 70 },
+              children: [
+                new Paragraph({ children: [compactText(k.label, 11, { bold: true, color: '3730A3' })] }),
+                new Paragraph({ children: [compactText(k.value, 19, { bold: true })] }),
+              ],
+            })
+        ),
+      }),
+    ],
+  });
+
+  const pts =
+    detail.progressionSeries && detail.progressionSeries.length > 0
+      ? detail.progressionSeries
+      : summary.periods.map((p) => ({
+          termId: p.termId,
+          termName: p.termName,
+          orderIndex: p.orderIndex,
+          studentAverage: p.studentAverage,
+          cohortAverage: p.cohortAverage,
+          rank: p.rank,
+          totalStudents: p.totalStudents,
+          isCurrent: p.termId === detail.termId,
+        }));
+  const chartPng = renderProgressionChartPng(pts, 560, 200);
+
+  return [
+    headerTable,
+    spacer(),
+    periodTable,
+    spacer(),
+    annualKpiTable,
+    spacer(),
     new Paragraph({
-      spacing: { before: 120, after: 40 },
-      children: [],
-    });
+      alignment: AlignmentType.CENTER,
+      children: [
+        new ImageRun({
+          type: 'png',
+          data: chartPng,
+          transformation: { width: 455, height: 162 },
+        }),
+      ],
+    }),
+    spacer(),
+    new Table({
+      width: { size: halfWidthDxa, type: WidthType.DXA },
+      columnWidths: [halfWidthDxa],
+      rows: [
+        new TableRow({
+          children: [
+            new TableCell({
+              borders: { top: THIN_SLATE_BORDER, bottom: THIN_SLATE_BORDER, left: THIN_SLATE_BORDER, right: THIN_SLATE_BORDER },
+              margins: { top: 65, bottom: 75, left: 90, right: 90 },
+              children: [
+                new Paragraph({
+                  children: [compactText('DÉCISION ANNUELLE DU CONSEIL', 12, { bold: true, color: '64748B' })],
+                }),
+                new Paragraph({
+                  children: [
+                    compactText(
+                      summary.annualHonorMention
+                        ? `Distinction annuelle : ${summary.annualHonorMention}`
+                        : 'Décision : _____________________________________________',
+                      14,
+                      { color: '1E293B' }
+                    ),
+                  ],
+                }),
+              ],
+            }),
+          ],
+        }),
+      ],
+    }),
+    new Paragraph({
+      alignment: AlignmentType.RIGHT,
+      spacing: { before: 100 },
+      children: [compactText('Le Chef d’établissement', 13, { bold: true })],
+    }),
+  ];
+}
+
+export async function buildReportCardDocxBuffer(
+  detail: ReportCardDetail,
+  school: SchoolHeaderInfo
+): Promise<Buffer> {
+  // A4 Landscape (297 x 210 mm) minus 8mm left/right margins = 281mm usable
+  const usableWidthDxa = convertMillimetersToTwip(281);
+  const gapDxa = convertMillimetersToTwip(7);
+  const halfCellDxa = Math.floor((usableWidthDxa - gapDxa) / 2);
+  const innerHalfDxa = halfCellDxa - 120;
+
+  const isFinal = Boolean(detail.isFinalTerm && detail.annualSummary);
+
+  const leftChildren = buildHalfReportCardContent(detail, school, innerHalfDxa, !isFinal);
+  const rightChildren = isFinal
+    ? buildAnnualSummaryHalfContent(detail, school, innerHalfDxa)
+    : [
+        new Paragraph({
+          alignment: AlignmentType.CENTER,
+          spacing: { before: 4200 },
+          children: [
+            compactText('Moitié libre — découpe demi-A4 (148,5 × 210 mm)', 15, {
+              italics: true,
+              color: '94A3B8',
+            }),
+          ],
+        }),
+      ];
+
+  const layoutTable = new Table({
+    width: { size: usableWidthDxa, type: WidthType.DXA },
+    columnWidths: [halfCellDxa, gapDxa, usableWidthDxa - halfCellDxa - gapDxa],
+    rows: [
+      new TableRow({
+        children: [
+          new TableCell({
+            borders: { top: NO_BORDER, bottom: NO_BORDER, left: NO_BORDER, right: CUT_BORDER },
+            margins: { top: 0, bottom: 0, left: 0, right: 120 },
+            verticalAlign: VerticalAlign.TOP,
+            children: leftChildren,
+          }),
+          new TableCell({
+            borders: { top: NO_BORDER, bottom: NO_BORDER, left: NO_BORDER, right: NO_BORDER },
+            margins: { top: 0, bottom: 0, left: 0, right: 0 },
+            children: [new Paragraph({ children: [] })],
+          }),
+          new TableCell({
+            borders: { top: NO_BORDER, bottom: NO_BORDER, left: NO_BORDER, right: NO_BORDER },
+            margins: { top: 0, bottom: 0, left: 120, right: 0 },
+            verticalAlign: VerticalAlign.TOP,
+            children: rightChildren,
+          }),
+        ],
+      }),
+    ],
+  });
 
   const doc = new Document({
     title: `Bulletin scolaire - ${detail.studentLastName} ${detail.studentFirstName} - ${detail.termName}`,
-    creator: school.schoolName,
+    creator: school.appName || school.schoolName,
     sections: [
       {
         properties: {
@@ -593,28 +671,17 @@ export async function buildReportCardDocxBuffer(
             size: {
               width: convertMillimetersToTwip(210),
               height: convertMillimetersToTwip(297),
+              orientation: PageOrientation.LANDSCAPE,
             },
             margin: {
-              top: convertMillimetersToTwip(14),
-              right: convertMillimetersToTwip(15),
-              bottom: convertMillimetersToTwip(14),
-              left: convertMillimetersToTwip(15),
+              top: convertMillimetersToTwip(7),
+              right: convertMillimetersToTwip(8),
+              bottom: convertMillimetersToTwip(7),
+              left: convertMillimetersToTwip(8),
             },
           },
         },
-        children: [
-          headerTable,
-          spacer(),
-          studentInfoTable,
-          spacer(),
-          subjectsTable,
-          spacer(),
-          summaryTable,
-          spacer(),
-          councilRemarkTable,
-          spacer(),
-          footerTable,
-        ],
+        children: [layoutTable],
       },
     ],
   });

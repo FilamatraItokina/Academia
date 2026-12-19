@@ -10,6 +10,22 @@ import * as service from './report-card.service.ts';
 
 export const reportCardsRouter = Router();
 
+function buildActor(req: Parameters<typeof requireAuth>[0]) {
+  return {
+    id: req.currentUser!.id,
+    email: req.currentUser!.email,
+    roleCodes: req.currentUser!.roles.map((r) => r.code),
+    permissions: req.currentUser!.permissions,
+    ipAddress: req.ip,
+    schoolBranding: req.currentSchool
+      ? {
+          appName: req.currentSchool.appName,
+          appIconUrl: req.currentSchool.appIconUrl,
+        }
+      : undefined,
+  };
+}
+
 reportCardsRouter.get(
   '/class',
   requireAuth,
@@ -20,13 +36,34 @@ reportCardsRouter.get(
       if (!parsed.success) {
         throw new ValidationError('Paramètres de recherche invalides.', parsed.error.flatten());
       }
-      const data = await service.listClassReportCards(parsed.data, {
-        id: req.currentUser!.id,
-        email: req.currentUser!.email,
-        roleCodes: req.currentUser!.roles.map((r) => r.code),
-        permissions: req.currentUser!.permissions,
-      });
+      const data = await service.listClassReportCards(parsed.data, buildActor(req));
       res.json(data);
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+reportCardsRouter.get(
+  '/class/pdf',
+  requireAuth,
+  requirePermission('report_cards:read'),
+  async (req, res, next) => {
+    try {
+      const parsed = classReportCardsQuerySchema.safeParse(req.query);
+      if (!parsed.success) {
+        throw new ValidationError('Paramètres d’export invalides.', parsed.error.flatten());
+      }
+      const { buffer, filename } = await service.generateClassReportCardsPdf(
+        parsed.data,
+        buildActor(req)
+      );
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      res.setHeader('Content-Length', String(buffer.length));
+      res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+      res.setHeader('Pragma', 'no-cache');
+      res.send(buffer);
     } catch (error) {
       next(error);
     }
@@ -43,13 +80,7 @@ reportCardsRouter.post(
       if (!parsed.success) {
         throw new ValidationError('Données de génération invalides.', parsed.error.flatten());
       }
-      const result = await service.generateClassReportCards(parsed.data, {
-        id: req.currentUser!.id,
-        email: req.currentUser!.email,
-        roleCodes: req.currentUser!.roles.map((r) => r.code),
-        permissions: req.currentUser!.permissions,
-        ipAddress: req.ip,
-      });
+      const result = await service.generateClassReportCards(parsed.data, buildActor(req));
       res.status(201).json(result);
     } catch (error) {
       next(error);
@@ -67,33 +98,8 @@ reportCardsRouter.post(
       if (!parsed.success) {
         throw new ValidationError('Paramètres invalides.', parsed.error.flatten());
       }
-      const result = await service.validateAllClassCards(parsed.data, {
-        id: req.currentUser!.id,
-        email: req.currentUser!.email,
-        roleCodes: req.currentUser!.roles.map((r) => r.code),
-        permissions: req.currentUser!.permissions,
-        ipAddress: req.ip,
-      });
+      const result = await service.validateAllClassCards(parsed.data, buildActor(req));
       res.json(result);
-    } catch (error) {
-      next(error);
-    }
-  }
-);
-
-reportCardsRouter.get(
-  '/my-cards',
-  requireAuth,
-  requirePermission('report_cards:read'),
-  async (req, res, next) => {
-    try {
-      const data = await service.listMyValidatedReportCards({
-        id: req.currentUser!.id,
-        email: req.currentUser!.email,
-        roleCodes: req.currentUser!.roles.map((r) => r.code),
-        permissions: req.currentUser!.permissions,
-      });
-      res.json(data);
     } catch (error) {
       next(error);
     }
@@ -233,12 +239,7 @@ reportCardsRouter.get(
       if (!Number.isInteger(id) || id <= 0) {
         throw new ValidationError('Identifiant de bulletin invalide.');
       }
-      const { buffer, filename } = await service.generateReportCardPdf(id, {
-        id: req.currentUser!.id,
-        email: req.currentUser!.email,
-        roleCodes: req.currentUser!.roles.map((r) => r.code),
-        permissions: req.currentUser!.permissions,
-      });
+      const { buffer, filename } = await service.generateReportCardPdf(id, buildActor(req));
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
       res.setHeader('Content-Length', String(buffer.length));
@@ -261,12 +262,7 @@ reportCardsRouter.get(
       if (!Number.isInteger(id) || id <= 0) {
         throw new ValidationError('Identifiant de bulletin invalide.');
       }
-      const { buffer, filename } = await service.generateReportCardDocx(id, {
-        id: req.currentUser!.id,
-        email: req.currentUser!.email,
-        roleCodes: req.currentUser!.roles.map((r) => r.code),
-        permissions: req.currentUser!.permissions,
-      });
+      const { buffer, filename } = await service.generateReportCardDocx(id, buildActor(req));
       res.setHeader(
         'Content-Type',
         'application/vnd.openxmlformats-officedocument.wordprocessingml.document'

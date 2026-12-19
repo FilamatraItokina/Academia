@@ -1,11 +1,950 @@
 import PDFDocument from 'pdfkit';
-import type { ReportCardDetail } from './report-card.types.ts';
+import type {
+  ReportCardDetail,
+  ReportCardProgressionPoint,
+} from './report-card.types.ts';
 
-interface SchoolHeaderInfo {
+export interface SchoolHeaderInfo {
   schoolName: string;
   address: string;
   phone: string;
   email: string;
+  appName?: string;
+  appIconUrl?: string;
+}
+
+const A4_LANDSCAPE_WIDTH = 841.89; // 297 mm
+const A4_LANDSCAPE_HEIGHT = 595.28; // 210 mm
+const HALF_WIDTH = A4_LANDSCAPE_WIDTH / 2; // 420.945 pt (148.5 mm = A5 portrait)
+
+function decodeRasterIconBuffer(dataUrl?: string): Buffer | null {
+  if (!dataUrl || !dataUrl.startsWith('data:image/')) return null;
+  const match = dataUrl.match(/^data:image\/(png|jpeg|jpg);base64,([A-Za-z0-9+/=]+)$/);
+  if (!match) return null;
+  try {
+    return Buffer.from(match[2], 'base64');
+  } catch {
+    return null;
+  }
+}
+
+function shortenTermLabel(termName: string, index: number): string {
+  const lower = termName.toLowerCase();
+  if (lower.includes('trimestre')) {
+    const m = termName.match(/\d+/);
+    return m ? `T${m[0]}` : `T${index + 1}`;
+  }
+  if (lower.includes('semestre')) {
+    const m = termName.match(/\d+/);
+    return m ? `S${m[0]}` : `S${index + 1}`;
+  }
+  return termName.length > 10 ? `${termName.slice(0, 9)}.` : termName;
+}
+
+function drawCutDivider(doc: PDFKit.PDFDocument) {
+  doc
+    .save()
+    .moveTo(HALF_WIDTH, 10)
+    .lineTo(HALF_WIDTH, A4_LANDSCAPE_HEIGHT - 10)
+    .dash(4, { space: 3 })
+    .strokeColor('#CBD5E1')
+    .lineWidth(0.8)
+    .stroke()
+    .undash()
+    .restore();
+}
+
+function drawVectorProgressionChart(
+  doc: PDFKit.PDFDocument,
+  points: ReportCardProgressionPoint[],
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  title: string
+) {
+  doc.save();
+  // Container
+  doc
+    .rect(x, y, width, height)
+    .fillColor('#F8FAFC')
+    .fill()
+    .strokeColor('#CBD5E1')
+    .lineWidth(0.6)
+    .stroke();
+
+  // Header & Legend
+  doc
+    .fillColor('#0F172A')
+    .font('Helvetica-Bold')
+    .fontSize(6.8)
+    .text(title, x + 8, y + 6, { width: width * 0.5 });
+
+  // Legend: Élève (solid indigo) / Niveau (dashed slate)
+  const legRight = x + width - 8;
+  doc
+    .moveTo(legRight - 96, y + 9.5)
+    .lineTo(legRight - 84, y + 9.5)
+    .strokeColor('#4338CA')
+    .lineWidth(1.5)
+    .stroke();
+  doc.circle(legRight - 90, y + 9.5, 1.8).fillColor('#4338CA').fill();
+  doc.fillColor('#334155').font('Helvetica').fontSize(6).text('Élève', legRight - 81, y + 6.5);
+
+  doc
+    .save()
+    .moveTo(legRight - 54, y + 9.5)
+    .lineTo(legRight - 42, y + 9.5)
+    .dash(2.5, { space: 1.8 })
+    .strokeColor('#64748B')
+    .lineWidth(1.1)
+    .stroke()
+    .undash()
+    .restore();
+  doc.fillColor('#64748B').font('Helvetica').fontSize(6).text('Moy. niv.', legRight - 39, y + 6.5);
+
+  const plotX = x + 24;
+  const plotY = y + 20;
+  const plotW = width - 34;
+  const plotH = height - 35;
+
+  const yFor = (val: number) => {
+    const clamped = Math.max(0, Math.min(20, val));
+    return plotY + plotH - (clamped / 20) * plotH;
+  };
+
+  // Gridlines 0, 5, 10, 15, 20
+  for (const tick of [0, 5, 10, 15, 20]) {
+    const gy = yFor(tick);
+    doc.save();
+    if (tick === 10) {
+      doc.dash(3, { space: 2 }).strokeColor('#94A3B8').lineWidth(0.5);
+    } else {
+      doc.strokeColor('#E2E8F0').lineWidth(0.4);
+    }
+    doc.moveTo(plotX, gy).lineTo(plotX + plotW, gy).stroke();
+    doc.undash().restore();
+
+    doc
+      .fillColor('#64748B')
+      .font('Helvetica')
+      .fontSize(5.5)
+      .text(String(tick), x + 4, gy - 2.8, { width: 17, align: 'right' });
+  }
+
+  const safePts = points;
+  const xFor = (idx: number) => {
+    if (safePts.length <= 1) return plotX + plotW / 2;
+    const inset = Math.min(22, plotW * 0.14);
+    return plotX + inset + (idx / (safePts.length - 1)) * (plotW - inset * 2);
+  };
+
+  // Cohort dashed line
+  let prevCohort: { px: number; py: number } | null = null;
+  doc.save().dash(3, { space: 2.2 }).strokeColor('#64748B').lineWidth(1.1);
+  safePts.forEach((pt, idx) => {
+    if (pt.cohortAverage === null) return;
+    const px = xFor(idx);
+    const py = yFor(pt.cohortAverage);
+    if (prevCohort) {
+      doc.moveTo(prevCohort.px, prevCohort.py).lineTo(px, py).stroke();
+    }
+    prevCohort = { px, py };
+  });
+  doc.undash().restore();
+
+  // Student solid line
+  let prevStu: { px: number; py: number } | null = null;
+  doc.save().strokeColor('#4338CA').lineWidth(1.5);
+  safePts.forEach((pt, idx) => {
+    if (pt.studentAverage === null) return;
+    const px = xFor(idx);
+    const py = yFor(pt.studentAverage);
+    if (prevStu) {
+      doc.moveTo(prevStu.px, prevStu.py).lineTo(px, py).stroke();
+    }
+    prevStu = { px, py };
+  });
+  doc.restore();
+
+  // Dots & labels
+  safePts.forEach((pt, idx) => {
+    const px = xFor(idx);
+    const label = shortenTermLabel(pt.termName, idx);
+    doc
+      .fillColor('#475569')
+      .font(pt.isCurrent ? 'Helvetica-Bold' : 'Helvetica')
+      .fontSize(5.8)
+      .text(label, px - 18, plotY + plotH + 4, { width: 36, align: 'center' });
+
+    if (pt.cohortAverage !== null) {
+      const cy = yFor(pt.cohortAverage);
+      doc.circle(px, cy, 2.2).fillColor('#FFFFFF').fill().strokeColor('#64748B').lineWidth(0.9).stroke();
+    }
+    if (pt.studentAverage !== null) {
+      const sy = yFor(pt.studentAverage);
+      doc.circle(px, sy, 2.8).fillColor('#4338CA').fill().strokeColor('#FFFFFF').lineWidth(0.7).stroke();
+      doc
+        .fillColor('#312E81')
+        .font('Helvetica-Bold')
+        .fontSize(5.6)
+        .text(pt.studentAverage.toFixed(1), px - 14, Math.max(plotY - 6, sy - 9), {
+          width: 28,
+          align: 'center',
+        });
+    }
+  });
+
+  if (safePts.length <= 1) {
+    doc
+      .fillColor('#64748B')
+      .font('Helvetica-Oblique')
+      .fontSize(5.5)
+      .text('Période initiale', plotX + plotW - 60, plotY + plotH - 9, {
+        width: 58,
+        align: 'right',
+      });
+  }
+
+  doc.restore();
+}
+
+function drawReportCardHalf(
+  doc: PDFKit.PDFDocument,
+  detail: ReportCardDetail,
+  school: SchoolHeaderInfo,
+  originX: number,
+  options: { includeMiniChart: boolean; showAnnualHint?: boolean }
+) {
+  const padX = 16;
+  const leftX = originX + padX;
+  const innerW = HALF_WIDTH - padX * 2; // ~388.9 pt
+  const displaySchoolName = (school.appName?.trim() || school.schoolName || 'Académia').toUpperCase();
+  const logoBuf = decodeRasterIconBuffer(school.appIconUrl);
+
+  // 1. Header Banner
+  const headerH = 44;
+  doc.rect(leftX, 16, innerW, headerH).fillColor('#0F172A').fill();
+
+  let titleOffsetX = leftX + 10;
+  if (logoBuf) {
+    try {
+      doc.image(logoBuf, leftX + 9, 24, { fit: [26, 26], align: 'center', valign: 'center' });
+      titleOffsetX = leftX + 41;
+    } catch {
+      titleOffsetX = leftX + 10;
+    }
+  }
+
+  doc
+    .fillColor('#FFFFFF')
+    .font('Helvetica-Bold')
+    .fontSize(10)
+    .text(displaySchoolName, titleOffsetX, 24, {
+      width: innerW - (titleOffsetX - leftX) - 115,
+      ellipsis: true,
+      lineBreak: false,
+    });
+
+  doc
+    .font('Helvetica')
+    .fontSize(6.5)
+    .fillColor('#CBD5E1')
+    .text(
+      [school.address, school.phone, school.email].filter(Boolean).join(' · ') ||
+        'Établissement d’enseignement secondaire',
+      titleOffsetX,
+      38,
+      { width: innerW - (titleOffsetX - leftX) - 115, ellipsis: true, lineBreak: false }
+    );
+
+  doc
+    .font('Helvetica-Bold')
+    .fontSize(8)
+    .fillColor('#FFFFFF')
+    .text(detail.isFinalTerm ? 'BULLETIN FINAL' : 'BULLETIN SCOLAIRE', leftX + innerW - 118, 24, {
+      width: 108,
+      align: 'right',
+    });
+
+  doc
+    .font('Helvetica')
+    .fontSize(7)
+    .fillColor('#E2E8F0')
+    .text(`${detail.termName} · ${detail.academicYearName}`, leftX + innerW - 128, 36, {
+      width: 118,
+      align: 'right',
+    });
+
+  // 2. Student & Cohort Box
+  let y = 66;
+  const infoH = 44;
+  doc
+    .rect(leftX, y, innerW, infoH)
+    .fillColor('#FFFFFF')
+    .fill()
+    .strokeColor('#CBD5E1')
+    .lineWidth(0.6)
+    .stroke();
+
+  const infoSplit = innerW * 0.54;
+  doc.fillColor('#64748B').font('Helvetica').fontSize(5.8).text('ÉLÈVE', leftX + 8, y + 6);
+  doc
+    .fillColor('#0F172A')
+    .font('Helvetica-Bold')
+    .fontSize(9.5)
+    .text(`${detail.studentLastName} ${detail.studentFirstName}`, leftX + 8, y + 14, {
+      width: infoSplit - 12,
+      ellipsis: true,
+      lineBreak: false,
+    });
+  doc
+    .fillColor('#475569')
+    .font('Helvetica')
+    .fontSize(6.5)
+    .text(`Mat. : ${detail.studentMatricule} · Né(e) : ${detail.studentDateOfBirth}`, leftX + 8, y + 29, {
+      width: infoSplit - 12,
+      lineBreak: false,
+    });
+
+  doc
+    .moveTo(leftX + infoSplit, y + 5)
+    .lineTo(leftX + infoSplit, y + infoH - 5)
+    .strokeColor('#E2E8F0')
+    .lineWidth(0.5)
+    .stroke();
+
+  const rightColX = leftX + infoSplit + 8;
+  const rightColW = innerW - infoSplit - 14;
+  const cohortText = detail.cohortLabel || detail.levelName;
+  doc.fillColor('#64748B').font('Helvetica').fontSize(5.8).text('CLASSE & COHORTE', rightColX, y + 6);
+  doc
+    .fillColor('#0F172A')
+    .font('Helvetica-Bold')
+    .fontSize(8)
+    .text(`${detail.className} · ${cohortText}`, rightColX, y + 14, {
+      width: rightColW,
+      ellipsis: true,
+      lineBreak: false,
+    });
+  doc
+    .fillColor('#475569')
+    .font('Helvetica')
+    .fontSize(6.5)
+    .text(
+      `Eff. niv. : ${detail.totalStudents} · Abs. : ${detail.absencesCount} · Ret. : ${detail.latesCount}`,
+      rightColX,
+      y + 29,
+      { width: rightColW, lineBreak: false }
+    );
+
+  // 3. Subjects Table (dynamically compressed so everything fits cleanly inside A5 portrait height!)
+  y += infoH + 6;
+  const chartHeight = options.includeMiniChart ? 78 : 0;
+  const footerReserve = 128 + chartHeight; // summary + remark + signature + margins
+  const maxTableH = A4_LANDSCAPE_HEIGHT - 16 - y - footerReserve;
+  const headerRowH = 17;
+  const subjectCount = Math.max(1, detail.subjects.length);
+  const targetRowH = Math.min(22, Math.max(12.5, (maxTableH - headerRowH) / subjectCount));
+
+  const colW = {
+    subject: 122,
+    coeff: 28,
+    studentAvg: 40,
+    cohortAvg: 40,
+    remark: innerW - 122 - 28 - 40 - 40,
+  };
+
+  doc
+    .rect(leftX, y, innerW, headerRowH)
+    .fillColor('#F1F5F9')
+    .fill()
+    .strokeColor('#CBD5E1')
+    .lineWidth(0.5)
+    .stroke();
+
+  doc.fillColor('#334155').font('Helvetica-Bold').fontSize(6.4);
+  doc.text('Matière', leftX + 6, y + 5, { width: colW.subject - 8 });
+  doc.text('Coef.', leftX + colW.subject, y + 5, { width: colW.coeff, align: 'center' });
+  doc.text('Élève', leftX + colW.subject + colW.coeff, y + 5, {
+    width: colW.studentAvg - 4,
+    align: 'right',
+  });
+  doc.text('Niv.', leftX + colW.subject + colW.coeff + colW.studentAvg, y + 5, {
+    width: colW.cohortAvg - 4,
+    align: 'right',
+  });
+  doc.text(
+    'Appréciation',
+    leftX + colW.subject + colW.coeff + colW.studentAvg + colW.cohortAvg + 5,
+    y + 5,
+    { width: colW.remark - 8 }
+  );
+  y += headerRowH;
+
+  const fontSub = targetRowH < 15.5 ? 6 : 6.7;
+  const showTeacher = targetRowH >= 19.5;
+  const maxRowsBySpace = Math.max(1, Math.floor((maxTableH - headerRowH) / targetRowH));
+  const rowsToDraw = detail.subjects.slice(0, maxRowsBySpace);
+
+  rowsToDraw.forEach((sub, idx) => {
+    if (idx % 2 === 1) {
+      doc.rect(leftX, y, innerW, targetRowH).fillColor('#F8FAFC').fill();
+    }
+    doc
+      .rect(leftX, y, innerW, targetRowH)
+      .strokeColor('#E2E8F0')
+      .lineWidth(0.4)
+      .stroke();
+
+    const textY = y + (showTeacher ? 3.5 : (targetRowH - fontSub) / 2 - 0.5);
+    doc
+      .fillColor('#0F172A')
+      .font('Helvetica-Bold')
+      .fontSize(fontSub)
+      .text(sub.subjectName, leftX + 5, textY, {
+        width: colW.subject - 8,
+        ellipsis: true,
+        lineBreak: false,
+      });
+
+    if (showTeacher && sub.teacherFullName) {
+      doc
+        .fillColor('#64748B')
+        .font('Helvetica')
+        .fontSize(5.3)
+        .text(sub.teacherFullName, leftX + 5, textY + 7.5, {
+          width: colW.subject - 8,
+          ellipsis: true,
+          lineBreak: false,
+        });
+    }
+
+    const numY = y + (targetRowH - fontSub) / 2 - 0.5;
+    doc
+      .fillColor('#334155')
+      .font('Helvetica')
+      .fontSize(fontSub)
+      .text(String(sub.coefficient), leftX + colW.subject, numY, {
+        width: colW.coeff,
+        align: 'center',
+      });
+
+    doc
+      .fillColor(sub.subjectAverage !== null && sub.subjectAverage < 10 ? '#B91C1C' : '#0F172A')
+      .font('Helvetica-Bold')
+      .fontSize(fontSub + 0.3)
+      .text(
+        sub.subjectAverage !== null ? sub.subjectAverage.toFixed(2) : '—',
+        leftX + colW.subject + colW.coeff,
+        numY,
+        { width: colW.studentAvg - 4, align: 'right' }
+      );
+
+    doc
+      .fillColor('#64748B')
+      .font('Helvetica')
+      .fontSize(fontSub)
+      .text(
+        sub.classSubjectAverage !== null ? sub.classSubjectAverage.toFixed(2) : '—',
+        leftX + colW.subject + colW.coeff + colW.studentAvg,
+        numY,
+        { width: colW.cohortAvg - 4, align: 'right' }
+      );
+
+    doc
+      .fillColor('#334155')
+      .font('Helvetica')
+      .fontSize(Math.max(5.5, fontSub - 0.4))
+      .text(
+        sub.teacherRemark || '—',
+        leftX + colW.subject + colW.coeff + colW.studentAvg + colW.cohortAvg + 5,
+        numY,
+        { width: colW.remark - 9, ellipsis: true, lineBreak: false }
+      );
+
+    y += targetRowH;
+  });
+
+  if (detail.subjects.length > rowsToDraw.length) {
+    doc
+      .fillColor('#64748B')
+      .font('Helvetica-Oblique')
+      .fontSize(5.8)
+      .text(`+ ${detail.subjects.length - rowsToDraw.length} matière(s) supplémentaire(s)`, leftX + 4, y + 2);
+    y += 10;
+  }
+
+  // 4. Summary KPI Strip
+  y = Math.max(y + 8, A4_LANDSCAPE_HEIGHT - 16 - footerReserve + 4);
+  const kpiH = 38;
+  doc
+    .rect(leftX, y, innerW, kpiH)
+    .fillColor('#F8FAFC')
+    .fill()
+    .strokeColor('#94A3B8')
+    .lineWidth(0.6)
+    .stroke();
+
+  const third = innerW / 3;
+  doc.fillColor('#64748B').font('Helvetica').fontSize(5.6);
+  doc.text('MOYENNE GÉNÉRALE', leftX + 8, y + 6);
+  doc.text(`MOYENNE ${cohortText.toUpperCase()}`.slice(0, 26), leftX + third + 8, y + 6);
+  doc.text('RANG NIVEAU', leftX + third * 2 + 8, y + 6);
+
+  const cohortAvg = detail.cohortAverage ?? detail.classAverage;
+  doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(10.5);
+  doc.text(
+    detail.generalAverage !== null ? `${detail.generalAverage.toFixed(2)} / 20` : '—',
+    leftX + 8,
+    y + 16
+  );
+  doc.text(cohortAvg !== null ? `${cohortAvg.toFixed(2)} / 20` : '—', leftX + third + 8, y + 16);
+  doc.fontSize(9).text(
+    detail.rank !== null ? `${detail.rank}e / ${detail.totalStudents}` : 'Non classé',
+    leftX + third * 2 + 8,
+    y + 16,
+    { width: third - 12, lineBreak: false }
+  );
+  if (detail.honorMention) {
+    doc
+      .fillColor('#4338CA')
+      .font('Helvetica-Bold')
+      .fontSize(5.8)
+      .text(detail.honorMention, leftX + third * 2 + 8, y + 28, {
+        width: third - 12,
+        ellipsis: true,
+        lineBreak: false,
+      });
+  }
+
+  y += kpiH + 7;
+
+  // 5. Inline progression vector chart (for ordinary half-A4 cards)
+  if (options.includeMiniChart) {
+    const pts =
+      detail.progressionSeries && detail.progressionSeries.length > 0
+        ? detail.progressionSeries
+        : [
+            {
+              termId: detail.termId,
+              termName: detail.termName,
+              orderIndex: detail.termOrderIndex,
+              studentAverage: detail.generalAverage,
+              cohortAverage: cohortAvg,
+              rank: detail.rank,
+              totalStudents: detail.totalStudents,
+              isCurrent: true,
+            },
+          ];
+    drawVectorProgressionChart(doc, pts, leftX, y, innerW, chartHeight - 6, 'PROGRESSION DE LA MOYENNE');
+    y += chartHeight;
+  }
+
+  // 6. Council remark
+  const remarkH = options.includeMiniChart ? 42 : 52;
+  doc
+    .rect(leftX, y, innerW, remarkH)
+    .fillColor('#FFFFFF')
+    .fill()
+    .strokeColor('#CBD5E1')
+    .lineWidth(0.5)
+    .stroke();
+  doc
+    .fillColor('#64748B')
+    .font('Helvetica-Bold')
+    .fontSize(5.8)
+    .text('APPRÉCIATION DU CONSEIL DE CLASSE', leftX + 8, y + 6);
+  doc
+    .fillColor('#1E293B')
+    .font('Helvetica')
+    .fontSize(7)
+    .text(detail.councilRemark || 'Aucune appréciation générale enregistrée.', leftX + 8, y + 16, {
+      width: innerW - 16,
+      height: remarkH - 20,
+      ellipsis: true,
+    });
+
+  // 7. Footer
+  const footerY = A4_LANDSCAPE_HEIGHT - 26;
+  const statusLabel =
+    detail.status === 'VALIDATED' && detail.validatedAt
+      ? `Validé le ${detail.validatedAt.slice(0, 10)}`
+      : 'Document provisoire (brouillon)';
+  doc
+    .fillColor('#64748B')
+    .font('Helvetica-Oblique')
+    .fontSize(6.2)
+    .text(statusLabel, leftX, footerY, { width: innerW * 0.55 });
+
+  doc
+    .fillColor('#0F172A')
+    .font('Helvetica-Bold')
+    .fontSize(6.5)
+    .text(
+      options.showAnnualHint ? 'Voir bilan annuel →' : 'Le Chef d’établissement',
+      leftX + innerW * 0.55,
+      footerY,
+      { width: innerW * 0.45, align: 'right' }
+    );
+}
+
+function drawAnnualSummaryHalf(
+  doc: PDFKit.PDFDocument,
+  detail: ReportCardDetail,
+  school: SchoolHeaderInfo,
+  originX: number
+) {
+  const summary = detail.annualSummary;
+  if (!summary) return;
+
+  const padX = 16;
+  const leftX = originX + padX;
+  const innerW = HALF_WIDTH - padX * 2;
+  const cohortText = detail.cohortLabel || detail.levelName;
+  const displaySchoolName = (school.appName?.trim() || school.schoolName || 'Académia').toUpperCase();
+
+  // 1. Header Banner
+  const headerH = 44;
+  doc.rect(leftX, 16, innerW, headerH).fillColor('#1E293B').fill();
+  doc
+    .fillColor('#FFFFFF')
+    .font('Helvetica-Bold')
+    .fontSize(10)
+    .text('BILAN ANNUEL & PROGRESSION', leftX + 10, 24, { width: innerW - 110 });
+  doc
+    .font('Helvetica')
+    .fontSize(6.5)
+    .fillColor('#CBD5E1')
+    .text(`${displaySchoolName} · ${detail.academicYearName}`, leftX + 10, 38, {
+      width: innerW - 110,
+      ellipsis: true,
+    });
+  doc
+    .font('Helvetica-Bold')
+    .fontSize(8)
+    .fillColor('#E0E7FF')
+    .text(`${cohortText}`, leftX + innerW - 115, 29, { width: 105, align: 'right' });
+
+  // 2. Period-by-Period Recap Table
+  let y = 68;
+  doc
+    .fillColor('#334155')
+    .font('Helvetica-Bold')
+    .fontSize(7)
+    .text('SYNTHÈSE DES PÉRIODES DE L’ANNÉE', leftX, y);
+  y += 11;
+
+  const pCols = { period: 112, stu: 52, coh: 52, rank: 64, abs: 48, mention: innerW - 112 - 52 - 52 - 64 - 48 };
+  doc
+    .rect(leftX, y, innerW, 17)
+    .fillColor('#F1F5F9')
+    .fill()
+    .strokeColor('#CBD5E1')
+    .lineWidth(0.5)
+    .stroke();
+  doc.fillColor('#334155').font('Helvetica-Bold').fontSize(6.2);
+  doc.text('Période', leftX + 6, y + 5, { width: pCols.period - 8 });
+  doc.text('Élève', leftX + pCols.period, y + 5, { width: pCols.stu - 4, align: 'right' });
+  doc.text('Niveau', leftX + pCols.period + pCols.stu, y + 5, {
+    width: pCols.coh - 4,
+    align: 'right',
+  });
+  doc.text('Rang niv.', leftX + pCols.period + pCols.stu + pCols.coh, y + 5, {
+    width: pCols.rank,
+    align: 'center',
+  });
+  doc.text('Abs.', leftX + pCols.period + pCols.stu + pCols.coh + pCols.rank, y + 5, {
+    width: pCols.abs,
+    align: 'center',
+  });
+  doc.text(
+    'Mention',
+    leftX + pCols.period + pCols.stu + pCols.coh + pCols.rank + pCols.abs + 4,
+    y + 5,
+    { width: pCols.mention - 6 }
+  );
+  y += 17;
+
+  summary.periods.forEach((p, idx) => {
+    const rowH = 18;
+    if (idx % 2 === 1) {
+      doc.rect(leftX, y, innerW, rowH).fillColor('#F8FAFC').fill();
+    }
+    doc.rect(leftX, y, innerW, rowH).strokeColor('#E2E8F0').lineWidth(0.4).stroke();
+
+    doc
+      .fillColor('#0F172A')
+      .font('Helvetica-Bold')
+      .fontSize(6.5)
+      .text(p.termName, leftX + 6, y + 5.5, { width: pCols.period - 8, ellipsis: true, lineBreak: false });
+    doc
+      .fillColor(p.studentAverage !== null && p.studentAverage < 10 ? '#B91C1C' : '#0F172A')
+      .font('Helvetica-Bold')
+      .fontSize(6.7)
+      .text(p.studentAverage !== null ? p.studentAverage.toFixed(2) : '—', leftX + pCols.period, y + 5.5, {
+        width: pCols.stu - 4,
+        align: 'right',
+      });
+    doc
+      .fillColor('#64748B')
+      .font('Helvetica')
+      .fontSize(6.5)
+      .text(
+        p.cohortAverage !== null ? p.cohortAverage.toFixed(2) : '—',
+        leftX + pCols.period + pCols.stu,
+        y + 5.5,
+        { width: pCols.coh - 4, align: 'right' }
+      );
+    doc
+      .fillColor('#334155')
+      .font('Helvetica')
+      .fontSize(6.5)
+      .text(
+        p.rank !== null ? `${p.rank}e / ${p.totalStudents}` : '—',
+        leftX + pCols.period + pCols.stu + pCols.coh,
+        y + 5.5,
+        { width: pCols.rank, align: 'center' }
+      );
+    doc
+      .fillColor('#475569')
+      .font('Helvetica')
+      .fontSize(6.5)
+      .text(String(p.absencesCount), leftX + pCols.period + pCols.stu + pCols.coh + pCols.rank, y + 5.5, {
+        width: pCols.abs,
+        align: 'center',
+      });
+    doc
+      .fillColor('#334155')
+      .font('Helvetica')
+      .fontSize(5.8)
+      .text(
+        p.honorMention || '—',
+        leftX + pCols.period + pCols.stu + pCols.coh + pCols.rank + pCols.abs + 4,
+        y + 5.8,
+        { width: pCols.mention - 6, ellipsis: true, lineBreak: false }
+      );
+    y += rowH;
+  });
+
+  // 3. Annual KPI Banner
+  y += 10;
+  const kpiH = 44;
+  doc
+    .rect(leftX, y, innerW, kpiH)
+    .fillColor('#EEF2FF')
+    .fill()
+    .strokeColor('#818CF8')
+    .lineWidth(0.7)
+    .stroke();
+  const third = innerW / 3;
+  doc.fillColor('#3730A3').font('Helvetica-Bold').fontSize(5.8);
+  doc.text('MOYENNE ANNUELLE', leftX + 8, y + 7);
+  doc.text('MOYENNE ANN. NIVEAU', leftX + third + 8, y + 7);
+  doc.text('RANG ANNUEL NIVEAU', leftX + third * 2 + 8, y + 7);
+
+  doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(12);
+  doc.text(
+    summary.annualAverage !== null ? `${summary.annualAverage.toFixed(2)} / 20` : '—',
+    leftX + 8,
+    y + 18
+  );
+  doc.text(
+    summary.cohortAnnualAverage !== null ? `${summary.cohortAnnualAverage.toFixed(2)} / 20` : '—',
+    leftX + third + 8,
+    y + 18
+  );
+  doc.fontSize(10.5).text(
+    summary.annualRank !== null
+      ? `${summary.annualRank}e / ${summary.cohortTotalStudents}`
+      : 'Non classé',
+    leftX + third * 2 + 8,
+    y + 19
+  );
+  if (summary.annualHonorMention) {
+    doc
+      .fillColor('#4338CA')
+      .font('Helvetica-Bold')
+      .fontSize(6.2)
+      .text(summary.annualHonorMention, leftX + 8, y + 33, { width: innerW - 16 });
+  }
+
+  y += kpiH + 10;
+
+  // 4. Large Progression Vector Chart
+  const chartPts =
+    detail.progressionSeries && detail.progressionSeries.length > 0
+      ? detail.progressionSeries
+      : summary.periods.map((p) => ({
+          termId: p.termId,
+          termName: p.termName,
+          orderIndex: p.orderIndex,
+          studentAverage: p.studentAverage,
+          cohortAverage: p.cohortAverage,
+          rank: p.rank,
+          totalStudents: p.totalStudents,
+          isCurrent: p.termId === detail.termId,
+        }));
+  drawVectorProgressionChart(
+    doc,
+    chartPts,
+    leftX,
+    y,
+    innerW,
+    102,
+    'ÉVOLUTION DE LA MOYENNE SUR L’ANNÉE'
+  );
+  y += 112;
+
+  // 5. Subject-by-subject Annual Summary Table
+  doc
+    .fillColor('#334155')
+    .font('Helvetica-Bold')
+    .fontSize(7)
+    .text('MOYENNES ANNUELLES PAR MATIÈRE', leftX, y);
+  y += 11;
+
+  const sPeriodCount = Math.max(1, summary.periods.length);
+  const subNameW = 140;
+  const annStuW = 50;
+  const annCohW = 50;
+  const pColW = (innerW - subNameW - annStuW - annCohW) / sPeriodCount;
+
+  doc
+    .rect(leftX, y, innerW, 16)
+    .fillColor('#F1F5F9')
+    .fill()
+    .strokeColor('#CBD5E1')
+    .lineWidth(0.5)
+    .stroke();
+  doc.fillColor('#334155').font('Helvetica-Bold').fontSize(6);
+  doc.text('Matière', leftX + 6, y + 5, { width: subNameW - 8 });
+  summary.periods.forEach((p, idx) => {
+    doc.text(shortenTermLabel(p.termName, idx), leftX + subNameW + idx * pColW, y + 5, {
+      width: pColW,
+      align: 'center',
+    });
+  });
+  doc.text('Moy. Ann.', leftX + innerW - annStuW - annCohW, y + 5, {
+    width: annStuW - 4,
+    align: 'right',
+  });
+  doc.text('Niv. Ann.', leftX + innerW - annCohW, y + 5, {
+    width: annCohW - 4,
+    align: 'right',
+  });
+  y += 16;
+
+  const availableH = A4_LANDSCAPE_HEIGHT - 84 - y;
+  const sRowH = Math.min(16, Math.max(11.5, availableH / Math.max(1, summary.subjectAnnualAverages.length)));
+  const maxSubRows = Math.max(1, Math.floor(availableH / sRowH));
+  const subRows = summary.subjectAnnualAverages.slice(0, maxSubRows);
+  const sFont = sRowH < 13.5 ? 5.6 : 6.1;
+
+  subRows.forEach((sr, idx) => {
+    if (idx % 2 === 1) {
+      doc.rect(leftX, y, innerW, sRowH).fillColor('#F8FAFC').fill();
+    }
+    doc.rect(leftX, y, innerW, sRowH).strokeColor('#E2E8F0').lineWidth(0.35).stroke();
+
+    const textY = y + (sRowH - sFont) / 2 - 0.5;
+    doc
+      .fillColor('#0F172A')
+      .font('Helvetica-Bold')
+      .fontSize(sFont)
+      .text(sr.subjectName, leftX + 5, textY, {
+        width: subNameW - 8,
+        ellipsis: true,
+        lineBreak: false,
+      });
+
+    sr.periodAverages.forEach((pa, pIdx) => {
+      doc
+        .fillColor('#475569')
+        .font('Helvetica')
+        .fontSize(sFont)
+        .text(
+          pa.average !== null ? pa.average.toFixed(1) : '—',
+          leftX + subNameW + pIdx * pColW,
+          textY,
+          { width: pColW, align: 'center' }
+        );
+    });
+
+    doc
+      .fillColor(sr.annualAverage !== null && sr.annualAverage < 10 ? '#B91C1C' : '#0F172A')
+      .font('Helvetica-Bold')
+      .fontSize(sFont)
+      .text(
+        sr.annualAverage !== null ? sr.annualAverage.toFixed(2) : '—',
+        leftX + innerW - annStuW - annCohW,
+        textY,
+        { width: annStuW - 4, align: 'right' }
+      );
+
+    doc
+      .fillColor('#64748B')
+      .font('Helvetica')
+      .fontSize(sFont)
+      .text(
+        sr.cohortAnnualAverage !== null ? sr.cohortAnnualAverage.toFixed(2) : '—',
+        leftX + innerW - annCohW,
+        textY,
+        { width: annCohW - 4, align: 'right' }
+      );
+
+    y += sRowH;
+  });
+
+  // 6. Decision & Signature Box
+  const decY = A4_LANDSCAPE_HEIGHT - 74;
+  doc
+    .rect(leftX, decY, innerW, 40)
+    .fillColor('#FFFFFF')
+    .fill()
+    .strokeColor('#CBD5E1')
+    .lineWidth(0.5)
+    .stroke();
+  doc
+    .fillColor('#64748B')
+    .font('Helvetica-Bold')
+    .fontSize(5.8)
+    .text('DÉCISION ANNUELLE DU CONSEIL & OBSERVATIONS', leftX + 8, decY + 6);
+  doc
+    .fillColor('#1E293B')
+    .font('Helvetica')
+    .fontSize(6.8)
+    .text(
+      summary.annualHonorMention
+        ? `Distinction annuelle : ${summary.annualHonorMention}`
+        : 'Décision : _____________________________________________',
+      leftX + 8,
+      decY + 19,
+      { width: innerW - 16 }
+    );
+
+  const footerY = A4_LANDSCAPE_HEIGHT - 26;
+  doc
+    .fillColor('#64748B')
+    .font('Helvetica-Oblique')
+    .fontSize(6.2)
+    .text(`Bulletin annuel · ${cohortText}`, leftX, footerY, { width: innerW * 0.5 });
+  doc
+    .fillColor('#0F172A')
+    .font('Helvetica-Bold')
+    .fontSize(6.5)
+    .text('Le Chef d’établissement', leftX + innerW * 0.5, footerY, {
+      width: innerW * 0.5,
+      align: 'right',
+    });
+}
+
+function createLandscapeDoc(title: string, author: string): PDFKit.PDFDocument {
+  return new PDFDocument({
+    size: [A4_LANDSCAPE_WIDTH, A4_LANDSCAPE_HEIGHT],
+    margin: 0,
+    info: { Title: title, Author: author },
+  });
 }
 
 export function buildReportCardPdfBuffer(
@@ -13,333 +952,81 @@ export function buildReportCardPdfBuffer(
   school: SchoolHeaderInfo
 ): Promise<Buffer> {
   return new Promise((resolve, reject) => {
-    const doc = new PDFDocument({
-      size: 'A4',
-      margin: 40,
-      info: {
-        Title: `Bulletin scolaire - ${detail.studentLastName} ${detail.studentFirstName} - ${detail.termName}`,
-        Author: school.schoolName,
-      },
-    });
-
+    const doc = createLandscapeDoc(
+      `Bulletin scolaire - ${detail.studentLastName} ${detail.studentFirstName} - ${detail.termName}`,
+      school.appName || school.schoolName
+    );
     const chunks: Buffer[] = [];
     doc.on('data', (chunk: Buffer) => chunks.push(chunk));
     doc.on('end', () => resolve(Buffer.concat(chunks)));
     doc.on('error', (err) => reject(err));
 
-    const pageWidth = doc.page.width - 80; // 515.28pt
-    const leftX = 40;
+    drawCutDivider(doc);
 
-    // 1. En-tête de l'établissement
-    doc
-      .rect(leftX, 36, pageWidth, 64)
-      .fillColor('#0F172A')
-      .fill();
-
-    doc
-      .fillColor('#FFFFFF')
-      .font('Helvetica-Bold')
-      .fontSize(15)
-      .text(school.schoolName.toUpperCase(), leftX + 16, 48, { width: 300 });
-
-    doc
-      .font('Helvetica')
-      .fontSize(8.5)
-      .fillColor('#CBD5E1')
-      .text(
-        [school.address, school.phone, school.email].filter(Boolean).join(' · ') ||
-          'Établissement d’enseignement secondaire',
-        leftX + 16,
-        68,
-        { width: 300 }
-      );
-
-    doc
-      .font('Helvetica-Bold')
-      .fontSize(11)
-      .fillColor('#FFFFFF')
-      .text('BULLETIN SCOLAIRE', leftX + 320, 48, {
-        width: pageWidth - 336,
-        align: 'right',
+    if (detail.isFinalTerm && detail.annualSummary) {
+      drawReportCardHalf(doc, detail, school, 0, {
+        includeMiniChart: false,
+        showAnnualHint: true,
       });
-
-    doc
-      .font('Helvetica')
-      .fontSize(9)
-      .fillColor('#E2E8F0')
-      .text(`${detail.termName} · ${detail.academicYearName}`, leftX + 320, 66, {
-        width: pageWidth - 336,
-        align: 'right',
-      });
-
-    // 2. Cartouche Élève & Vie scolaire
-    let y = 114;
-    doc
-      .rect(leftX, y, pageWidth, 68)
-      .strokeColor('#CBD5E1')
-      .lineWidth(0.8)
-      .stroke();
-
-    doc
-      .fillColor('#64748B')
-      .font('Helvetica')
-      .fontSize(8)
-      .text('ÉLÈVE', leftX + 12, y + 10);
-
-    doc
-      .fillColor('#0F172A')
-      .font('Helvetica-Bold')
-      .fontSize(12)
-      .text(`${detail.studentLastName} ${detail.studentFirstName}`, leftX + 12, y + 22);
-
-    doc
-      .fillColor('#475569')
-      .font('Helvetica')
-      .fontSize(8.5)
-      .text(
-        `Matricule : ${detail.studentMatricule}   ·   Né(e) le : ${detail.studentDateOfBirth}`,
-        leftX + 12,
-        y + 40
-      );
-
-    doc
-      .fillColor('#64748B')
-      .font('Helvetica')
-      .fontSize(8)
-      .text('CLASSE & ASSIDUITÉ', leftX + 305, y + 10);
-
-    doc
-      .fillColor('#0F172A')
-      .font('Helvetica-Bold')
-      .fontSize(10.5)
-      .text(`${detail.className} (${detail.levelName})`, leftX + 305, y + 22);
-
-    doc
-      .fillColor('#475569')
-      .font('Helvetica')
-      .fontSize(8.5)
-      .text(
-        `Effectif : ${detail.totalStudents} élève(s)   ·   Absences : ${detail.absencesCount}   ·   Retards : ${detail.latesCount}`,
-        leftX + 305,
-        y + 40
-      );
-
-    // 3. Tableau des matières
-    y += 84;
-    const colWidths = {
-      subject: 155,
-      coeff: 40,
-      studentAvg: 58,
-      classAvg: 58,
-      remark: pageWidth - 155 - 40 - 58 - 58,
-    };
-
-    const drawTableHeader = (startY: number) => {
+      drawAnnualSummaryHalf(doc, detail, school, HALF_WIDTH);
+    } else {
+      drawReportCardHalf(doc, detail, school, 0, { includeMiniChart: true });
+      // Right half intentionally clean blank space for A5 cutting / duplicate printing
       doc
-        .rect(leftX, startY, pageWidth, 24)
-        .fillColor('#F1F5F9')
-        .fill()
-        .strokeColor('#CBD5E1')
-        .lineWidth(0.6)
-        .stroke();
+        .fillColor('#94A3B8')
+        .font('Helvetica-Oblique')
+        .fontSize(7)
+        .text(
+          'Moitié libre — découpe demi-A4 (148,5 × 210 mm)',
+          HALF_WIDTH + 24,
+          A4_LANDSCAPE_HEIGHT / 2 - 4,
+          { width: HALF_WIDTH - 48, align: 'center' }
+        );
+    }
 
-      doc.fillColor('#334155').font('Helvetica-Bold').fontSize(8.5);
-      doc.text('Matière & Enseignant', leftX + 8, startY + 7, { width: colWidths.subject - 12 });
-      doc.text('Coeff.', leftX + colWidths.subject, startY + 7, {
-        width: colWidths.coeff,
-        align: 'center',
-      });
-      doc.text('Moy. Élève', leftX + colWidths.subject + colWidths.coeff, startY + 7, {
-        width: colWidths.studentAvg,
-        align: 'right',
-      });
-      doc.text(
-        'Moy. Classe',
-        leftX + colWidths.subject + colWidths.coeff + colWidths.studentAvg,
-        startY + 7,
-        { width: colWidths.classAvg, align: 'right' }
-      );
-      doc.text(
-        'Appréciation du professeur',
-        leftX + colWidths.subject + colWidths.coeff + colWidths.studentAvg + colWidths.classAvg + 10,
-        startY + 7,
-        { width: colWidths.remark - 14 }
-      );
-      return startY + 24;
-    };
+    doc.end();
+  });
+}
 
-    y = drawTableHeader(y);
+export function buildBatchReportCardsPdfBuffer(
+  details: ReportCardDetail[],
+  school: SchoolHeaderInfo
+): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const first = details[0];
+    const isFinalBatch = Boolean(first?.isFinalTerm && first?.annualSummary);
+    const doc = createLandscapeDoc(
+      `Bulletins scolaires - ${first?.className ?? 'Classe'} - ${first?.termName ?? ''}`,
+      school.appName || school.schoolName
+    );
+    const chunks: Buffer[] = [];
+    doc.on('data', (chunk: Buffer) => chunks.push(chunk));
+    doc.on('end', () => resolve(Buffer.concat(chunks)));
+    doc.on('error', (err) => reject(err));
 
-    for (let i = 0; i < detail.subjects.length; i += 1) {
-      const sub = detail.subjects[i];
-      const remarkText = sub.teacherRemark || '—';
-      const rowHeight = Math.max(
-        30,
-        doc.heightOfString(remarkText, { width: colWidths.remark - 14, align: 'left' }) + 12
-      );
-
-      if (y + rowHeight > doc.page.height - 150) {
-        doc.addPage();
-        y = 40;
-        y = drawTableHeader(y);
-      }
-
-      if (i % 2 === 1) {
-        doc.rect(leftX, y, pageWidth, rowHeight).fillColor('#F8FAFC').fill();
-      }
-
-      doc
-        .rect(leftX, y, pageWidth, rowHeight)
-        .strokeColor('#E2E8F0')
-        .lineWidth(0.5)
-        .stroke();
-
-      doc
-        .fillColor('#0F172A')
-        .font('Helvetica-Bold')
-        .fontSize(8.5)
-        .text(`${sub.subjectName}`, leftX + 8, y + 6, { width: colWidths.subject - 12 });
-
-      if (sub.teacherFullName) {
-        doc
-          .fillColor('#64748B')
-          .font('Helvetica')
-          .fontSize(7.5)
-          .text(sub.teacherFullName, leftX + 8, y + 17, { width: colWidths.subject - 12 });
-      }
-
-      doc
-        .fillColor('#334155')
-        .font('Helvetica')
-        .fontSize(8.5)
-        .text(String(sub.coefficient), leftX + colWidths.subject, y + 10, {
-          width: colWidths.coeff,
-          align: 'center',
+    if (isFinalBatch) {
+      details.forEach((detail, idx) => {
+        if (idx > 0) doc.addPage();
+        drawCutDivider(doc);
+        drawReportCardHalf(doc, detail, school, 0, {
+          includeMiniChart: false,
+          showAnnualHint: true,
         });
-
-      doc
-        .fillColor(
-          sub.subjectAverage !== null && sub.subjectAverage < 10 ? '#B91C1C' : '#0F172A'
-        )
-        .font('Helvetica-Bold')
-        .fontSize(9)
-        .text(
-          sub.subjectAverage !== null ? `${sub.subjectAverage.toFixed(2)}` : '—',
-          leftX + colWidths.subject + colWidths.coeff,
-          y + 10,
-          { width: colWidths.studentAvg, align: 'right' }
-        );
-
-      doc
-        .fillColor('#64748B')
-        .font('Helvetica')
-        .fontSize(8.5)
-        .text(
-          sub.classSubjectAverage !== null ? `${sub.classSubjectAverage.toFixed(2)}` : '—',
-          leftX + colWidths.subject + colWidths.coeff + colWidths.studentAvg,
-          y + 10,
-          { width: colWidths.classAvg, align: 'right' }
-        );
-
-      doc
-        .fillColor('#334155')
-        .font('Helvetica')
-        .fontSize(8)
-        .text(
-          remarkText,
-          leftX + colWidths.subject + colWidths.coeff + colWidths.studentAvg + colWidths.classAvg + 10,
-          y + 8,
-          { width: colWidths.remark - 14 }
-        );
-
-      y += rowHeight;
-    }
-
-    // 4. Bloc synthèse & décision du conseil de classe
-    y += 16;
-    if (y + 135 > doc.page.height - 40) {
-      doc.addPage();
-      y = 40;
-    }
-
-    doc
-      .rect(leftX, y, pageWidth, 56)
-      .fillColor('#F8FAFC')
-      .fill()
-      .strokeColor('#94A3B8')
-      .lineWidth(0.8)
-      .stroke();
-
-    const thirdW = pageWidth / 3;
-    doc.fillColor('#64748B').font('Helvetica').fontSize(8);
-    doc.text('MOYENNE GÉNÉRALE', leftX + 12, y + 10);
-    doc.text('MOYENNE DE CLASSE', leftX + thirdW + 12, y + 10);
-    doc.text('RANG & DISTINCTION', leftX + thirdW * 2 + 12, y + 10);
-
-    doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(13);
-    doc.text(
-      detail.generalAverage !== null ? `${detail.generalAverage.toFixed(2)} / 20` : '—',
-      leftX + 12,
-      y + 24
-    );
-    doc.text(
-      detail.classAverage !== null ? `${detail.classAverage.toFixed(2)} / 20` : '—',
-      leftX + thirdW + 12,
-      y + 24
-    );
-    doc.fontSize(11).text(
-      `${detail.rank !== null ? `${detail.rank}e / ${detail.totalStudents}` : '—'}${
-        detail.honorMention ? ` · ${detail.honorMention}` : ''
-      }`,
-      leftX + thirdW * 2 + 12,
-      y + 25,
-      { width: thirdW - 20 }
-    );
-
-    y += 70;
-    doc
-      .rect(leftX, y, pageWidth, 54)
-      .strokeColor('#CBD5E1')
-      .lineWidth(0.6)
-      .stroke();
-
-    doc
-      .fillColor('#64748B')
-      .font('Helvetica-Bold')
-      .fontSize(8)
-      .text('APPRÉCIATION DU CONSEIL DE CLASSE', leftX + 12, y + 8);
-
-    doc
-      .fillColor('#1E293B')
-      .font('Helvetica')
-      .fontSize(9)
-      .text(
-        detail.councilRemark || 'Aucune appréciation générale enregistrée.',
-        leftX + 12,
-        y + 22,
-        { width: pageWidth - 24 }
-      );
-
-    y += 72;
-    const statusLabel =
-      detail.status === 'VALIDATED' && detail.validatedAt
-        ? `Document validé le ${detail.validatedAt.slice(0, 10)}`
-        : 'Document provisoire (brouillon non validé)';
-
-    doc
-      .fillColor('#64748B')
-      .font('Helvetica-Oblique')
-      .fontSize(8)
-      .text(statusLabel, leftX, y);
-
-    doc
-      .fillColor('#0F172A')
-      .font('Helvetica-Bold')
-      .fontSize(8.5)
-      .text('Le Chef d’établissement', leftX + 340, y, {
-        width: pageWidth - 340,
-        align: 'right',
+        drawAnnualSummaryHalf(doc, detail, school, HALF_WIDTH);
       });
+    } else {
+      // Pair two students side-by-side on each A4 landscape sheet!
+      for (let i = 0; i < details.length; i += 2) {
+        if (i > 0) doc.addPage();
+        drawCutDivider(doc);
+        drawReportCardHalf(doc, details[i], school, 0, { includeMiniChart: true });
+        if (details[i + 1]) {
+          drawReportCardHalf(doc, details[i + 1], school, HALF_WIDTH, {
+            includeMiniChart: true,
+          });
+        }
+      }
+    }
 
     doc.end();
   });

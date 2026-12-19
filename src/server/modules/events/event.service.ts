@@ -41,9 +41,6 @@ export function resolveAllowedAudiences(roleCodes: string[]): EventTargetAudienc
       allowed.add('STAFF');
       allowed.add('TEACHERS');
     }
-    if (code === 'STUDENT' || code === 'PARENT') {
-      allowed.add('STUDENTS_PARENTS');
-    }
   }
 
   return Array.from(allowed);

@@ -1,11 +1,29 @@
-import { Building2, KeyRound, Lock, Moon, ShieldCheck, Sun, UserPlus } from 'lucide-react';
-import { type FormEvent, useState } from 'react';
+import {
+  Building2,
+  Check,
+  ImagePlus,
+  KeyRound,
+  Lock,
+  Moon,
+  PlusCircle,
+  Server,
+  ShieldCheck,
+  Sun,
+  Trash2,
+} from 'lucide-react';
+import { type ChangeEvent, type FormEvent, useEffect, useState } from 'react';
 import { AcademiaLogo } from '../../components/brand/AcademiaLogo.tsx';
 import { PWAInstallButton } from '../../components/pwa/PWAInstallButton.tsx';
 import { ErrorBanner } from '../../components/ui/States.tsx';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { useTheme } from '../../context/ThemeContext.tsx';
-import { isDesktop } from '../../lib/desktop.ts';
+import {
+  getActiveCentralServerUrl,
+  getDesktopConfig,
+  isDesktop,
+  saveDesktopConfig,
+} from '../../lib/desktop.ts';
+import { fileToResizedIconDataUrl } from '../../utils/imageUpload.ts';
 
 function GoogleGlyph() {
   return (
@@ -30,11 +48,14 @@ function GoogleGlyph() {
   );
 }
 
+const INPUT_CLASS =
+  'w-full px-3 py-2 text-sm bg-[#FAF9F5] dark:bg-[#181F2C] text-slate-900 dark:text-slate-100 border border-[#E5E2D9] dark:border-[#252E3F] rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500';
+
 export function LoginPage() {
   const {
+    registerSchool,
+    signInWithSchool,
     signInWithGoogle,
-    signInWithLocalPassword,
-    setupLocalAdmin,
     loading,
     authError,
     authMode,
@@ -44,55 +65,130 @@ export function LoginPage() {
   const { isDark, toggleTheme } = useTheme();
   const [imageError, setImageError] = useState(false);
 
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [firstName, setFirstName] = useState('');
-  const [lastName, setLastName] = useState('');
-  const [localValidationError, setLocalValidationError] = useState<string | null>(null);
+  const [tab, setTab] = useState<'login' | 'register'>('login');
+  const [validationError, setValidationError] = useState<string | null>(null);
 
+  // School login fields
+  const [loginSchoolName, setLoginSchoolName] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+
+  // School registration fields
+  const [schoolName, setSchoolName] = useState('');
+  const [customAppName, setCustomAppName] = useState('');
+  const [customAppIconUrl, setCustomAppIconUrl] = useState('');
+  const [schoolType, setSchoolType] = useState<'COLLEGE' | 'LYCEE' | 'LYCEE_COLLEGE'>(
+    'LYCEE_COLLEGE'
+  );
+  const [academicSystem, setAcademicSystem] = useState<'TRIMESTER' | 'SEMESTER'>('TRIMESTER');
+  const [gradingScale, setGradingScale] = useState(20);
+  const [currency, setCurrency] = useState('EUR');
+  const [schoolEmail, setSchoolEmail] = useState('');
+  const [schoolPhone, setSchoolPhone] = useState('');
+  const [schoolAddress, setSchoolAddress] = useState('');
+  const [adminFirstName, setAdminFirstName] = useState('');
+  const [adminLastName, setAdminLastName] = useState('');
+  const [adminEmail, setAdminEmail] = useState('');
+  const [regPassword, setRegPassword] = useState('');
+  const [regConfirmPassword, setRegConfirmPassword] = useState('');
+
+  // Electron central server selector
   const inDesktop = isDesktop();
-  const showLocalAuth = authMode.localSinglePcMode || inDesktop;
+  const [serverEditorOpen, setServerEditorOpen] = useState(false);
+  const [centralUrlInput, setCentralUrlInput] = useState(() => getActiveCentralServerUrl());
+  const [activePort, setActivePort] = useState<number | null>(null);
+  const [serverSaveMessage, setServerSaveMessage] = useState<string | null>(null);
 
-  const handleLocalLoginSubmit = async (e: FormEvent) => {
+  useEffect(() => {
+    if (!inDesktop) return;
+    void getDesktopConfig().then((cfg) => {
+      if (cfg) {
+        setCentralUrlInput(cfg.centralServerUrl);
+        setActivePort(cfg.activePort);
+      }
+    });
+  }, [inDesktop]);
+
+  const handleSchoolLogin = async (e: FormEvent) => {
     e.preventDefault();
-    setLocalValidationError(null);
-    if (!email.trim() || !password) {
-      setLocalValidationError('Veuillez renseigner votre e-mail et votre mot de passe.');
+    setValidationError(null);
+    if (!loginSchoolName.trim() || !loginPassword) {
+      setValidationError('Saisissez le nom exact de l’école et votre mot de passe.');
       return;
     }
-    await signInWithLocalPassword(email.trim(), password).catch(() => undefined);
+    await signInWithSchool(loginSchoolName.trim(), loginPassword).catch(() => undefined);
   };
 
-  const handleLocalSetupSubmit = async (e: FormEvent) => {
+  const handleSchoolRegister = async (e: FormEvent) => {
     e.preventDefault();
-    setLocalValidationError(null);
-    if (!firstName.trim() || !lastName.trim() || !email.trim()) {
-      setLocalValidationError('Tous les champs d’identité sont requis.');
+    setValidationError(null);
+    if (!schoolName.trim()) {
+      setValidationError('Le nom de l’établissement est obligatoire.');
       return;
     }
-    if (password.length < 8) {
-      setLocalValidationError('Le mot de passe doit contenir au moins 8 caractères.');
+    if (!adminFirstName.trim() || !adminLastName.trim() || !adminEmail.trim()) {
+      setValidationError('Veuillez renseigner les informations du responsable principal.');
       return;
     }
-    if (password !== confirmPassword) {
-      setLocalValidationError('Les deux mots de passe ne correspondent pas.');
+    if (regPassword.length < 8) {
+      setValidationError('Le mot de passe doit contenir au moins 8 caractères.');
       return;
     }
-    await setupLocalAdmin({
-      email: email.trim(),
-      firstName: firstName.trim(),
-      lastName: lastName.trim(),
-      password,
+    if (regPassword !== regConfirmPassword) {
+      setValidationError('Les deux mots de passe ne correspondent pas.');
+      return;
+    }
+
+    await registerSchool({
+      name: schoolName.trim(),
+      appName: customAppName.trim() || schoolName.trim(),
+      appIconUrl: customAppIconUrl,
+      schoolType,
+      academicSystem,
+      gradingScale: Number(gradingScale) || 20,
+      currency: currency.trim().toUpperCase() || 'EUR',
+      email: schoolEmail.trim(),
+      phone: schoolPhone.trim(),
+      address: schoolAddress.trim(),
+      adminFirstName: adminFirstName.trim(),
+      adminLastName: adminLastName.trim(),
+      adminEmail: adminEmail.trim(),
+      password: regPassword,
     }).catch(() => undefined);
   };
 
-  const displayedError = localValidationError || authError;
+  const handleRegisterIconChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setValidationError(null);
+    try {
+      const dataUrl = await fileToResizedIconDataUrl(file);
+      setCustomAppIconUrl(dataUrl);
+    } catch (err) {
+      setValidationError(err instanceof Error ? err.message : 'Impossible de charger cette icône.');
+    }
+  };
+
+  const handleSaveServerUrl = async () => {
+    setServerSaveMessage(null);
+    setValidationError(null);
+    try {
+      await saveDesktopConfig({ centralServerUrl: centralUrlInput.trim() });
+      setServerSaveMessage('Adresse serveur enregistrée.');
+      setTimeout(() => setServerEditorOpen(false), 700);
+    } catch (err) {
+      setValidationError(
+        err instanceof Error ? err.message : 'Adresse du serveur central invalide.'
+      );
+    }
+  };
+
+  const displayedError = validationError || authError;
 
   return (
     <div className="min-h-[100dvh] grid lg:grid-cols-12 bg-[#F7F6F2] dark:bg-[#0B0E14]">
       {/* Left Showcase Panel */}
-      <div className="relative hidden lg:flex lg:col-span-7 flex-col justify-between bg-[#0E131D] overflow-hidden border-r border-white/10">
+      <div className="relative hidden lg:flex lg:col-span-6 xl:col-span-7 flex-col justify-between bg-[#0E131D] overflow-hidden border-r border-white/10">
         {!imageError ? (
           <img
             src="/src/assets/images/campus_architecture_courtyard_1795706846248.jpg"
@@ -121,56 +217,50 @@ export function LoginPage() {
         <div className="relative z-10 p-10 xl:p-12 flex items-center justify-between">
           <AcademiaLogo size="lg" subtitle="Système scolaire" tone="dark-surface" />
           <span className="text-[11px] font-mono uppercase tracking-[0.16em] text-slate-300/80">
-            {inDesktop ? 'Édition Bureau · SQLite' : 'Collèges & Lycées'}
+            {inDesktop ? 'Édition Bureau · Synchronisée' : 'Multi-établissements · Web'}
           </span>
         </div>
 
         <div className="relative z-10 p-10 xl:p-12 space-y-8">
           <div className="max-w-xl">
             <p className="text-xs font-mono uppercase tracking-[0.16em] text-amber-300/90">
-              Atelier de pilotage académique
+              Plateforme scolaire synchronisée
             </p>
             <h1 className="mt-3 font-display text-3xl xl:text-[38px] font-bold text-white leading-[1.12] [text-wrap:balance]">
-              L’architecture numérique complète de votre établissement scolaire.
+              Chaque école dispose de son espace isolé, synchro entre le web et le PC.
             </h1>
             <p className="mt-4 text-sm xl:text-[15px] text-slate-300 leading-relaxed max-w-lg">
-              Centralisez les dossiers élèves historisés, l’appel en temps réel, le suivi
-              pédagogique par trimestre et l’édition des bulletins officiels.
+              Inscrivez un nouvel établissement en quelques secondes ou retrouvez vos données avec
+              le nom exact de votre école et son mot de passe.
             </p>
           </div>
 
           <div className="grid grid-cols-3 divide-x divide-white/15 border-t border-white/15 pt-5 max-w-2xl">
             <div className="pr-5">
               <p className="text-[11px] font-mono uppercase tracking-[0.12em] text-slate-400">
-                Gouvernance
+                Isolation
               </p>
-              <p className="mt-1 text-sm font-semibold text-white">
-                8 rôles &amp; RBAC granulaire
-              </p>
+              <p className="mt-1 text-sm font-semibold text-white">1 base dédiée / école</p>
             </div>
             <div className="px-5">
               <p className="text-[11px] font-mono uppercase tracking-[0.12em] text-slate-400">
-                Stockage
+                Hors ligne
               </p>
-              <p className="mt-1 text-sm font-semibold text-white">
-                Base SQLite autonome
-              </p>
+              <p className="mt-1 text-sm font-semibold text-white">Cache &amp; file d’attente</p>
             </div>
             <div className="pl-5">
               <p className="text-[11px] font-mono uppercase tracking-[0.12em] text-slate-400">
                 Édition officielle
               </p>
-              <p className="mt-1 text-sm font-semibold text-white">
-                Bulletins PDF &amp; Word
-              </p>
+              <p className="mt-1 text-sm font-semibold text-white">Bulletins PDF &amp; Word</p>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Right Sign-In Atelier */}
-      <div className="lg:col-span-5 flex flex-col min-h-[100dvh] px-4 py-5 sm:px-10 sm:py-8 xl:px-14 bg-[#F7F6F2] dark:bg-[#0B0E14] bg-atelier-grid pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-        <div className="flex items-center justify-between lg:justify-end gap-3 mb-6 sm:mb-8">
+      {/* Right Onboarding Panel */}
+      <div className="lg:col-span-6 xl:col-span-5 flex flex-col min-h-[100dvh] px-4 py-5 sm:px-8 sm:py-6 xl:px-10 bg-[#F7F6F2] dark:bg-[#0B0E14] bg-atelier-grid overflow-y-auto">
+        <div className="flex items-center justify-between lg:justify-end gap-3 mb-5">
           <div className="lg:hidden">
             <AcademiaLogo size="sm" subtitle="Gestion scolaire" />
           </div>
@@ -181,246 +271,460 @@ export function LoginPage() {
               type="button"
               onClick={toggleTheme}
               aria-label={isDark ? 'Passer en mode clair' : 'Passer en mode sombre'}
-              title={isDark ? 'Passer en mode clair' : 'Passer en mode sombre'}
-              className="inline-flex items-center justify-center gap-1.5 min-h-[38px] sm:min-h-0 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-[#121721] hover:bg-[#F0EEE8] dark:hover:bg-[#19202E] border border-[#E5E2D9] dark:border-[#232B3B] rounded-lg transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 min-h-[36px] px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-[#121721] hover:bg-[#F0EEE8] dark:hover:bg-[#19202E] border border-[#E5E2D9] dark:border-[#232B3B] rounded-lg transition-colors cursor-pointer"
             >
               {isDark ? (
                 <Sun className="w-3.5 h-3.5 text-amber-400" />
               ) : (
                 <Moon className="w-3.5 h-3.5 text-slate-600" />
               )}
-              <span className="hidden sm:inline">{isDark ? 'Mode clair' : 'Mode sombre'}</span>
+              <span className="hidden sm:inline">{isDark ? 'Clair' : 'Sombre'}</span>
             </button>
           </div>
         </div>
 
-        <div className="flex-1 flex items-center justify-center">
-          <div className="w-full max-w-[440px]">
-            <div className="bg-white dark:bg-[#121721] border border-[#E5E2D9] dark:border-[#232B3B] rounded-2xl p-6 sm:p-9 shadow-[0_18px_45px_-20px_rgba(15,23,42,0.12)] dark:shadow-[0_18px_45px_-20px_rgba(0,0,0,0.65)]">
+        <div className="flex-1 flex items-center justify-center py-2">
+          <div className="w-full max-w-[480px] space-y-4">
+            <div className="bg-white dark:bg-[#121721] border border-[#E5E2D9] dark:border-[#232B3B] rounded-2xl p-5 sm:p-7 shadow-[0_18px_45px_-20px_rgba(15,23,42,0.12)] dark:shadow-[0_18px_45px_-20px_rgba(0,0,0,0.65)]">
               <div className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-[0.12em] text-indigo-700 dark:text-indigo-400">
                 <ShieldCheck className="w-4 h-4 shrink-0" />
-                <span>
-                  {showLocalAuth
-                    ? authMode.needsLocalSetup
-                      ? 'Initialisation du poste · SQLite local'
-                      : 'Session locale sécurisée · Hors ligne'
-                    : authMode.openTestAccess
-                      ? 'Accès test ouvert · Démonstration'
-                      : 'Authentification sécurisée · RBAC'}
-                </span>
+                <span>Accès multi-écoles sécurisé</span>
               </div>
 
-              {showLocalAuth && authMode.needsLocalSetup ? (
-                <>
-                  <h2 className="mt-3.5 font-display text-2xl sm:text-[26px] font-bold text-slate-900 dark:text-slate-100 leading-tight">
-                    Créer le compte administrateur
-                  </h2>
-                  <p className="mt-2 text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                    Premier démarrage détecté. Créez l’administrateur principal qui pilotera
-                    l’établissement sur ce poste en toute autonomie.
-                  </p>
+              {/* Mode Switch Tabs */}
+              <div className="mt-4 grid grid-cols-2 gap-1 p-1 bg-[#F0EEE8] dark:bg-[#181F2C] rounded-xl">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTab('login');
+                    setValidationError(null);
+                  }}
+                  className={`flex items-center justify-center gap-1.5 py-2 px-2.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+                    tab === 'login'
+                      ? 'bg-white dark:bg-[#121721] text-slate-900 dark:text-slate-100 shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <KeyRound className="w-3.5 h-3.5 shrink-0" />
+                  <span>Accéder à mon école</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTab('register');
+                    setValidationError(null);
+                  }}
+                  className={`flex items-center justify-center gap-1.5 py-2 px-2.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+                    tab === 'register'
+                      ? 'bg-white dark:bg-[#121721] text-slate-900 dark:text-slate-100 shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <PlusCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>Inscrire une école</span>
+                </button>
+              </div>
 
-                  {displayedError && (
-                    <div className="mt-5">
-                      <ErrorBanner message={displayedError} />
+              {displayedError && (
+                <div className="mt-4">
+                  <ErrorBanner message={displayedError} />
+                </div>
+              )}
+
+              {tab === 'login' ? (
+                <form onSubmit={handleSchoolLogin} className="mt-5 space-y-4">
+                  <div>
+                    <h2 className="font-display text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 leading-tight">
+                      Ouvrir un établissement inscrit
+                    </h2>
+                    <p className="mt-1 text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+                      Saisissez le nom exact de votre école et son mot de passe pour accéder à vos
+                      données synchronisées.
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      Nom exact de l’école
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={loginSchoolName}
+                      onChange={(e) => setLoginSchoolName(e.target.value)}
+                      placeholder="Ex. Lycée Moderne d’Excellence"
+                      className={INPUT_CLASS}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      Mot de passe
+                    </label>
+                    <input
+                      type="password"
+                      required
+                      value={loginPassword}
+                      onChange={(e) => setLoginPassword(e.target.value)}
+                      placeholder="••••••••"
+                      className={INPUT_CLASS}
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full min-h-[44px] flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition-all cursor-pointer disabled:opacity-60"
+                  >
+                    <Lock className="w-4 h-4 shrink-0" />
+                    <span>{loading ? 'Connexion en cours...' : 'Accéder à mon école'}</span>
+                  </button>
+                </form>
+              ) : (
+                <form onSubmit={handleSchoolRegister} className="mt-5 space-y-3.5">
+                  <div>
+                    <h2 className="font-display text-xl font-bold text-slate-900 dark:text-slate-100 leading-tight">
+                      Inscrire un nouvel établissement
+                    </h2>
+                    <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
+                      Créez l’espace dédié de votre école. Il sera accessible partout avec son nom
+                      exact et ce mot de passe.
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      Nom officiel de l’école *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={schoolName}
+                      onChange={(e) => setSchoolName(e.target.value)}
+                      placeholder="Ex. Collège Saint-Michel"
+                      className={INPUT_CLASS}
+                    />
+                  </div>
+
+                  {/* Custom App Name & Icon */}
+                  <div className="p-3 rounded-xl bg-[#FAF9F5] dark:bg-[#181F2C]/80 border border-[#E5E2D9] dark:border-[#252E3F] space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-mono uppercase tracking-[0.08em] text-slate-500 dark:text-slate-400">
+                        Identité de l’application (optionnel)
+                      </span>
+                      <AcademiaLogo
+                        size="sm"
+                        showWordmark={false}
+                        appName={customAppName.trim() || schoolName.trim() || 'Académia'}
+                        appIconUrl={customAppIconUrl}
+                      />
                     </div>
-                  )}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-end">
+                      <div>
+                        <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                          Nom de l’app
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={60}
+                          value={customAppName}
+                          onChange={(e) => setCustomAppName(e.target.value)}
+                          placeholder={schoolName.trim() || 'Ex. Saint-Michel ERP'}
+                          className="w-full px-3 py-1.5 text-xs bg-white dark:bg-[#121721] text-slate-900 dark:text-slate-100 border border-[#E5E2D9] dark:border-[#252E3F] rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        />
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <label className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-indigo-700 dark:text-indigo-300 bg-white dark:bg-[#121721] border border-indigo-200 dark:border-indigo-800/70 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 rounded-lg cursor-pointer whitespace-nowrap">
+                          <ImagePlus className="w-3.5 h-3.5 shrink-0" />
+                          <span>{customAppIconUrl ? 'Changer l’icône' : 'Choisir une icône'}</span>
+                          <input
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp,image/gif"
+                            onChange={(e) => void handleRegisterIconChange(e)}
+                            className="sr-only"
+                          />
+                        </label>
+                        {customAppIconUrl && (
+                          <button
+                            type="button"
+                            onClick={() => setCustomAppIconUrl('')}
+                            aria-label="Supprimer l’icône personnalisée"
+                            className="p-1.5 text-slate-500 hover:text-red-600 dark:hover:text-red-400 bg-white dark:bg-[#121721] border border-[#E5E2D9] dark:border-[#252E3F] rounded-lg cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
 
-                  <form onSubmit={handleLocalSetupSubmit} className="mt-6 space-y-3.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                        Type d’établissement
+                      </label>
+                      <select
+                        value={schoolType}
+                        onChange={(e) =>
+                          setSchoolType(e.target.value as 'COLLEGE' | 'LYCEE' | 'LYCEE_COLLEGE')
+                        }
+                        className={INPUT_CLASS}
+                      >
+                        <option value="LYCEE_COLLEGE">Collège &amp; Lycée</option>
+                        <option value="COLLEGE">Collège</option>
+                        <option value="LYCEE">Lycée</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                        Système académique
+                      </label>
+                      <select
+                        value={academicSystem}
+                        onChange={(e) =>
+                          setAcademicSystem(e.target.value as 'TRIMESTER' | 'SEMESTER')
+                        }
+                        className={INPUT_CLASS}
+                      >
+                        <option value="TRIMESTER">Trimestres (3)</option>
+                        <option value="SEMESTER">Semestres (2)</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                        Barème
+                      </label>
+                      <input
+                        type="number"
+                        min={10}
+                        max={100}
+                        value={gradingScale}
+                        onChange={(e) => setGradingScale(Number(e.target.value))}
+                        className={`${INPUT_CLASS} font-mono`}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                        Devise
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={6}
+                        value={currency}
+                        onChange={(e) => setCurrency(e.target.value.toUpperCase())}
+                        placeholder="EUR"
+                        className={`${INPUT_CLASS} font-mono uppercase`}
+                      />
+                    </div>
+                    <div className="col-span-2 sm:col-span-1">
+                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                        Téléphone
+                      </label>
+                      <input
+                        type="text"
+                        value={schoolPhone}
+                        onChange={(e) => setSchoolPhone(e.target.value)}
+                        placeholder="+221..."
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                        E-mail de l’école
+                      </label>
+                      <input
+                        type="email"
+                        value={schoolEmail}
+                        onChange={(e) => setSchoolEmail(e.target.value)}
+                        placeholder="contact@ecole.org"
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                        Adresse / Ville
+                      </label>
+                      <input
+                        type="text"
+                        value={schoolAddress}
+                        onChange={(e) => setSchoolAddress(e.target.value)}
+                        placeholder="Quartier, ville"
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="pt-2 border-t border-[#EAE7DF] dark:border-[#1E2636] space-y-3">
+                    <p className="text-[11px] font-mono uppercase tracking-[0.08em] text-slate-500 dark:text-slate-400">
+                      Responsable principal &amp; sécurité
+                    </p>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
                         <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                          Prénom
+                          Prénom *
                         </label>
                         <input
                           type="text"
                           required
-                          value={firstName}
-                          onChange={(e) => setFirstName(e.target.value)}
-                          placeholder="Jean"
-                          className="w-full px-3 py-2 text-sm bg-[#FAF9F5] dark:bg-[#181F2C] text-slate-900 dark:text-slate-100 border border-[#E5E2D9] dark:border-[#252E3F] rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                          value={adminFirstName}
+                          onChange={(e) => setAdminFirstName(e.target.value)}
+                          placeholder="Amadou"
+                          className={INPUT_CLASS}
                         />
                       </div>
                       <div>
                         <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                          Nom
+                          Nom *
                         </label>
                         <input
                           type="text"
                           required
-                          value={lastName}
-                          onChange={(e) => setLastName(e.target.value)}
-                          placeholder="Dupont"
-                          className="w-full px-3 py-2 text-sm bg-[#FAF9F5] dark:bg-[#181F2C] text-slate-900 dark:text-slate-100 border border-[#E5E2D9] dark:border-[#252E3F] rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                          value={adminLastName}
+                          onChange={(e) => setAdminLastName(e.target.value)}
+                          placeholder="Diallo"
+                          className={INPUT_CLASS}
                         />
                       </div>
                     </div>
-
                     <div>
                       <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                        Adresse e-mail administrateur
+                        E-mail du responsable *
                       </label>
                       <input
                         type="email"
                         required
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        placeholder="direction@etablissement.local"
-                        className="w-full px-3 py-2 text-sm bg-[#FAF9F5] dark:bg-[#181F2C] text-slate-900 dark:text-slate-100 border border-[#E5E2D9] dark:border-[#252E3F] rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        value={adminEmail}
+                        onChange={(e) => setAdminEmail(e.target.value)}
+                        placeholder="direction@ecole.org"
+                        className={INPUT_CLASS}
                       />
                     </div>
-
-                    <div>
-                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                        Mot de passe (8 caractères minimum)
-                      </label>
-                      <input
-                        type="password"
-                        required
-                        minLength={8}
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        className="w-full px-3 py-2 text-sm bg-[#FAF9F5] dark:bg-[#181F2C] text-slate-900 dark:text-slate-100 border border-[#E5E2D9] dark:border-[#252E3F] rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                      />
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                          Mot de passe (min. 8) *
+                        </label>
+                        <input
+                          type="password"
+                          required
+                          minLength={8}
+                          value={regPassword}
+                          onChange={(e) => setRegPassword(e.target.value)}
+                          className={INPUT_CLASS}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                          Confirmer *
+                        </label>
+                        <input
+                          type="password"
+                          required
+                          minLength={8}
+                          value={regConfirmPassword}
+                          onChange={(e) => setRegConfirmPassword(e.target.value)}
+                          className={INPUT_CLASS}
+                        />
+                      </div>
                     </div>
-
-                    <div>
-                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                        Confirmer le mot de passe
-                      </label>
-                      <input
-                        type="password"
-                        required
-                        minLength={8}
-                        value={confirmPassword}
-                        onChange={(e) => setConfirmPassword(e.target.value)}
-                        className="w-full px-3 py-2 text-sm bg-[#FAF9F5] dark:bg-[#181F2C] text-slate-900 dark:text-slate-100 border border-[#E5E2D9] dark:border-[#252E3F] rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                      />
-                    </div>
-
-                    <button
-                      type="submit"
-                      disabled={loading}
-                      className="w-full min-h-[46px] flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition-all cursor-pointer disabled:opacity-60"
-                    >
-                      <UserPlus className="w-4 h-4 shrink-0" />
-                      <span>
-                        {loading ? 'Initialisation en cours...' : 'Créer et ouvrir Académia'}
-                      </span>
-                    </button>
-                  </form>
-                </>
-              ) : showLocalAuth ? (
-                <>
-                  <h2 className="mt-3.5 font-display text-2xl sm:text-[26px] font-bold text-slate-900 dark:text-slate-100 leading-tight">
-                    Connexion au logiciel local
-                  </h2>
-                  <p className="mt-2 text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                    Saisissez votre adresse e-mail et votre mot de passe pour accéder aux données
-                    SQLite locales de l’établissement.
-                  </p>
-
-                  {displayedError && (
-                    <div className="mt-5">
-                      <ErrorBanner message={displayedError} />
-                    </div>
-                  )}
-
-                  <form onSubmit={handleLocalLoginSubmit} className="mt-6 space-y-4">
-                    <div>
-                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                        Adresse e-mail
-                      </label>
-                      <input
-                        type="email"
-                        required
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        placeholder="direction@etablissement.local"
-                        className="w-full px-3 py-2.5 text-sm bg-[#FAF9F5] dark:bg-[#181F2C] text-slate-900 dark:text-slate-100 border border-[#E5E2D9] dark:border-[#252E3F] rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                        Mot de passe
-                      </label>
-                      <input
-                        type="password"
-                        required
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        className="w-full px-3 py-2.5 text-sm bg-[#FAF9F5] dark:bg-[#181F2C] text-slate-900 dark:text-slate-100 border border-[#E5E2D9] dark:border-[#252E3F] rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                      />
-                    </div>
-
-                    <button
-                      type="submit"
-                      disabled={loading}
-                      className="w-full min-h-[46px] flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition-all cursor-pointer disabled:opacity-60"
-                    >
-                      <Lock className="w-4 h-4 shrink-0" />
-                      <span>{loading ? 'Vérification...' : 'Ouvrir la session'}</span>
-                    </button>
-                  </form>
-
-                  <div className="mt-6 pt-5 border-t border-[#EAE7DF] dark:border-[#1E2636] text-xs text-slate-500 dark:text-slate-400 leading-relaxed flex items-start gap-2">
-                    <KeyRound className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
-                    <p>
-                      Toutes les données (élèves, notes, bulletins, comptabilité) sont enregistrées
-                      localement dans votre base SQLite sans dépendance internet.
-                    </p>
                   </div>
-                </>
-              ) : (
-                <>
-                  <h2 className="mt-3.5 font-display text-2xl sm:text-[26px] font-bold text-slate-900 dark:text-slate-100 leading-tight">
-                    Accéder à l’espace établissement
-                  </h2>
-                  <p className="mt-2.5 text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                    {authMode.openTestAccess
-                      ? 'Connectez-vous avec n’importe quel compte Google pour accéder immédiatement à l’application et évaluer l’ensemble des modules.'
-                      : 'Connectez-vous avec votre compte Google autorisé par l’établissement pour ouvrir votre session de travail.'}
-                  </p>
 
-                  {displayedError && (
-                    <div className="mt-6">
-                      <ErrorBanner message={displayedError} />
-                    </div>
-                  )}
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full min-h-[44px] flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition-all cursor-pointer disabled:opacity-60"
+                  >
+                    <PlusCircle className="w-4 h-4 shrink-0" />
+                    <span>
+                      {loading ? 'Création de l’école...' : 'Inscrire et ouvrir l’espace'}
+                    </span>
+                  </button>
+                </form>
+              )}
 
-                  <div className="mt-7 space-y-3">
+              {!inDesktop && authMode.openTestAccess && (
+                <div className="mt-5 pt-4 border-t border-[#EAE7DF] dark:border-[#1E2636] space-y-2.5">
+                  <button
+                    type="button"
+                    onClick={() => signInWithGoogle()}
+                    disabled={loading}
+                    className="w-full min-h-[40px] flex items-center justify-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-800 dark:text-slate-200 bg-[#F7F6F2] dark:bg-[#181F2C] hover:bg-[#EDEAE1] dark:hover:bg-[#1E2738] border border-[#E5E2D9] dark:border-[#252E3F] rounded-xl transition-colors cursor-pointer disabled:opacity-60"
+                  >
+                    <GoogleGlyph />
+                    <span>Continuer avec un compte Google</span>
+                  </button>
+                  {firebaseUser && authError && (
                     <button
                       type="button"
-                      onClick={() => signInWithGoogle()}
-                      disabled={loading}
-                      className="w-full min-h-[48px] flex items-center justify-center gap-3 px-4 py-3 text-sm font-semibold text-white bg-[#11151D] hover:bg-[#1C2331] dark:bg-indigo-600 dark:hover:bg-indigo-500 rounded-xl transition-all active:scale-[0.99] whitespace-nowrap cursor-pointer disabled:opacity-60 shadow-sm"
+                      onClick={() => signOut()}
+                      className="w-full py-1.5 text-[11px] text-slate-500 hover:underline cursor-pointer"
                     >
-                      <GoogleGlyph />
-                      <span>{loading ? 'Vérification en cours...' : 'Continuer avec Google'}</span>
+                      Changer de compte Google ({firebaseUser.email})
                     </button>
-
-                    {firebaseUser && authError && (
-                      <button
-                        type="button"
-                        onClick={() => signOut()}
-                        className="w-full min-h-[44px] px-4 py-2.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-[#F7F6F2] dark:bg-[#181F2C] border border-[#E5E2D9] dark:border-[#252E3F] hover:bg-[#EDEAE1] dark:hover:bg-[#1E2738] rounded-xl transition-colors cursor-pointer"
-                      >
-                        Changer de compte Google ({firebaseUser.email})
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="mt-7 pt-5 border-t border-[#EAE7DF] dark:border-[#1E2636] text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                    <p>
-                      {authMode.openTestAccess
-                        ? 'Mode test ouvert activé : chaque compte Google connecté obtient automatiquement un accès complet pour tester l’interface et les modules scolaires.'
-                        : 'Accès sur invitation ou validation : tout nouveau compte reste en attente jusqu’à activation et attribution d’un rôle par un administrateur.'}
-                    </p>
-                  </div>
-                </>
+                  )}
+                </div>
               )}
             </div>
+
+            {/* Electron Server Connection Bar */}
+            {inDesktop && (
+              <div className="bg-white/80 dark:bg-[#121721]/80 border border-[#E5E2D9] dark:border-[#232B3B] rounded-xl px-4 py-3 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Server className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                    <span className="truncate text-slate-600 dark:text-slate-400 font-mono">
+                      {centralUrlInput ? centralUrlInput : `Local uniquement (port ${activePort ?? 3000})`}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setServerSaveMessage(null);
+                      setServerEditorOpen((prev) => !prev);
+                    }}
+                    className="text-indigo-600 dark:text-indigo-400 font-medium hover:underline shrink-0 cursor-pointer"
+                  >
+                    {serverEditorOpen ? 'Fermer' : 'Configurer'}
+                  </button>
+                </div>
+
+                {serverEditorOpen && (
+                  <div className="mt-3 pt-3 border-t border-[#EAE7DF] dark:border-[#1E2636] space-y-2">
+                    <label className="block text-[11px] text-slate-600 dark:text-slate-400">
+                      URL du serveur web central (laisser vide pour mode local uniquement)
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="url"
+                        value={centralUrlInput}
+                        onChange={(e) => setCentralUrlInput(e.target.value)}
+                        placeholder="https://..."
+                        className="flex-1 min-w-0 px-2.5 py-1.5 text-xs font-mono bg-[#FAF9F5] dark:bg-[#181F2C] border border-[#E5E2D9] dark:border-[#252E3F] rounded-lg"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => void handleSaveServerUrl()}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg cursor-pointer shrink-0"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                        OK
+                      </button>
+                    </div>
+                    {serverSaveMessage && (
+                      <p className="text-[11px] text-emerald-600 dark:text-emerald-400">
+                        {serverSaveMessage}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </div>

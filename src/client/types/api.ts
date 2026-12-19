@@ -6,6 +6,23 @@ export interface RoleSummary {
   isSystem: boolean;
 }
 
+export interface SchoolSummary {
+  id: number;
+  name: string;
+  appName: string;
+  appIconUrl: string;
+  schoolType: 'COLLEGE' | 'LYCEE' | 'LYCEE_COLLEGE' | string;
+  academicSystem: 'TRIMESTER' | 'SEMESTER' | string;
+  gradingScale: number;
+  currency: string;
+  address: string;
+  phone: string;
+  email: string;
+  isActive: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface UserProfile {
   id: number;
   uid: string | null;
@@ -573,6 +590,53 @@ export interface ReportCardSubjectLine {
   teacherRemark: string;
 }
 
+export interface ReportCardProgressionPoint {
+  termId: number;
+  termName: string;
+  orderIndex: number;
+  studentAverage: number | null;
+  cohortAverage: number | null;
+  rank: number | null;
+  totalStudents: number;
+  isCurrent: boolean;
+}
+
+export interface ReportCardAnnualSubjectSummary {
+  subjectCode: string;
+  subjectName: string;
+  coefficient: number;
+  periodAverages: Array<{
+    termId: number;
+    termName: string;
+    average: number | null;
+  }>;
+  annualAverage: number | null;
+  cohortAnnualAverage: number | null;
+}
+
+export interface ReportCardAnnualPeriodRow {
+  termId: number;
+  termName: string;
+  orderIndex: number;
+  studentAverage: number | null;
+  cohortAverage: number | null;
+  rank: number | null;
+  totalStudents: number;
+  absencesCount: number;
+  latesCount: number;
+  honorMention: string;
+}
+
+export interface ReportCardAnnualSummary {
+  periods: ReportCardAnnualPeriodRow[];
+  annualAverage: number | null;
+  cohortAnnualAverage: number | null;
+  annualRank: number | null;
+  cohortTotalStudents: number;
+  annualHonorMention: string;
+  subjectAnnualAverages: ReportCardAnnualSubjectSummary[];
+}
+
 export interface ReportCardItem {
   id: number;
   studentId: number;
@@ -582,9 +646,17 @@ export interface ReportCardItem {
   studentDateOfBirth: string;
   classId: number;
   className: string;
+  levelId: number;
   levelName: string;
+  seriesId: number | null;
+  seriesName: string | null;
+  cohortLabel: string;
+  cohortClassCount: number;
+  cohortAverage: number | null;
   termId: number;
   termName: string;
+  termOrderIndex: number;
+  isFinalTerm: boolean;
   academicYearId: number;
   academicYearName: string;
   academicYearStatus: AcademicYearStatus;
@@ -604,6 +676,8 @@ export interface ReportCardItem {
 
 export interface ReportCardDetail extends ReportCardItem {
   subjects: ReportCardSubjectLine[];
+  progressionSeries?: ReportCardProgressionPoint[];
+  annualSummary?: ReportCardAnnualSummary | null;
 }
 
 export interface ClassReportCardsResponse {
@@ -611,12 +685,18 @@ export interface ClassReportCardsResponse {
     id: number;
     name: string;
     levelName: string;
+    seriesName: string | null;
+    cohortLabel: string;
+    cohortClassCount: number;
+    cohortTotalStudents: number;
     academicYearName: string;
     academicYearStatus: AcademicYearStatus;
   };
   termInfo: {
     id: number;
     name: string;
+    orderIndex: number;
+    isFinalTerm: boolean;
     startDate: string;
     endDate: string;
   };
@@ -626,6 +706,7 @@ export interface ClassReportCardsResponse {
     validatedCount: number;
     draftCount: number;
     classAverage: number | null;
+    cohortAverage: number | null;
   };
 }
 

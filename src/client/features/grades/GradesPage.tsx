@@ -1,13 +1,11 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Award,
   CheckCircle2,
   ClipboardEdit,
   Download,
   Eye,
   EyeOff,
-  FileCheck2,
   Plus,
   Trash2,
   X,
@@ -35,7 +33,6 @@ import type {
   ClassCurriculumResponse,
   ClassItem,
   ClassTermSummaryResponse,
-  MyGradesSummaryResponse,
   PaginatedResponse,
 } from '../../types/api.ts';
 
@@ -86,7 +83,14 @@ export function GradesPage() {
     (roleCodes.includes('SECRETARY') && Boolean(profile?.permissions.includes('grades:read')));
 
   if (!isStaffOrTeacher) {
-    return <StudentParentGradesView />;
+    return (
+      <AppLayout>
+        <EmptyState
+          title="Accès réservé au personnel"
+          description="La consultation des évaluations et des moyennes est réservée à l’équipe pédagogique et administrative."
+        />
+      </AppLayout>
+    );
   }
   return <StaffGradesView />;
 }
@@ -1345,175 +1349,6 @@ function StaffGradesView() {
           }
         }}
       />
-    </AppLayout>
-  );
-}
-
-function StudentParentGradesView() {
-  const [studentId, setStudentId] = useState<number | undefined>(undefined);
-  const [termId, setTermId] = useState<number | undefined>(undefined);
-
-  const params = new URLSearchParams();
-  if (studentId) params.set('studentId', String(studentId));
-  if (termId) params.set('termId', String(termId));
-
-  const query = useQuery({
-    queryKey: ['my-grades-summary', studentId, termId],
-    queryFn: () =>
-      apiFetch<MyGradesSummaryResponse>(
-        `/grades/my-summary${params.toString() ? `?${params.toString()}` : ''}`
-      ),
-  });
-
-  const data = query.data;
-
-  return (
-    <AppLayout>
-      <div className="space-y-6">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-          <div>
-            <p className="text-xs font-medium text-indigo-700 dark:text-indigo-300">Espace Scolarité</p>
-            <h1 className="mt-1 text-2xl font-bold text-slate-900 dark:text-slate-100">
-              Relevé de notes & Moyennes
-            </h1>
-            <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-              Consultez les évaluations publiées, vos moyennes par matière et votre moyenne générale.
-            </p>
-          </div>
-
-          {data && data.students.length > 0 && (
-            <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2.5 sm:gap-3">
-              {data.students.length > 1 && (
-                <select
-                  value={data.selectedStudentId ?? ''}
-                  onChange={(e) => setStudentId(Number(e.target.value))}
-                  className="px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md"
-                >
-                  {data.students.map((st) => (
-                    <option key={st.id} value={st.id}>
-                      {st.firstName} {st.lastName} ({st.className ?? 'Sans classe'})
-                    </option>
-                  ))}
-                </select>
-              )}
-
-              {data.terms.length > 0 && (
-                <select
-                  value={data.selectedTermId ?? ''}
-                  onChange={(e) => setTermId(Number(e.target.value))}
-                  className="px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md"
-                >
-                  {data.terms.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </div>
-          )}
-        </div>
-
-        {query.isLoading ? (
-          <TableSkeleton rows={5} cols={4} />
-        ) : query.isError ? (
-          <ErrorBanner
-            message="Impossible de charger vos résultats scolaires."
-            onRetry={() => query.refetch()}
-          />
-        ) : !data || data.students.length === 0 ? (
-          <EmptyState
-            title="Aucun dossier élève rattaché"
-            description="Votre compte utilisateur n’est pas encore associé à une fiche élève inscrite."
-          />
-        ) : (
-          <div className="space-y-6">
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <Award className="w-6 h-6 text-indigo-600 dark:text-indigo-400 shrink-0" />
-                <div>
-                  <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                    Moyenne générale pondérée
-                  </p>
-                  <p className="text-2xl font-bold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
-                    {data.generalAverageOn20 !== null
-                      ? `${data.generalAverageOn20.toFixed(2)} / 20`
-                      : 'En attente de notes publiées'}
-                  </p>
-                </div>
-              </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-                {data.subjects.length} matière(s) au programme
-              </p>
-            </div>
-
-            {data.subjects.length === 0 ? (
-              <EmptyState
-                title="Aucune note publiée sur cette période"
-                description="Les résultats apparaîtront ici dès que les enseignants auront publié les évaluations."
-              />
-            ) : (
-              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg divide-y divide-slate-200 dark:divide-slate-800">
-                {data.subjects.map((sub) => (
-                  <div key={sub.classSubjectId} className="p-4 sm:p-5 space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <span className="font-mono text-xs font-semibold text-indigo-700 dark:text-indigo-300 mr-2">
-                          {sub.subjectCode}
-                        </span>
-                        <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                          {sub.subjectName}
-                        </span>
-                        <span className="ml-2 text-xs text-slate-500 dark:text-slate-400">
-                          · Coeff. {sub.coefficient}
-                          {sub.teacherFullName ? ` · ${sub.teacherFullName}` : ''}
-                        </span>
-                      </div>
-                      <span className="font-mono text-sm font-bold text-slate-900 dark:text-slate-100 tabular-nums">
-                        {sub.averageOn20 !== null ? `${sub.averageOn20.toFixed(2)} / 20` : '—'}
-                      </span>
-                    </div>
-
-                    {sub.grades.length > 0 ? (
-                      <ul className="divide-y divide-slate-100 dark:divide-slate-800 border-t border-slate-100 dark:border-slate-800 pt-2">
-                        {sub.grades.map((g) => (
-                          <li
-                            key={g.assessmentId}
-                            className="py-2 flex flex-wrap items-center justify-between gap-2 text-xs"
-                          >
-                            <div className="flex items-center gap-2">
-                              <FileCheck2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                              <span className="font-medium text-slate-800 dark:text-slate-200">{g.title}</span>
-                              <span className="text-slate-400 font-mono tabular-nums">
-                                {g.assessmentDate}
-                              </span>
-                            </div>
-                            <div className="font-mono tabular-nums text-slate-900 dark:text-slate-100">
-                              {g.isAbsent ? (
-                                <span className="text-red-700 dark:text-red-400 font-medium">Absent</span>
-                              ) : g.score !== null ? (
-                                <span>
-                                  <strong>{g.score}</strong> / {g.maxScore}
-                                </span>
-                              ) : (
-                                '—'
-                              )}
-                            </div>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <p className="text-xs text-slate-400">
-                        Aucune évaluation publiée dans cette matière.
-                      </p>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
     </AppLayout>
   );
 }

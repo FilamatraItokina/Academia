@@ -1,15 +1,38 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Database, Download, FileCode2, HardDrive, Save } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import {
+  Database,
+  Download,
+  FileCode2,
+  HardDrive,
+  ImagePlus,
+  KeyRound,
+  RefreshCw,
+  Save,
+  Server,
+  Trash2,
+} from 'lucide-react';
+import { type ChangeEvent, useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
+import { AcademiaLogo } from '../../components/brand/AcademiaLogo.tsx';
 import { AppLayout } from '../../components/layout/AppLayout.tsx';
 import { ErrorBanner, TableSkeleton } from '../../components/ui/States.tsx';
 import { useAuth } from '../../context/AuthContext.tsx';
-import { getDesktopInfo, saveBinaryFile, type DesktopInfo } from '../../lib/desktop.ts';
+import {
+  checkPortAvailable,
+  getDesktopConfig,
+  getDesktopInfo,
+  isDesktop,
+  restartLocalServer,
+  saveBinaryFile,
+  saveDesktopConfig,
+  type DesktopConfig,
+  type DesktopInfo,
+} from '../../lib/desktop.ts';
 import { apiFetch, apiFetchBlob, ApiClientError } from '../../services/apiClient.ts';
 import type { SchoolSettings } from '../../types/api.ts';
+import { fileToResizedIconDataUrl } from '../../utils/imageUpload.ts';
 
 const settingsFormSchema = z.object({
   schoolName: z.string().trim().min(2, 'Nom de l’établissement requis.').max(140),
@@ -30,14 +53,42 @@ interface OpenApiResponse {
 }
 
 export function SettingsPage() {
-  const { hasPermission } = useAuth();
+  const { hasPermission, isSchoolSession, school, updateSchoolBranding } = useAuth();
   const queryClient = useQueryClient();
   const canManage = hasPermission('settings:manage');
+  const inDesktop = isDesktop();
 
   const [activeTab, setActiveTab] = useState<'general' | 'openapi'>('general');
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [backingUp, setBackingUp] = useState(false);
   const [desktopInfo, setDesktopInfo] = useState<DesktopInfo | null>(null);
+
+  // School app branding (appName + appIconUrl)
+  const [brandingName, setBrandingName] = useState(school?.appName || school?.name || '');
+  const [brandingIconUrl, setBrandingIconUrl] = useState(school?.appIconUrl || '');
+  const [brandingBusy, setBrandingBusy] = useState(false);
+  const [brandingFeedback, setBrandingFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  useEffect(() => {
+    setBrandingName(school?.appName || school?.name || '');
+    setBrandingIconUrl(school?.appIconUrl || '');
+  }, [school?.appIconUrl, school?.appName, school?.name]);
+
+  // Desktop server & port config
+  const [desktopCfg, setDesktopCfg] = useState<DesktopConfig | null>(null);
+  const [portInput, setPortInput] = useState('3000');
+  const [centralUrlInput, setCentralUrlInput] = useState('');
+  const [askOnStartup, setAskOnStartup] = useState(true);
+  const [portStatus, setPortStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  const [serverBusy, setServerBusy] = useState(false);
+  const [serverFeedback, setServerFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  // School password rotation
+  const [currentSchoolPassword, setCurrentSchoolPassword] = useState('');
+  const [newSchoolPassword, setNewSchoolPassword] = useState('');
+  const [confirmSchoolPassword, setConfirmSchoolPassword] = useState('');
+  const [passwordBusy, setPasswordBusy] = useState(false);
+  const [passwordFeedback, setPasswordFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const settingsQuery = useQuery({
     queryKey: ['settings'],
@@ -56,7 +107,17 @@ export function SettingsPage() {
     void getDesktopInfo().then((info) => {
       if (info) setDesktopInfo(info);
     });
-  }, []);
+    if (inDesktop) {
+      void getDesktopConfig().then((cfg) => {
+        if (cfg) {
+          setDesktopCfg(cfg);
+          setPortInput(String(cfg.port));
+          setCentralUrlInput(cfg.centralServerUrl);
+          setAskOnStartup(cfg.askPortOnStartup);
+        }
+      });
+    }
+  }, [inDesktop]);
 
   const openApiQuery = useQuery({
     queryKey: ['openapi-spec'],
@@ -371,6 +432,417 @@ export function SettingsPage() {
                 {backingUp ? 'Export en cours...' : 'Exporter sauvegarde (.db)'}
               </button>
             )}
+          </div>
+        )}
+
+        {activeTab === 'general' && !settingsQuery.isLoading && !settingsQuery.isError && isSchoolSession && canManage && (
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg p-4 sm:p-6 space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  Identité de l’application (Nom &amp; Icône)
+                </h2>
+                <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+                  Personnalisez le nom et l’icône affichés dans l’interface, l’onglet du navigateur
+                  et la fenêtre desktop pour cette école.
+                </p>
+              </div>
+              <div className="px-3 py-2 rounded-lg bg-[#11151D] border border-white/10 shrink-0 self-start sm:self-auto">
+                <AcademiaLogo
+                  size="md"
+                  subtitle="Aperçu"
+                  tone="dark-surface"
+                  appName={brandingName.trim() || school?.name || 'Académia'}
+                  appIconUrl={brandingIconUrl}
+                />
+              </div>
+            </div>
+
+            {brandingFeedback && (
+              <div
+                className={`px-3.5 py-2.5 rounded-md border text-xs ${
+                  brandingFeedback.type === 'success'
+                    ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800/70 text-emerald-900 dark:text-emerald-200'
+                    : 'bg-red-50 dark:bg-red-950/50 border-red-200 dark:border-red-800/70 text-red-900 dark:text-red-200'
+                }`}
+              >
+                {brandingFeedback.text}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Nom affiché de l’application
+                </label>
+                <input
+                  type="text"
+                  maxLength={60}
+                  value={brandingName}
+                  onChange={(e) => setBrandingName(e.target.value)}
+                  placeholder={school?.name || 'Académia'}
+                  className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="inline-flex items-center justify-center gap-2 px-3.5 py-2 text-xs font-medium text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/70 hover:bg-indigo-100 dark:hover:bg-indigo-950/80 rounded-md cursor-pointer whitespace-nowrap">
+                  <ImagePlus className="w-3.5 h-3.5 shrink-0" />
+                  <span>{brandingIconUrl ? 'Remplacer l’icône' : 'Importer une icône'}</span>
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/gif"
+                    onChange={async (e: ChangeEvent<HTMLInputElement>) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (!file) return;
+                      setBrandingFeedback(null);
+                      try {
+                        const dataUrl = await fileToResizedIconDataUrl(file);
+                        setBrandingIconUrl(dataUrl);
+                      } catch (err) {
+                        setBrandingFeedback({
+                          type: 'error',
+                          text: err instanceof Error ? err.message : 'Image invalide.',
+                        });
+                      }
+                    }}
+                    className="sr-only"
+                  />
+                </label>
+
+                {brandingIconUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setBrandingIconUrl('')}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:text-red-600 dark:hover:text-red-400 rounded-md cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Réinitialiser l’icône
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex justify-end">
+              <button
+                type="button"
+                disabled={brandingBusy}
+                onClick={async () => {
+                  setBrandingFeedback(null);
+                  setBrandingBusy(true);
+                  try {
+                    await updateSchoolBranding({
+                      appName: brandingName.trim(),
+                      appIconUrl: brandingIconUrl,
+                    });
+                    setBrandingFeedback({
+                      type: 'success',
+                      text: 'Le nom et l’icône de l’application ont été mis à jour.',
+                    });
+                  } catch (err) {
+                    setBrandingFeedback({
+                      type: 'error',
+                      text:
+                        err instanceof ApiClientError
+                          ? err.message
+                          : 'Impossible d’enregistrer l’identité de l’application.',
+                    });
+                  } finally {
+                    setBrandingBusy(false);
+                  }
+                }}
+                className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-md cursor-pointer disabled:opacity-60"
+              >
+                <Save className="w-3.5 h-3.5" />
+                {brandingBusy ? 'Enregistrement...' : 'Enregistrer l’apparence'}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'general' && !settingsQuery.isLoading && !settingsQuery.isError && inDesktop && (
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg p-4 sm:p-6 space-y-5">
+            <div className="flex items-start gap-3">
+              <div className="p-2.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 shrink-0">
+                <Server className="w-5 h-5" />
+              </div>
+              <div className="space-y-1">
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  Serveur &amp; Port (Version Bureau)
+                </h2>
+                <p className="text-xs text-slate-600 dark:text-slate-400">
+                  Port local actif :{' '}
+                  <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">
+                    {desktopCfg?.activePort ?? desktopInfo?.activePort ?? 3000}
+                  </span>
+                  . Configurez le port embarqué et l’adresse du serveur web central pour la synchronisation.
+                </p>
+              </div>
+            </div>
+
+            {serverFeedback && (
+              <div
+                className={`px-3.5 py-2.5 rounded-md border text-xs ${
+                  serverFeedback.type === 'success'
+                    ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800/70 text-emerald-900 dark:text-emerald-200'
+                    : 'bg-red-50 dark:bg-red-950/50 border-red-200 dark:border-red-800/70 text-red-900 dark:text-red-200'
+                }`}
+              >
+                {serverFeedback.text}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Port du serveur local (0 = automatique, ou 1024–65535)
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    min={0}
+                    max={65535}
+                    value={portInput}
+                    onChange={(e) => {
+                      setPortInput(e.target.value);
+                      setPortStatus(null);
+                    }}
+                    className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const numeric = Number(portInput);
+                      if (!Number.isInteger(numeric) || (numeric !== 0 && (numeric < 1024 || numeric > 65535))) {
+                        setPortStatus({ ok: false, text: 'Choisissez 0 ou un entier entre 1024 et 65535.' });
+                        return;
+                      }
+                      if (desktopCfg && numeric === desktopCfg.activePort) {
+                        setPortStatus({ ok: true, text: `Déjà utilisé par Académia (port ${numeric}).` });
+                        return;
+                      }
+                      const res = await checkPortAvailable(numeric);
+                      setPortStatus({
+                        ok: res.available,
+                        text: res.available
+                          ? numeric === 0
+                            ? 'Attribution automatique disponible.'
+                            : `Le port ${numeric} est libre.`
+                          : res.reason || 'Port indisponible.',
+                      });
+                    }}
+                    className="px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-md whitespace-nowrap cursor-pointer"
+                  >
+                    Vérifier
+                  </button>
+                </div>
+                {portStatus && (
+                  <p className={`mt-1 text-xs ${portStatus.ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
+                    {portStatus.text}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Adresse du serveur web central
+                </label>
+                <input
+                  type="url"
+                  value={centralUrlInput}
+                  onChange={(e) => setCentralUrlInput(e.target.value)}
+                  placeholder="https://... (vide = local uniquement)"
+                  className="w-full px-3 py-2 text-sm font-mono bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+            </div>
+
+            <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={askOnStartup}
+                onChange={(e) => setAskOnStartup(e.target.checked)}
+                className="rounded border-slate-300 dark:border-slate-600 text-indigo-600 focus:ring-indigo-500"
+              />
+              <span>Afficher le sélecteur de port avant chaque démarrage d’Académia</span>
+            </label>
+
+            <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex justify-end">
+              <button
+                type="button"
+                disabled={serverBusy}
+                onClick={async () => {
+                  setServerFeedback(null);
+                  const numeric = Number(portInput);
+                  if (!Number.isInteger(numeric) || (numeric !== 0 && (numeric < 1024 || numeric > 65535))) {
+                    setServerFeedback({
+                      type: 'error',
+                      text: 'Port invalide : choisissez 0 (automatique) ou un entier entre 1024 et 65535.',
+                    });
+                    return;
+                  }
+                  setServerBusy(true);
+                  try {
+                    const saved = await saveDesktopConfig({
+                      port: numeric,
+                      askPortOnStartup: askOnStartup,
+                      centralServerUrl: centralUrlInput.trim(),
+                    });
+                    if (saved) setDesktopCfg(saved);
+                    const restarted = await restartLocalServer(numeric);
+                    if (!restarted.ok) {
+                      setServerFeedback({
+                        type: 'error',
+                        text: restarted.error || 'Impossible de redémarrer le serveur local.',
+                      });
+                    } else if (restarted.requiresManualRestart) {
+                      setServerFeedback({
+                        type: 'success',
+                        text: restarted.message || 'Configuration enregistrée.',
+                      });
+                    } else {
+                      setServerFeedback({
+                        type: 'success',
+                        text: `Serveur redémarré sur le port ${restarted.port}.`,
+                      });
+                    }
+                  } catch (err) {
+                    setServerFeedback({
+                      type: 'error',
+                      text: err instanceof Error ? err.message : 'Erreur lors de la mise à jour du serveur.',
+                    });
+                  } finally {
+                    setServerBusy(false);
+                  }
+                }}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-md cursor-pointer disabled:opacity-60"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${serverBusy ? 'animate-spin' : ''}`} />
+                {serverBusy ? 'Application en cours...' : 'Enregistrer et redémarrer le serveur'}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'general' && !settingsQuery.isLoading && !settingsQuery.isError && isSchoolSession && canManage && (
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg p-4 sm:p-6 space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 shrink-0">
+                <KeyRound className="w-5 h-5" />
+              </div>
+              <div className="space-y-1">
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  Mot de passe d’accès de l’école
+                </h2>
+                <p className="text-xs text-slate-600 dark:text-slate-400">
+                  Nom exact utilisé pour la connexion :{' '}
+                  <span className="font-semibold text-slate-900 dark:text-slate-100">
+                    {school?.name}
+                  </span>
+                </p>
+              </div>
+            </div>
+
+            {passwordFeedback && (
+              <div
+                className={`px-3.5 py-2.5 rounded-md border text-xs ${
+                  passwordFeedback.type === 'success'
+                    ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800/70 text-emerald-900 dark:text-emerald-200'
+                    : 'bg-red-50 dark:bg-red-950/50 border-red-200 dark:border-red-800/70 text-red-900 dark:text-red-200'
+                }`}
+              >
+                {passwordFeedback.text}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Mot de passe actuel
+                </label>
+                <input
+                  type="password"
+                  value={currentSchoolPassword}
+                  onChange={(e) => setCurrentSchoolPassword(e.target.value)}
+                  className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Nouveau mot de passe (min. 8)
+                </label>
+                <input
+                  type="password"
+                  value={newSchoolPassword}
+                  onChange={(e) => setNewSchoolPassword(e.target.value)}
+                  className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Confirmer le nouveau
+                </label>
+                <input
+                  type="password"
+                  value={confirmSchoolPassword}
+                  onChange={(e) => setConfirmSchoolPassword(e.target.value)}
+                  className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+            </div>
+
+            <div className="pt-2 flex justify-end">
+              <button
+                type="button"
+                disabled={passwordBusy}
+                onClick={async () => {
+                  setPasswordFeedback(null);
+                  if (!currentSchoolPassword || newSchoolPassword.length < 8) {
+                    setPasswordFeedback({
+                      type: 'error',
+                      text: 'Renseignez le mot de passe actuel et un nouveau mot de passe d’au moins 8 caractères.',
+                    });
+                    return;
+                  }
+                  if (newSchoolPassword !== confirmSchoolPassword) {
+                    setPasswordFeedback({
+                      type: 'error',
+                      text: 'Les deux nouveaux mots de passe ne correspondent pas.',
+                    });
+                    return;
+                  }
+                  setPasswordBusy(true);
+                  try {
+                    await apiFetch('/schools/password', {
+                      method: 'POST',
+                      body: JSON.stringify({
+                        currentPassword: currentSchoolPassword,
+                        newPassword: newSchoolPassword,
+                      }),
+                    });
+                    setCurrentSchoolPassword('');
+                    setNewSchoolPassword('');
+                    setConfirmSchoolPassword('');
+                    setPasswordFeedback({
+                      type: 'success',
+                      text: 'Le mot de passe d’accès de l’école a été mis à jour.',
+                    });
+                  } catch (err) {
+                    setPasswordFeedback({
+                      type: 'error',
+                      text: err instanceof ApiClientError ? err.message : 'Impossible de modifier le mot de passe.',
+                    });
+                  } finally {
+                    setPasswordBusy(false);
+                  }
+                }}
+                className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-md cursor-pointer disabled:opacity-60"
+              >
+                <KeyRound className="w-3.5 h-3.5" />
+                {passwordBusy ? 'Mise à jour...' : 'Mettre à jour le mot de passe'}
+              </button>
+            </div>
           </div>
         )}
 

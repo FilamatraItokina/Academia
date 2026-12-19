@@ -1,28 +1,37 @@
+import { eq } from 'drizzle-orm';
 import type { NextFunction, Request, Response } from 'express';
 import type { DecodedIdToken } from 'firebase-admin/auth';
+import { registryDb, runWithSchoolDatabase } from '../../db/index.ts';
+import { schools } from '../../db/schema.ts';
 import { adminAuth } from '../../lib/firebase-admin.ts';
 import { recordAuditEvent } from '../modules/audit/audit.service.ts';
 import {
   isLocalSessionToken,
+  isSchoolSessionToken,
   verifyLocalSessionToken,
+  verifySchoolSessionToken,
 } from '../modules/auth/local-auth.ts';
+import type { SchoolSummary } from '../modules/schools/school.routes.ts';
 import * as userRepo from '../modules/users/user.repository.ts';
 import type { UserWithRoles } from '../modules/users/user.types.ts';
 import { ForbiddenError, UnauthorizedError } from '../shared/errors.ts';
 import { isSafeHttpsImageUrl } from '../shared/sanitize.ts';
+import { handleIdempotency } from './idempotency.ts';
 
 declare global {
   namespace Express {
     interface Request {
       firebaseUser?: DecodedIdToken;
       currentUser?: UserWithRoles;
+      schoolId?: number;
+      currentSchool?: SchoolSummary;
     }
   }
 }
 
 export async function requireAuth(
   req: Request,
-  _res: Response,
+  res: Response,
   next: NextFunction
 ): Promise<void> {
   try {
@@ -34,6 +43,67 @@ export async function requireAuth(
     const token = authHeader.slice('Bearer '.length).trim();
     if (!token) {
       throw new UnauthorizedError('Jeton d’authentification invalide.');
+    }
+
+    // Multi-school session token: strictly isolates the entire request into schoolId's DB
+    if (isSchoolSessionToken(token)) {
+      const schoolPayload = verifySchoolSessionToken(token);
+      if (!schoolPayload) {
+        throw new UnauthorizedError('Session expirée ou jeton invalide.');
+      }
+
+      const [schoolRow] = await registryDb
+        .select()
+        .from(schools)
+        .where(eq(schools.id, schoolPayload.schoolId))
+        .limit(1);
+
+      if (!schoolRow || !schoolRow.isActive) {
+        throw new ForbiddenError('Établissement introuvable ou désactivé.');
+      }
+
+      const schoolSummary: SchoolSummary = {
+        id: schoolRow.id,
+        name: schoolRow.name,
+        appName: schoolRow.appName || schoolRow.name,
+        appIconUrl: schoolRow.appIconUrl || '',
+        schoolType: schoolRow.schoolType,
+        academicSystem: schoolRow.academicSystem,
+        gradingScale: schoolRow.gradingScale,
+        currency: schoolRow.currency,
+        address: schoolRow.address,
+        phone: schoolRow.phone,
+        email: schoolRow.email,
+        isActive: schoolRow.isActive,
+        createdAt: schoolRow.createdAt,
+        updatedAt: schoolRow.updatedAt,
+      };
+
+      await runWithSchoolDatabase(schoolRow.id, async () => {
+        const schoolUser = await userRepo.findUserById(schoolPayload.userId);
+        if (!schoolUser || schoolUser.email.toLowerCase() !== schoolPayload.email) {
+          next(new UnauthorizedError('Compte utilisateur introuvable pour cette école.'));
+          return;
+        }
+        if (!schoolUser.isActive) {
+          next(
+            new ForbiddenError(
+              'Ce compte est désactivé ou en attente d’activation par un administrateur.'
+            )
+          );
+          return;
+        }
+
+        req.schoolId = schoolRow.id;
+        req.currentSchool = schoolSummary;
+        req.currentUser = schoolUser;
+
+        const replayed = await handleIdempotency(req, res, next);
+        if (!replayed) {
+          next();
+        }
+      });
+      return;
     }
 
     if (process.env.LOCAL_SINGLE_PC_MODE === 'true' && isLocalSessionToken(token)) {
@@ -53,7 +123,10 @@ export async function requireAuth(
       }
 
       req.currentUser = localUser;
-      next();
+      const replayed = await handleIdempotency(req, res, next);
+      if (!replayed) {
+        next();
+      }
       return;
     }
 
@@ -104,7 +177,10 @@ export async function requireAuth(
 
     req.firebaseUser = decoded;
     req.currentUser = user;
-    next();
+    const replayed = await handleIdempotency(req, res, next);
+    if (!replayed) {
+      next();
+    }
   } catch (error) {
     next(error);
   }

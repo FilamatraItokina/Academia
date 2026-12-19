@@ -6,7 +6,6 @@ import {
   classSummaryQuerySchema,
   createAssessmentSchema,
   listAssessmentsQuerySchema,
-  myGradesQuerySchema,
   saveBulkScoresSchema,
   updateAssessmentSchema,
 } from './grade.schema.ts';
@@ -174,28 +173,6 @@ gradesRouter.get(
         roleCodes: req.currentUser!.roles.map((r) => r.code),
       });
       res.json(summary);
-    } catch (error) {
-      next(error);
-    }
-  }
-);
-
-gradesRouter.get(
-  '/my-summary',
-  requireAuth,
-  requirePermission('grades:read'),
-  async (req, res, next) => {
-    try {
-      const parsed = myGradesQuerySchema.safeParse(req.query);
-      if (!parsed.success) {
-        throw new ValidationError('Paramètres invalides.', parsed.error.flatten());
-      }
-      const data = await service.getMyPublishedGrades(parsed.data, {
-        id: req.currentUser!.id,
-        email: req.currentUser!.email,
-        roleCodes: req.currentUser!.roles.map((r) => r.code),
-      });
-      res.json(data);
     } catch (error) {
       next(error);
     }

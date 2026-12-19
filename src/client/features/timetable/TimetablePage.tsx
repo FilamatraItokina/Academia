@@ -136,7 +136,14 @@ export function TimetablePage() {
   );
 
   if (!isStaffOrTeacher) {
-    return <StudentParentTimetableView />;
+    return (
+      <AppLayout>
+        <EmptyState
+          title="Accès réservé au personnel"
+          description="La consultation des emplois du temps est réservée à l’équipe pédagogique et administrative."
+        />
+      </AppLayout>
+    );
   }
 
   return <StaffTimetableView />;
@@ -1732,200 +1739,6 @@ function StaffTimetableView() {
         onCancel={() => setClearConfirmOpen(false)}
         onConfirm={() => clearClassMutation.mutate()}
       />
-    </AppLayout>
-  );
-}
-
-function StudentParentTimetableView() {
-  const [selectedStudentId, setSelectedStudentId] = useState<number>(0);
-  const [inspectSlot, setInspectSlot] = useState<TimetableSlotItem | null>(null);
-
-  const scheduleQuery = useQuery({
-    queryKey: ['my-timetable', selectedStudentId],
-    queryFn: () => {
-      const qs = selectedStudentId > 0 ? `?studentId=${selectedStudentId}` : '';
-      return apiFetch<MyTimetableResponse>(`/timetable/my-schedule${qs}`);
-    },
-  });
-
-  const data = scheduleQuery.data;
-
-  useEffect(() => {
-    if (data?.selectedStudentId && selectedStudentId === 0) {
-      setSelectedStudentId(data.selectedStudentId);
-    }
-  }, [data?.selectedStudentId, selectedStudentId]);
-
-  return (
-    <AppLayout
-      headerAction={
-        <button
-          type="button"
-          onClick={() => window.print()}
-          className="inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium border border-[#E5E2D9] dark:border-[#232B3B] bg-[#FFFFFF] dark:bg-[#121721] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap shrink-0 cursor-pointer print:hidden"
-        >
-          <Printer className="w-3.5 h-3.5" />
-          Imprimer
-        </button>
-      }
-    >
-      <div className="space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 print:hidden">
-          <div>
-            <h1 className="text-2xl sm:text-[26px] font-display font-bold tracking-tight text-slate-900 dark:text-white">
-              Mon emploi du temps
-            </h1>
-            <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-              Consultez l’horaire hebdomadaire des cours, les enseignants et les salles associées.
-            </p>
-          </div>
-
-          {data && data.students.length > 1 && (
-            <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                Élève
-              </label>
-              <select
-                value={selectedStudentId || data.selectedStudentId || 0}
-                onChange={(e) => setSelectedStudentId(Number(e.target.value))}
-                className="h-10 rounded-xl border border-[#E5E2D9] dark:border-[#232B3B] bg-[#FFFFFF] dark:bg-[#121721] px-3 text-sm text-slate-900 dark:text-slate-100"
-              >
-                {data.students.map((st) => (
-                  <option key={st.id} value={st.id}>
-                    {st.lastName} {st.firstName} {st.className ? `(${st.className})` : ''}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-        </div>
-
-        {scheduleQuery.isLoading && <TableSkeleton rows={6} cols={5} />}
-
-        {scheduleQuery.error && (
-          <ErrorBanner
-            message={
-              scheduleQuery.error instanceof ApiClientError
-                ? scheduleQuery.error.message
-                : 'Impossible de charger votre emploi du temps.'
-            }
-          />
-        )}
-
-        {!scheduleQuery.isLoading && data && !data.classInfo && (
-          <EmptyState
-            title="Aucune inscription active trouvée"
-            description="Votre compte n’est pas encore rattaché à une classe active pour l’année scolaire en cours."
-          />
-        )}
-
-        {!scheduleQuery.isLoading && data && data.classInfo && (
-          <>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-              <div className="rounded-2xl border border-[#E5E2D9] dark:border-[#232B3B] bg-[#FFFFFF] dark:bg-[#121721] p-4">
-                <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  Classe
-                </p>
-                <p className="mt-1 text-lg font-display font-bold text-slate-900 dark:text-white">
-                  {data.classInfo.name}
-                </p>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  {data.classInfo.levelName} • {data.classInfo.academicYearName}
-                </p>
-              </div>
-              <div className="rounded-2xl border border-[#E5E2D9] dark:border-[#232B3B] bg-[#FFFFFF] dark:bg-[#121721] p-4">
-                <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  Volume hebdomadaire
-                </p>
-                <p className="mt-1 text-xl font-mono font-bold tabular-nums text-indigo-600 dark:text-indigo-400">
-                  {formatHours(data.totalPlannedHours)}
-                </p>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  {data.slots.length} séance(s) par semaine
-                </p>
-              </div>
-              <div className="rounded-2xl border border-[#E5E2D9] dark:border-[#232B3B] bg-[#FFFFFF] dark:bg-[#121721] p-4">
-                <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  Salle de référence
-                </p>
-                <p className="mt-1 text-base font-display font-semibold text-slate-900 dark:text-white">
-                  {data.classInfo.homeroomName ?? 'Selon les séances'}
-                </p>
-              </div>
-            </div>
-
-            {data.slots.length === 0 ? (
-              <EmptyState
-                title="Emploi du temps en cours de préparation"
-                description="Aucun cours n’a encore été publié pour votre classe."
-              />
-            ) : (
-              <WeeklyScheduleGrid
-                slots={data.slots}
-                perspective="class"
-                onSelectSlot={(slot) => setInspectSlot(slot)}
-              />
-            )}
-          </>
-        )}
-      </div>
-
-      {inspectSlot && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-[2px]">
-          <div className="w-full max-w-md rounded-2xl border border-[#E5E2D9] dark:border-[#232B3B] bg-[#FFFFFF] dark:bg-[#121721] p-5 space-y-4 shadow-xl">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-[11px] font-mono font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-                  {inspectSlot.subjectCode} • {SLOT_TYPE_LABELS[inspectSlot.slotType]}
-                </p>
-                <h3 className="text-lg font-display font-bold text-slate-900 dark:text-white mt-0.5">
-                  {inspectSlot.subjectName}
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setInspectSlot(null)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="space-y-2.5 text-sm text-slate-700 dark:text-slate-300">
-              <div className="flex items-center gap-2.5">
-                <Clock className="w-4 h-4 text-slate-400 shrink-0" />
-                <span>
-                  {DAYS.find((d) => d.value === inspectSlot.dayOfWeek)?.label},{' '}
-                  <strong className="font-mono">
-                    {inspectSlot.startTime} – {inspectSlot.endTime}
-                  </strong>
-                </span>
-              </div>
-              <div className="flex items-center gap-2.5">
-                <UserCheck className="w-4 h-4 text-slate-400 shrink-0" />
-                <span>{inspectSlot.teacherFullName ?? 'Enseignant à confirmer'}</span>
-              </div>
-              <div className="flex items-center gap-2.5">
-                <Building2 className="w-4 h-4 text-slate-400 shrink-0" />
-                <span>{inspectSlot.effectiveClassroomName ?? 'Salle à confirmer'}</span>
-              </div>
-              {inspectSlot.notes && (
-                <p className="text-xs rounded-xl bg-[#FAF9F5] dark:bg-[#0D1119] p-3 border border-[#E5E2D9] dark:border-[#232B3B]">
-                  {inspectSlot.notes}
-                </p>
-              )}
-            </div>
-            <div className="flex justify-end pt-2 border-t border-[#EFECE4] dark:border-[#1E2534]">
-              <button
-                type="button"
-                onClick={() => setInspectSlot(null)}
-                className="px-4 py-2 rounded-xl text-xs font-medium border border-[#E5E2D9] dark:border-[#232B3B] text-slate-700 dark:text-slate-300 cursor-pointer"
-              >
-                Fermer
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </AppLayout>
   );
 }

@@ -162,7 +162,7 @@ export async function seedDemoData(): Promise<SeedSummary> {
     }
   }
 
-  // 2. Demo staff / teacher / parent / student accounts (preserve existing Firebase accounts!)
+  // 2. Demo staff / teacher accounts (preserve existing accounts; no student/parent login accounts)
   const allRoles = await db.select().from(roles);
   const roleIdByCode = new Map(allRoles.map((r) => [r.code, r.id]));
 
@@ -178,11 +178,6 @@ export async function seedDemoData(): Promise<SeedSummary> {
     { email: 'nadia.benali@academia.edu', firstName: 'Nadia', lastName: 'Benali', phone: '034 22 301 04', role: 'TEACHER' },
     { email: 'tahina.razafindrakoto@academia.edu', firstName: 'Tahina', lastName: 'Razafindrakoto', phone: '034 22 301 05', role: 'TEACHER' },
     { email: 'david.lefevre@academia.edu', firstName: 'David', lastName: 'Lefèvre', phone: '034 22 301 06', role: 'TEACHER' },
-    { email: 'parent.ravelo@academia.edu', firstName: 'Andry', lastName: 'Raveloson', phone: '032 45 810 11', role: 'PARENT' },
-    { email: 'parent.dupont@academia.edu', firstName: 'Hélène', lastName: 'Dupont', phone: '032 45 810 12', role: 'PARENT' },
-    { email: 'parent.rajaona@academia.edu', firstName: 'Miora', lastName: 'Rajaonarivelo', phone: '032 45 810 13', role: 'PARENT' },
-    { email: 'eleve.lanto@academia.edu', firstName: 'Lanto', lastName: 'Raveloson', phone: '033 18 552 01', role: 'STUDENT' },
-    { email: 'eleve.camille@academia.edu', firstName: 'Camille', lastName: 'Dupont', phone: '033 18 552 02', role: 'STUDENT' },
   ];
 
   const userIdByEmail = new Map<string, number>();
@@ -753,21 +748,18 @@ export async function seedDemoData(): Promise<SeedSummary> {
       const matricule = `ETU-2026-${String(seq).padStart(4, '0')}`;
       const gender = rng() < 0.52 ? 'F' : 'M';
 
-      // Bind two demo student accounts to specific first entries if not already bound
       let firstName: string;
       let lastName: string;
-      let userId: number | null = null;
+      const userId: number | null = null;
       let email: string;
 
-      if (seq === 2 && !allExistingStudents.some((s) => s.userId === userIdByEmail.get('eleve.lanto@academia.edu'))) {
+      if (seq === 2 && !allExistingStudents.some((s) => s.email === 'eleve.lanto@academia.edu')) {
         firstName = 'Lanto';
         lastName = 'Raveloson';
-        userId = userIdByEmail.get('eleve.lanto@academia.edu') ?? null;
         email = 'eleve.lanto@academia.edu';
-      } else if (seq === 3 && !allExistingStudents.some((s) => s.userId === userIdByEmail.get('eleve.camille@academia.edu'))) {
+      } else if (seq === 3 && !allExistingStudents.some((s) => s.email === 'eleve.camille@academia.edu')) {
         firstName = 'Camille';
         lastName = 'Dupont';
-        userId = userIdByEmail.get('eleve.camille@academia.edu') ?? null;
         email = 'eleve.camille@academia.edu';
       } else {
         firstName =
@@ -910,14 +902,12 @@ export async function seedDemoData(): Promise<SeedSummary> {
   ];
 
   for (const pu of parentUserEntries) {
-    const uid = userIdByEmail.get(pu.email);
-    if (!uid) continue;
-    const already = existingGuardiansList.find((g) => g.userId === uid);
+    const already = existingGuardiansList.find((g) => g.email === pu.email);
     if (!already) {
       const inserted = await db
         .insert(guardians)
         .values({
-          userId: uid,
+          userId: null,
           firstName: pu.firstName,
           lastName: pu.lastName,
           email: pu.email,

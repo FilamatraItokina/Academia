@@ -1,10 +1,14 @@
-import { eq, inArray } from 'drizzle-orm';
+import { eq, inArray, isNotNull } from 'drizzle-orm';
 import { db } from '../../db/index.ts';
 import {
+  guardians,
   permissions,
   rolePermissions,
   roles,
   schoolSettings,
+  students,
+  userRoles,
+  users,
 } from '../../db/schema.ts';
 
 export const ROLE_CODES = {
@@ -12,11 +16,11 @@ export const ROLE_CODES = {
   PRINCIPAL: 'PRINCIPAL',
   SECRETARY: 'SECRETARY',
   TEACHER: 'TEACHER',
-  STUDENT: 'STUDENT',
-  PARENT: 'PARENT',
   ACCOUNTANT: 'ACCOUNTANT',
   SUPERVISOR: 'SUPERVISOR',
 } as const;
+
+const REMOVED_ROLE_CODES = ['STUDENT', 'PARENT'] as const;
 
 export type RoleCode = (typeof ROLE_CODES)[keyof typeof ROLE_CODES];
 
@@ -52,16 +56,6 @@ export const SYSTEM_ROLES: RoleDefinition[] = [
     code: ROLE_CODES.TEACHER,
     name: 'Enseignant',
     description: 'Saisie des notes, relevés de présences, appréciations et consultation des emplois du temps.',
-  },
-  {
-    code: ROLE_CODES.STUDENT,
-    name: 'Élève',
-    description: 'Consultation personnelle de l’emploi du temps, des notes, bulletins et absences.',
-  },
-  {
-    code: ROLE_CODES.PARENT,
-    name: 'Parent',
-    description: 'Suivi de la scolarité, des absences, bulletins et paiements des enfants rattachés.',
   },
   {
     code: ROLE_CODES.ACCOUNTANT,
@@ -171,25 +165,6 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleCode, string[]> = {
     'timetables:read',
     'announcements:read',
   ],
-  STUDENT: [
-    'academic_years:read',
-    'attendance:read',
-    'subjects:read',
-    'grades:read',
-    'report_cards:read',
-    'timetables:read',
-    'announcements:read',
-  ],
-  PARENT: [
-    'academic_years:read',
-    'attendance:read',
-    'subjects:read',
-    'grades:read',
-    'report_cards:read',
-    'timetables:read',
-    'finance:read',
-    'announcements:read',
-  ],
   ACCOUNTANT: [
     'settings:read',
     'academic_years:read',
@@ -225,126 +200,195 @@ export function resolveDefaultRolePermissions(
   };
 }
 
-let seedPromise: Promise<void> | null = null;
-let seeded = false;
+const seedPromises = new Map<string, Promise<void>>();
+const seededScopes = new Set<string>();
+
+export async function purgeStudentAndParentAccountsAndRoles(): Promise<{
+  deletedUsersCount: number;
+  deletedRolesCount: number;
+}> {
+  // Always detach student/guardian account links so administrative records are never deleted
+  await db.update(students).set({ userId: null }).where(isNotNull(students.userId));
+  await db.update(guardians).set({ userId: null }).where(isNotNull(guardians.userId));
+
+  const obsoleteRoles = await db
+    .select({ id: roles.id })
+    .from(roles)
+    .where(inArray(roles.code, [...REMOVED_ROLE_CODES]));
+
+  if (obsoleteRoles.length === 0) {
+    return { deletedUsersCount: 0, deletedRolesCount: 0 };
+  }
+
+  const obsoleteRoleIds = obsoleteRoles.map((r) => r.id);
+
+  const affectedLinks = await db
+    .select({ userId: userRoles.userId })
+    .from(userRoles)
+    .where(inArray(userRoles.roleId, obsoleteRoleIds));
+  const candidateUserIds = Array.from(new Set(affectedLinks.map((l) => l.userId)));
+
+  // Remove obsolete role assignments first
+  await db.delete(userRoles).where(inArray(userRoles.roleId, obsoleteRoleIds));
+
+  let deletedUsersCount = 0;
+  if (candidateUserIds.length > 0) {
+    const remainingLinks = await db
+      .select({ userId: userRoles.userId })
+      .from(userRoles)
+      .where(inArray(userRoles.userId, candidateUserIds));
+    const usersWithStaffRole = new Set(remainingLinks.map((l) => l.userId));
+    const usersToDelete = candidateUserIds.filter((uid) => !usersWithStaffRole.has(uid));
+
+    if (usersToDelete.length > 0) {
+      const deleted = await db
+        .delete(users)
+        .where(inArray(users.id, usersToDelete))
+        .returning({ id: users.id });
+      deletedUsersCount = deleted.length;
+    }
+  }
+
+  await db.delete(rolePermissions).where(inArray(rolePermissions.roleId, obsoleteRoleIds));
+  const deletedRoles = await db
+    .delete(roles)
+    .where(inArray(roles.id, obsoleteRoleIds))
+    .returning({ id: roles.id });
+
+  return { deletedUsersCount, deletedRolesCount: deletedRoles.length };
+}
 
 export async function ensureFoundationSeeded(): Promise<void> {
-  if (seeded) return;
-  if (!seedPromise) {
-    seedPromise = (async () => {
-      try {
-        for (const roleDef of SYSTEM_ROLES) {
-          await db
-            .insert(roles)
-            .values({
-              code: roleDef.code,
-              name: roleDef.name,
-              description: roleDef.description,
-              isSystem: true,
-            })
-            .onConflictDoNothing({ target: roles.code });
-        }
+  const { getActiveDatabaseScopeKey } = await import('../../db/index.ts');
+  const scopeKey = getActiveDatabaseScopeKey();
+  if (seededScopes.has(scopeKey)) return;
 
-        const existingPerms = await db.select({ code: permissions.code }).from(permissions);
-        const existingPermCodeSet = new Set(existingPerms.map((p) => p.code));
-        const newlyInsertedPermCodes = new Set<string>();
-
-        for (const permDef of SYSTEM_PERMISSIONS) {
-          if (!existingPermCodeSet.has(permDef.code)) {
-            newlyInsertedPermCodes.add(permDef.code);
-          }
-          await db
-            .insert(permissions)
-            .values({
-              code: permDef.code,
-              module: permDef.module,
-              description: permDef.description,
-            })
-            .onConflictDoNothing({ target: permissions.code });
-        }
-
-        const existingRolePerms = await db.select().from(rolePermissions).limit(1);
-        if (existingRolePerms.length === 0 || newlyInsertedPermCodes.size > 0) {
-          const allRoles = await db.select().from(roles);
-          const allPerms = await db.select().from(permissions);
-          const roleByCode = new Map(allRoles.map((r) => [r.code, r.id]));
-          const permByCode = new Map(allPerms.map((p) => [p.code, p.id]));
-
-          const pairs: Array<{ roleId: number; permissionId: number }> = [];
-          for (const [roleCode, permCodes] of Object.entries(resolveDefaultRolePermissions())) {
-            const roleId = roleByCode.get(roleCode);
-            if (!roleId) continue;
-            for (const pCode of permCodes) {
-              if (existingRolePerms.length > 0 && !newlyInsertedPermCodes.has(pCode)) {
-                continue;
-              }
-              const permissionId = permByCode.get(pCode);
-              if (permissionId) {
-                pairs.push({ roleId, permissionId });
-              }
-            }
-          }
-          if (pairs.length > 0) {
-            await db.insert(rolePermissions).values(pairs).onConflictDoNothing();
-          }
-        }
-
-        if (process.env.LOCAL_SINGLE_PC_MODE === 'true') {
-          const [secretaryRole] = await db
-            .select({ id: roles.id })
-            .from(roles)
-            .where(eq(roles.code, ROLE_CODES.SECRETARY))
-            .limit(1);
-          const secretaryPermissions = await db
-            .select({ id: permissions.id })
-            .from(permissions)
-            .where(inArray(permissions.code, SYSTEM_PERMISSIONS.map((permission) => permission.code)));
-
-          if (secretaryRole && secretaryPermissions.length === SYSTEM_PERMISSIONS.length) {
-            const expectedPermissionIds = new Set(secretaryPermissions.map((permission) => permission.id));
-            const assignedPermissions = await db
-              .select({ permissionId: rolePermissions.permissionId })
-              .from(rolePermissions)
-              .where(eq(rolePermissions.roleId, secretaryRole.id));
-            const assignedPermissionIds = new Set(assignedPermissions.map((row) => row.permissionId));
-            const hasCompleteSecretaryPermissions =
-              assignedPermissionIds.size === expectedPermissionIds.size &&
-              Array.from(expectedPermissionIds).every((id) => assignedPermissionIds.has(id));
-
-            if (!hasCompleteSecretaryPermissions) {
-              await db.delete(rolePermissions).where(eq(rolePermissions.roleId, secretaryRole.id));
-              await db.insert(rolePermissions).values(
-                Array.from(expectedPermissionIds, (permissionId) => ({
-                  roleId: secretaryRole.id,
-                  permissionId,
-                }))
-              );
-            }
-          }
-        }
-
-        const existingSettings = await db.select().from(schoolSettings).limit(1);
-        if (existingSettings.length === 0) {
-          await db.insert(schoolSettings).values({
-            schoolName: 'Lycée Académia',
-            schoolType: 'LYCEE_COLLEGE',
-            academicSystem: 'TRIMESTER',
-            gradingScale: 20,
-            currency: 'EUR',
-            address: '',
-            phone: '',
-            email: '',
-          });
-        }
-
-        seeded = true;
-      } catch (err) {
-        seedPromise = null;
-        throw err;
-      }
-    })();
+  const existingPromise = seedPromises.get(scopeKey);
+  if (existingPromise) {
+    return existingPromise;
   }
-  return seedPromise;
+
+  const nextPromise = (async () => {
+    try {
+      await purgeStudentAndParentAccountsAndRoles();
+
+      for (const roleDef of SYSTEM_ROLES) {
+        await db
+          .insert(roles)
+          .values({
+            code: roleDef.code,
+            name: roleDef.name,
+            description: roleDef.description,
+            isSystem: true,
+          })
+          .onConflictDoNothing({ target: roles.code });
+      }
+
+      const existingPerms = await db.select({ code: permissions.code }).from(permissions);
+      const existingPermCodeSet = new Set(existingPerms.map((p) => p.code));
+      const newlyInsertedPermCodes = new Set<string>();
+
+      for (const permDef of SYSTEM_PERMISSIONS) {
+        if (!existingPermCodeSet.has(permDef.code)) {
+          newlyInsertedPermCodes.add(permDef.code);
+        }
+        await db
+          .insert(permissions)
+          .values({
+            code: permDef.code,
+            module: permDef.module,
+            description: permDef.description,
+          })
+          .onConflictDoNothing({ target: permissions.code });
+      }
+
+      const existingRolePerms = await db.select().from(rolePermissions).limit(1);
+      if (existingRolePerms.length === 0 || newlyInsertedPermCodes.size > 0) {
+        const allRoles = await db.select().from(roles);
+        const allPerms = await db.select().from(permissions);
+        const roleByCode = new Map(allRoles.map((r) => [r.code, r.id]));
+        const permByCode = new Map(allPerms.map((p) => [p.code, p.id]));
+
+        const pairs: Array<{ roleId: number; permissionId: number }> = [];
+        for (const [roleCode, permCodes] of Object.entries(resolveDefaultRolePermissions())) {
+          const roleId = roleByCode.get(roleCode);
+          if (!roleId) continue;
+          for (const pCode of permCodes) {
+            if (existingRolePerms.length > 0 && !newlyInsertedPermCodes.has(pCode)) {
+              continue;
+            }
+            const permissionId = permByCode.get(pCode);
+            if (permissionId) {
+              pairs.push({ roleId, permissionId });
+            }
+          }
+        }
+        if (pairs.length > 0) {
+          await db.insert(rolePermissions).values(pairs).onConflictDoNothing();
+        }
+      }
+
+      if (scopeKey === 'default' && process.env.LOCAL_SINGLE_PC_MODE === 'true') {
+        const [secretaryRole] = await db
+          .select({ id: roles.id })
+          .from(roles)
+          .where(eq(roles.code, ROLE_CODES.SECRETARY))
+          .limit(1);
+        const secretaryPermissions = await db
+          .select({ id: permissions.id })
+          .from(permissions)
+          .where(
+            inArray(
+              permissions.code,
+              SYSTEM_PERMISSIONS.map((permission) => permission.code)
+            )
+          );
+
+        if (secretaryRole && secretaryPermissions.length === SYSTEM_PERMISSIONS.length) {
+          const expectedPermissionIds = new Set(secretaryPermissions.map((permission) => permission.id));
+          const assignedPermissions = await db
+            .select({ permissionId: rolePermissions.permissionId })
+            .from(rolePermissions)
+            .where(eq(rolePermissions.roleId, secretaryRole.id));
+          const assignedPermissionIds = new Set(assignedPermissions.map((row) => row.permissionId));
+          const hasCompleteSecretaryPermissions =
+            assignedPermissionIds.size === expectedPermissionIds.size &&
+            Array.from(expectedPermissionIds).every((id) => assignedPermissionIds.has(id));
+
+          if (!hasCompleteSecretaryPermissions) {
+            await db.delete(rolePermissions).where(eq(rolePermissions.roleId, secretaryRole.id));
+            await db.insert(rolePermissions).values(
+              Array.from(expectedPermissionIds, (permissionId) => ({
+                roleId: secretaryRole.id,
+                permissionId,
+              }))
+            );
+          }
+        }
+      }
+
+      const existingSettings = await db.select().from(schoolSettings).limit(1);
+      if (existingSettings.length === 0) {
+        await db.insert(schoolSettings).values({
+          schoolName: 'Lycée Académia',
+          schoolType: 'LYCEE_COLLEGE',
+          academicSystem: 'TRIMESTER',
+          gradingScale: 20,
+          currency: 'EUR',
+          address: '',
+          phone: '',
+          email: '',
+        });
+      }
+
+      seededScopes.add(scopeKey);
+    } finally {
+      seedPromises.delete(scopeKey);
+    }
+  })();
+
+  seedPromises.set(scopeKey, nextPromise);
+  return nextPromise;
 }
 
 export async function getPermissionsForRoleIds(roleIds: number[]): Promise<string[]> {

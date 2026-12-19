@@ -1,12 +1,15 @@
 import { CheckCircle2, WifiOff } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useOnlineStatus } from '../../hooks/useOnlineStatus.ts';
-import { isDesktop } from '../../lib/desktop.ts';
+import { subscribeSyncState } from '../../services/syncQueue.ts';
 
 export function OfflineIndicator() {
   const { isOnline } = useOnlineStatus();
   const [justReconnected, setJustReconnected] = useState(false);
+  const [pendingCount, setPendingCount] = useState(0);
   const wasOfflineRef = useRef(false);
+
+  useEffect(() => subscribeSyncState((s) => setPendingCount(s.pendingCount)), []);
 
   useEffect(() => {
     if (!isOnline) {
@@ -23,7 +26,7 @@ export function OfflineIndicator() {
     }
   }, [isOnline]);
 
-  if (isDesktop() || (isOnline && !justReconnected)) {
+  if (isOnline && !justReconnected) {
     return null;
   }
 
@@ -40,12 +43,19 @@ export function OfflineIndicator() {
       {isOnline ? (
         <>
           <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-          <span>Connexion rétablie — Synchronisation active</span>
+          <span>
+            {pendingCount > 0
+              ? `Connexion rétablie — Synchronisation de ${pendingCount} modification(s)...`
+              : 'Connexion rétablie — Synchronisation active'}
+          </span>
         </>
       ) : (
         <>
           <WifiOff className="w-4 h-4 text-amber-400 shrink-0" />
-          <span>Mode hors ligne — Données consultables depuis le cache local</span>
+          <span>
+            Mode hors ligne — Lecture et saisies sauvegardées localement
+            {pendingCount > 0 ? ` (${pendingCount} en attente)` : ''}
+          </span>
         </>
       )}
     </div>

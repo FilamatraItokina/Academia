@@ -7,6 +7,8 @@ directories:
 files:
   - electron/main.mjs
   - electron/preload.cjs
+  - electron/startup.html
+  - electron/startup-preload.cjs
   - electron/icons/**
   - dist-electron/**
   - package.json
@@ -28,38 +30,34 @@ win:
     - target: nsis
       arch:
         - x64
-        - arm64
     - target: portable
       arch:
         - x64
-        - arm64
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
   shortcutName: Académia
-  artifactName: academia-${version}-win-${arch}-setup.${ext}
+  artifactName: academia-${version}-win-amd64-setup.${ext}
 portable:
-  artifactName: academia-${version}-win-${arch}-portable.${ext}
+  artifactName: academia-${version}-win-amd64-portable.${ext}
 linux:
   icon: electron/icons/icon.png
   executableName: academia
   maintainer: Académia <contact@academia.local>
   vendor: Académia
-  synopsis: Gestion scolaire modulaire avec base SQLite locale
-  description: Application de gestion scolaire multi-plateforme (élèves, classes, notes, bulletins, emplois du temps et présences) avec base de données SQLite embarquée.
+  synopsis: Gestion scolaire multi-écoles synchronisée
+  description: Application de gestion scolaire multi-écoles synchronisée (web et bureau) avec support hors ligne et choix du port serveur.
   category: Education
-  artifactName: academia-${version}-linux-${arch}.${ext}
+  artifactName: academia-${version}-linux-amd64.${ext}
   target:
     - target: deb
       arch:
         - x64
-        - arm64
     - target: AppImage
       arch:
         - x64
-        - arm64
 deb:
   packageName: academia
   depends:
@@ -72,16 +70,3 @@ deb:
     - libatspi2.0-0
     - libuuid1
     - libsecret-1-0
-mac:
-  icon: electron/icons/icon.icns
-  category: public.app-category.education
-  artifactName: academia-${version}-mac-${arch}.${ext}
-  target:
-    - target: dmg
-      arch:
-        - arm64
-        - x64
-    - target: zip
-      arch:
-        - arm64
-        - x64

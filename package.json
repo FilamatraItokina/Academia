@@ -27,15 +27,9 @@
     "seed": "tsx src/db/seedDemoData.ts",
     "preflight:prod": "node scripts/preflight-prod.mjs",
     "electron:dev": "node scripts/dev-electron.mjs",
-    "electron:build": "npm run build:desktop && electron-builder --publish never",
-    "electron:build:win": "npm run build:desktop && electron-builder --win nsis portable --publish never",
-    "electron:build:win:x64": "npm run build:desktop && electron-builder --win nsis portable --x64 --publish never",
-    "electron:build:win:arm64": "npm run build:desktop && electron-builder --win nsis portable --arm64 --publish never",
-    "electron:build:linux": "npm run build:desktop && electron-builder --linux deb AppImage --publish never",
-    "electron:build:linux:x64": "npm run build:desktop && electron-builder --linux deb AppImage --x64 --publish never",
-    "electron:build:linux:arm64": "npm run build:desktop && electron-builder --linux deb AppImage --arm64 --publish never",
-    "electron:build:mac": "npm run build:desktop && electron-builder --mac dmg zip --publish never",
-    "electron:build:mac:arm64": "npm run build:desktop && electron-builder --mac dmg zip --arm64 --publish never"
+    "electron:build": "npm run build:desktop && electron-builder --x64 --publish never",
+    "electron:build:linux": "npm run build:desktop && electron-builder --linux deb AppImage --x64 --publish never",
+    "electron:build:win": "npm run build:desktop && electron-builder --win nsis portable --x64 --publish never"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

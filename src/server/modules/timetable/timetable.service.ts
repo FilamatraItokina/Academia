@@ -189,18 +189,8 @@ export async function getClassTimetable(
     throw new NotFoundError('Classe introuvable.');
   }
 
-  // Enforce student/parent ownership if caller is not staff/teacher
   if (!isStaffOrTeacherRole(actor.roleCodes)) {
-    const accessibleStudents = await gradeRepo.findAccessibleStudentsForUser(
-      actor.id,
-      actor.roleCodes
-    );
-    const hasClassAccess = accessibleStudents.some((s) => s.classId === classId);
-    if (!hasClassAccess) {
-      throw new ForbiddenError(
-        'Vous ne pouvez consulter que l’emploi du temps de votre classe.'
-      );
-    }
+    throw new ForbiddenError('Accès réservé au personnel et aux enseignants.');
   }
 
   const [slots, classSubjectsList] = await Promise.all([
@@ -369,92 +359,7 @@ export async function getMyTimetable(
     }
   }
 
-  const accessibleStudents = await gradeRepo.findAccessibleStudentsForUser(
-    actor.id,
-    actor.roleCodes
-  );
-
-  if (accessibleStudents.length === 0) {
-    return {
-      mode: 'STUDENT_PARENT',
-      students: [],
-      selectedStudentId: null,
-      teacherInfo: null,
-      classInfo: null,
-      academicYear: null,
-      slots: [],
-      allocations: [],
-      totalPlannedHours: 0,
-    };
-  }
-
-  const selectedStudent =
-    (query.studentId
-      ? accessibleStudents.find((s) => s.id === query.studentId)
-      : undefined) ?? accessibleStudents[0];
-
-  if (!selectedStudent.classId) {
-    return {
-      mode: 'STUDENT_PARENT',
-      students: accessibleStudents.map((s) => ({
-        id: s.id,
-        matricule: s.matricule,
-        firstName: s.firstName,
-        lastName: s.lastName,
-        classId: s.classId,
-        className: s.className,
-      })),
-      selectedStudentId: selectedStudent.id,
-      teacherInfo: null,
-      classInfo: null,
-      academicYear: null,
-      slots: [],
-      allocations: [],
-      totalPlannedHours: 0,
-    };
-  }
-
-  const [cls, slots, classSubjectsList] = await Promise.all([
-    classRepo.findClassById(selectedStudent.classId),
-    repo.findTimetableSlotsByClassId(selectedStudent.classId),
-    subjectRepo.findClassSubjectsByClassId(selectedStudent.classId),
-  ]);
-
-  const allocations = computeSubjectHoursAllocations(classSubjectsList, slots);
-
-  return {
-    mode: 'STUDENT_PARENT',
-    students: accessibleStudents.map((s) => ({
-      id: s.id,
-      matricule: s.matricule,
-      firstName: s.firstName,
-      lastName: s.lastName,
-      classId: s.classId,
-      className: s.className,
-    })),
-    selectedStudentId: selectedStudent.id,
-    teacherInfo: null,
-    classInfo: cls
-      ? {
-          id: cls.id,
-          name: cls.name,
-          levelName: cls.levelName,
-          academicYearId: cls.academicYearId,
-          academicYearName: cls.academicYearName,
-          homeroomName: cls.classroomName,
-        }
-      : null,
-    academicYear: cls
-      ? {
-          id: cls.academicYearId,
-          name: cls.academicYearName,
-          status: cls.academicYearStatus as AcademicYearStatus,
-        }
-      : null,
-    slots,
-    allocations,
-    totalPlannedHours: sumPlannedHours(slots),
-  };
+  throw new ForbiddenError('L’emploi du temps personnel est réservé aux enseignants.');
 }
 
 export async function createTimetableSlot(

@@ -12,6 +12,7 @@ import { eventsRouter } from './modules/events/event.routes.ts';
 import { gradesRouter } from './modules/grades/grade.routes.ts';
 import { guardiansRouter } from './modules/guardians/guardian.routes.ts';
 import { reportCardsRouter } from './modules/report-cards/report-card.routes.ts';
+import { schoolsRouter } from './modules/schools/school.routes.ts';
 import { settingsRouter } from './modules/settings/settings.routes.ts';
 import { studentsRouter } from './modules/students/student.routes.ts';
 import { subjectsRouter } from './modules/subjects/subject.routes.ts';
@@ -49,25 +50,45 @@ export function createApiApp() {
       .map((origin) => origin.trim().replace(/\/+$/, ''))
       .filter(Boolean)
   );
-  if (process.env.ACADEMIA_DESKTOP_ELECTRON === 'true') {
-    for (const desktopOrigin of ['http://localhost:3000', 'http://127.0.0.1:3000']) {
-      allowedOrigins.add(desktopOrigin);
+  const isAllowedOrigin = (origin: string): boolean => {
+    if (allowedOrigins.has(origin)) {
+      return true;
     }
-  }
+    try {
+      const parsed = new URL(origin);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        return false;
+      }
+      if (parsed.hostname !== '127.0.0.1' && parsed.hostname !== 'localhost') {
+        return false;
+      }
+      if (!parsed.port) {
+        return true;
+      }
+      const port = Number(parsed.port);
+      return Number.isInteger(port) && port >= 1 && port <= 65535;
+    } catch {
+      return false;
+    }
+  };
 
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
   app.use(securityHeadersMiddleware);
   app.use((req, res, next) => {
     const origin = req.get('Origin');
-    if (!origin || !allowedOrigins.has(origin)) {
+    if (!origin || !isAllowedOrigin(origin)) {
       next();
       return;
     }
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+    res.setHeader(
+      'Access-Control-Allow-Headers',
+      'Authorization, Content-Type, X-Idempotency-Key'
+    );
+    res.setHeader('Access-Control-Expose-Headers', 'X-Idempotency-Replayed');
     if (req.method === 'OPTIONS') {
       res.status(204).end();
       return;
@@ -117,6 +138,7 @@ export function createApiApp() {
 
   app.use('/api/v1/docs', noStoreCacheMiddleware, docsRouter);
   app.use('/api/v1/auth', sensitiveLimiter, noStoreCacheMiddleware, authRouter);
+  app.use('/api/v1/schools', sensitiveLimiter, noStoreCacheMiddleware, schoolsRouter);
   app.use('/api/v1/users', sensitiveLimiter, noStoreCacheMiddleware, usersRouter);
   app.use('/api/v1/roles', sensitiveLimiter, noStoreCacheMiddleware, rolesRouter);
   app.use('/api/v1/settings', sensitiveLimiter, settingsRouter);

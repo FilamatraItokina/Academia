@@ -914,6 +914,9 @@ export const reportCards = sqliteTable(
       .notNull(),
     generalAverage: text('general_average'),
     classAverage: text('class_average'),
+    cohortLabel: text('cohort_label').notNull().default(''),
+    cohortAverage: text('cohort_average'),
+    cohortClassCount: integer('cohort_class_count').notNull().default(1),
     rank: integer('rank'),
     totalStudents: integer('total_students').notNull().default(0),
     absencesCount: integer('absences_count').notNull().default(0),
@@ -1056,3 +1059,62 @@ export const timetableSlotsRelations = relations(timetableSlots, ({ one }) => ({
     references: [users.id],
   }),
 }));
+
+// ==========================================
+// MODULE MULTI-ÉCOLES & SYNCHRONISATION
+// ==========================================
+
+export const schools = sqliteTable(
+  'schools',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    name: text('name').notNull(),
+    normalizedName: text('normalized_name').notNull().unique(),
+    passwordHash: text('password_hash').notNull(),
+    appName: text('app_name').notNull().default(''),
+    appIconUrl: text('app_icon_url').notNull().default(''),
+    schoolType: text('school_type').notNull().default('LYCEE_COLLEGE'),
+    academicSystem: text('academic_system').notNull().default('TRIMESTER'),
+    gradingScale: integer('grading_scale').notNull().default(20),
+    currency: text('currency').notNull().default('EUR'),
+    address: text('address').notNull().default(''),
+    phone: text('phone').notNull().default(''),
+    email: text('email').notNull().default(''),
+    isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex('schools_normalized_name_idx').on(table.normalizedName),
+    index('schools_is_active_idx').on(table.isActive),
+  ]
+);
+
+export const idempotencyKeys = sqliteTable(
+  'idempotency_keys',
+  {
+    key: text('key').notNull(),
+    schoolId: integer('school_id').notNull().default(0),
+    userId: integer('user_id').notNull().default(0),
+    method: text('method').notNull(),
+    path: text('path').notNull(),
+    statusCode: integer('status_code').notNull(),
+    responseBody: text('response_body').notNull(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.key, table.schoolId, table.userId] }),
+    index('idempotency_keys_created_at_idx').on(table.createdAt),
+  ]
+);
+

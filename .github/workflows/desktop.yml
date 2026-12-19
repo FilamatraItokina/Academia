@@ -1,4 +1,4 @@
-name: Desktop installers
+name: Desktop installers (AMD64)
 
 on:
   workflow_dispatch:
@@ -20,23 +20,11 @@ jobs:
           - name: Linux amd64 (.deb, .AppImage)
             os: ubuntu-24.04
             artifact: academia-linux-amd64
-            build_cmd: bun run electron:build:linux:x64
-          - name: Linux arm64 (.deb, .AppImage)
-            os: ubuntu-24.04-arm
-            artifact: academia-linux-arm64
-            build_cmd: bun run electron:build:linux:arm64
+            build_cmd: bun run electron:build:linux
           - name: Windows amd64 (.exe setup + portable)
             os: windows-latest
             artifact: academia-windows-amd64
-            build_cmd: bun run electron:build:win:x64
-          - name: Windows arm64 (.exe setup + portable)
-            os: windows-11-arm
-            artifact: academia-windows-arm64
-            build_cmd: bun run electron:build:win:arm64
-          - name: macOS arm64 (.dmg, .zip)
-            os: macos-14
-            artifact: academia-macos-arm64
-            build_cmd: bun run electron:build:mac:arm64
+            build_cmd: bun run electron:build:win
 
     steps:
       - name: Checkout
@@ -64,7 +52,7 @@ jobs:
       - name: Ensure Electron binary is present
         run: node node_modules/electron/install.js
 
-      - name: Build desktop packages
+      - name: Build AMD64 desktop packages
         run: ${{ matrix.build_cmd }}
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
@@ -77,8 +65,6 @@ jobs:
             release/*.deb
             release/*.AppImage
             release/*.exe
-            release/*.dmg
-            release/*.zip
           if-no-files-found: error
 
   release:
@@ -87,7 +73,7 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     steps:
-      - name: Download all desktop artifacts
+      - name: Download all AMD64 desktop artifacts
         uses: actions/download-artifact@v4
         with:
           path: artifacts

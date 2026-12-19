@@ -26,10 +26,10 @@ import type {
   AcademicYearItem,
   ClassItem,
   ClassReportCardsResponse,
-  MyReportCardsResponse,
   PaginatedResponse,
   ReportCardDetail,
 } from '../../types/api.ts';
+import { ProgressionChart } from './ProgressionChart.tsx';
 
 const HONOR_MENTIONS = [
   '',
@@ -64,6 +64,27 @@ async function downloadReportCardFile(
   await saveBinaryFile(blob, fallbackFilename);
 }
 
+async function downloadClassReportCardsPdf(
+  classId: number,
+  termId: number,
+  fallbackFilename: string
+): Promise<void> {
+  if (isDesktop()) {
+    await initBackendBaseUrl();
+  }
+  const token = await getAccessToken();
+  if (!token) throw new Error('Session expirée.');
+  const res = await fetch(
+    apiUrl(`/report-cards/class/pdf?classId=${classId}&termId=${termId}`),
+    { headers: { Authorization: `Bearer ${token}` } }
+  );
+  if (!res.ok) {
+    throw new Error('Impossible de générer le PDF groupé de la classe.');
+  }
+  const blob = await res.blob();
+  await saveBinaryFile(blob, fallbackFilename);
+}
+
 export function ReportCardsPage() {
   const { profile } = useAuth();
   const roleCodes = profile?.roles.map((r) => r.code) ?? [];
@@ -72,7 +93,14 @@ export function ReportCardsPage() {
   );
 
   if (!isStaff) {
-    return <StudentParentReportCardsView />;
+    return (
+      <AppLayout>
+        <EmptyState
+          title="Accès réservé au personnel"
+          description="La gestion et la consultation des bulletins scolaires sont réservées à l’équipe pédagogique et administrative."
+        />
+      </AppLayout>
+    );
   }
   return <StaffReportCardsView />;
 }
@@ -319,6 +347,23 @@ function StaffReportCardsView() {
   const isClosedYear = currentYear?.status === 'CLOSED';
   const detail = detailQuery.data;
 
+  const handleDownloadClassPdf = async () => {
+    if (!data || selectedClassId <= 0 || selectedTermId <= 0) return;
+    setDownloadingKey('class-batch-pdf');
+    try {
+      const suffix = data.termInfo.isFinalTerm ? 'bilan-annuel-A4' : '2parA4';
+      await downloadClassReportCardsPdf(
+        selectedClassId,
+        selectedTermId,
+        `bulletins-${data.classInfo.name}-${data.termInfo.name}-${suffix}.pdf`.replace(/\s+/g, '_')
+      );
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Export groupé impossible.');
+    } finally {
+      setDownloadingKey(null);
+    }
+  };
+
   return (
     <AppLayout
       headerAction={
@@ -340,10 +385,10 @@ function StaffReportCardsView() {
       <div className="space-y-6">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">
-            Bulletins scolaires · Export PDF & Word
+            Bulletins scolaires · Format demi-A4 & bilan annuel
           </h1>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            Consolidez les moyennes et absences par trimestre, rédigez les appréciations du conseil de classe, validez les bulletins et exportez-les au format PDF ou Word (.docx).
+            Classement calculé par niveau et série, export A4 paysage (2 bulletins côte à côte ou bilan annuel complet en dernière période) et courbe de progression.
           </p>
         </div>
 
@@ -412,18 +457,51 @@ function StaffReportCardsView() {
             </div>
           </div>
 
-          {canManage && !isClosedYear && data && data.stats.draftCount > 0 && (
-            <button
-              type="button"
-              disabled={validateAllMutation.isPending}
-              onClick={() => validateAllMutation.mutate()}
-              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-xs font-medium text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/70 hover:bg-emerald-100 dark:hover:bg-emerald-950/70 rounded-md cursor-pointer shrink-0"
-            >
-              <ShieldCheck className="w-3.5 h-3.5" />
-              Valider les {data.stats.draftCount} brouillon(s)
-            </button>
-          )}
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {data && data.items.length > 0 && (
+              <button
+                type="button"
+                disabled={downloadingKey === 'class-batch-pdf'}
+                onClick={handleDownloadClassPdf}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-xs font-medium text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/70 hover:bg-indigo-100 dark:hover:bg-indigo-950/80 rounded-md cursor-pointer shrink-0 whitespace-nowrap disabled:opacity-60"
+              >
+                <Download className="w-3.5 h-3.5" />
+                {data.termInfo.isFinalTerm
+                  ? 'Exporter classe PDF (bilan A4)'
+                  : 'Exporter classe PDF (2 / A4)'}
+              </button>
+            )}
+            {canManage && !isClosedYear && data && data.stats.draftCount > 0 && (
+              <button
+                type="button"
+                disabled={validateAllMutation.isPending}
+                onClick={() => validateAllMutation.mutate()}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-xs font-medium text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/70 hover:bg-emerald-100 dark:hover:bg-emerald-950/70 rounded-md cursor-pointer shrink-0 whitespace-nowrap"
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                Valider les {data.stats.draftCount} brouillon(s)
+              </button>
+            )}
+          </div>
         </div>
+
+        {data && (
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-600 dark:text-slate-400">
+            <span>
+              Cohorte : <strong className="text-slate-900 dark:text-slate-100">{data.classInfo.cohortLabel}</strong>
+            </span>
+            <span aria-hidden="true">·</span>
+            <span className="font-mono tabular-nums">
+              {data.classInfo.cohortTotalStudents} élève(s) sur {data.classInfo.cohortClassCount} classe(s)
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>
+              {data.termInfo.isFinalTerm
+                ? 'Dernière période : 1 feuille A4 paysage par élève (résultats finaux + bilan annuel)'
+                : 'Impression A4 paysage : 2 bulletins côte à côte'}
+            </span>
+          </div>
+        )}
 
         {/* Corps principal */}
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg overflow-hidden">
@@ -481,10 +559,12 @@ function StaffReportCardsView() {
                   </p>
                 </div>
                 <div className="p-4 sm:px-6 sm:py-4">
-                  <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Moyenne générale classe</p>
+                  <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                    Moyenne {data.classInfo.cohortLabel}
+                  </p>
                   <p className="mt-1 text-xl sm:text-2xl font-bold text-indigo-700 dark:text-indigo-300 font-mono tabular-nums">
-                    {data.stats.classAverage !== null
-                      ? `${data.stats.classAverage.toFixed(2)} / 20`
+                    {(data.stats.cohortAverage ?? data.stats.classAverage) !== null
+                      ? `${(data.stats.cohortAverage ?? data.stats.classAverage)!.toFixed(2)} / 20`
                       : '—'}
                   </p>
                 </div>
@@ -613,7 +693,7 @@ function StaffReportCardsView() {
                     <tr className="border-b border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/50 text-xs font-medium text-slate-600 dark:text-slate-400">
                       <th className="py-3 px-6">Élève</th>
                       <th className="py-3 px-4">Moyenne</th>
-                      <th className="py-3 px-4">Rang</th>
+                      <th className="py-3 px-4">Rang niveau</th>
                       <th className="py-3 px-4">Assiduité</th>
                       <th className="py-3 px-4">Mention</th>
                       <th className="py-3 px-4">Statut</th>
@@ -645,7 +725,12 @@ function StaffReportCardsView() {
                           )}
                         </td>
                         <td className="py-3.5 px-4 font-mono text-xs text-slate-700 dark:text-slate-300 tabular-nums">
-                          {card.rank !== null ? `${card.rank}e / ${card.totalStudents}` : '—'}
+                          <p className="font-semibold text-slate-900 dark:text-slate-100">
+                            {card.rank !== null ? `${card.rank}e / ${card.totalStudents}` : 'Non classé'}
+                          </p>
+                          <p className="font-sans text-[11px] text-slate-500 dark:text-slate-400">
+                            {card.cohortLabel}
+                          </p>
                         </td>
                         <td className="py-3.5 px-4 font-mono text-xs text-slate-600 dark:text-slate-400 tabular-nums">
                           {card.absencesCount} abs. · {card.latesCount} ret.
@@ -848,6 +933,114 @@ function StaffReportCardsView() {
               </div>
             )}
 
+            {/* Synthèse cohorte niveau + série */}
+            <div className="grid grid-cols-3 divide-x divide-slate-200 dark:divide-slate-700/80 border border-slate-200 dark:border-slate-700/80 rounded-lg bg-slate-50/50 dark:bg-slate-800/30">
+              <div className="p-3">
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">Moyenne élève</p>
+                <p className="mt-0.5 text-sm sm:text-base font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
+                  {detail.generalAverage !== null ? `${detail.generalAverage.toFixed(2)} / 20` : '—'}
+                </p>
+              </div>
+              <div className="p-3">
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                  Moy. {detail.cohortLabel}
+                </p>
+                <p className="mt-0.5 text-sm sm:text-base font-bold font-mono tabular-nums text-slate-700 dark:text-slate-200">
+                  {(detail.cohortAverage ?? detail.classAverage) !== null
+                    ? `${(detail.cohortAverage ?? detail.classAverage)!.toFixed(2)} / 20`
+                    : '—'}
+                </p>
+              </div>
+              <div className="p-3">
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">Rang niveau</p>
+                <p className="mt-0.5 text-sm sm:text-base font-bold font-mono tabular-nums text-indigo-700 dark:text-indigo-300">
+                  {detail.rank !== null ? `${detail.rank}e / ${detail.totalStudents}` : '—'}
+                </p>
+              </div>
+            </div>
+
+            {/* Graphique de progression Élève vs Niveau */}
+            <ProgressionChart
+              points={
+                detail.progressionSeries && detail.progressionSeries.length > 0
+                  ? detail.progressionSeries
+                  : [
+                      {
+                        termId: detail.termId,
+                        termName: detail.termName,
+                        orderIndex: detail.termOrderIndex,
+                        studentAverage: detail.generalAverage,
+                        cohortAverage: detail.cohortAverage ?? detail.classAverage,
+                        rank: detail.rank,
+                        totalStudents: detail.totalStudents,
+                        isCurrent: true,
+                      },
+                    ]
+              }
+              cohortLabel={detail.cohortLabel}
+              compact
+            />
+
+            {/* Bilan annuel affiché automatiquement sur la dernière période */}
+            {detail.isFinalTerm && detail.annualSummary && (
+              <div className="border border-indigo-200 dark:border-indigo-800/70 rounded-lg bg-indigo-50/40 dark:bg-indigo-950/20 p-3.5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-xs font-semibold text-indigo-950 dark:text-indigo-200">
+                      Bilan annuel — 2e moitié de la feuille A4
+                    </h3>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                      Synthèse des périodes précédentes et moyenne annuelle ({detail.cohortLabel})
+                    </p>
+                  </div>
+                  <div className="text-right font-mono tabular-nums">
+                    <p className="text-sm font-bold text-indigo-800 dark:text-indigo-300">
+                      {detail.annualSummary.annualAverage !== null
+                        ? `${detail.annualSummary.annualAverage.toFixed(2)} / 20`
+                        : '—'}
+                    </p>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                      Rang annuel :{' '}
+                      {detail.annualSummary.annualRank !== null
+                        ? `${detail.annualSummary.annualRank}e / ${detail.annualSummary.cohortTotalStudents}`
+                        : '—'}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="overflow-x-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-200 dark:border-slate-700/80 bg-slate-50 dark:bg-slate-800/50 text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                        <th className="py-2 px-3">Période</th>
+                        <th className="py-2 px-2 text-right">Élève</th>
+                        <th className="py-2 px-2 text-right">Niveau</th>
+                        <th className="py-2 px-3 text-center">Rang niv.</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-mono tabular-nums">
+                      {detail.annualSummary.periods.map((p) => (
+                        <tr key={p.termId}>
+                          <td className="py-2 px-3 font-sans font-medium text-slate-900 dark:text-slate-100">
+                            {p.termName}
+                          </td>
+                          <td className="py-2 px-2 text-right font-semibold text-slate-900 dark:text-slate-100">
+                            {p.studentAverage !== null ? p.studentAverage.toFixed(2) : '—'}
+                          </td>
+                          <td className="py-2 px-2 text-right text-slate-500 dark:text-slate-400">
+                            {p.cohortAverage !== null ? p.cohortAverage.toFixed(2) : '—'}
+                          </td>
+                          <td className="py-2 px-3 text-center text-slate-700 dark:text-slate-300">
+                            {p.rank !== null ? `${p.rank}e / ${p.totalStudents}` : '—'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
             <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-700/80 rounded-md">
               {detail.subjects.map((sub) => (
                 <div key={sub.classSubjectId} className="p-3.5 space-y-2">
@@ -948,126 +1141,6 @@ function StaffReportCardsView() {
         onConfirm={() => deleteCardTarget && deleteCardMutation.mutate(deleteCardTarget.id)}
         onCancel={() => setDeleteCardTarget(null)}
       />
-    </AppLayout>
-  );
-}
-
-function StudentParentReportCardsView() {
-  const toast = useToast();
-  const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
-
-  const query = useQuery({
-    queryKey: ['my-report-cards'],
-    queryFn: () => apiFetch<MyReportCardsResponse>('/report-cards/my-cards'),
-  });
-
-  const handleDownload = async (
-    id: number,
-    format: 'pdf' | 'docx',
-    matricule: string,
-    termName: string
-  ) => {
-    setDownloadingKey(`${id}-${format}`);
-    try {
-      await downloadReportCardFile(
-        id,
-        format,
-        `bulletin-${matricule}-${termName}.${format}`.replace(/\s+/g, '_')
-      );
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Téléchargement impossible.');
-    } finally {
-      setDownloadingKey(null);
-    }
-  };
-
-  return (
-    <AppLayout>
-      <div className="space-y-6">
-        <div>
-          <p className="text-xs font-medium text-indigo-700 dark:text-indigo-300">Espace Scolarité</p>
-          <h1 className="mt-1 text-2xl font-bold text-slate-900 dark:text-slate-100">
-            Bulletins scolaires officiels
-          </h1>
-          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            Consultez et téléchargez au format PDF ou Word (.docx) les bulletins validés par le conseil de classe.
-          </p>
-        </div>
-
-        {query.isLoading ? (
-          <TableSkeleton rows={4} cols={4} />
-        ) : query.isError ? (
-          <ErrorBanner
-            message="Impossible de charger vos bulletins scolaires."
-            onRetry={() => query.refetch()}
-          />
-        ) : !query.data || query.data.items.length === 0 ? (
-          <EmptyState
-            title="Aucun bulletin validé disponible"
-            description="Vos bulletins trimestriels apparaîtront ici dès leur validation officielle par la direction."
-          />
-        ) : (
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg divide-y divide-slate-200 dark:divide-slate-800">
-            {query.data.items.map((card) => (
-              <div
-                key={card.id}
-                className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-              >
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-                    <span className="font-semibold text-indigo-700 dark:text-indigo-300">{card.termName}</span>
-                    <span>·</span>
-                    <span>{card.academicYearName}</span>
-                    <span>·</span>
-                    <span>{card.className}</span>
-                  </div>
-                  <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-                    {card.studentLastName} {card.studentFirstName}
-                  </h2>
-                  <p className="text-xs text-slate-600 dark:text-slate-400 font-mono tabular-nums">
-                    Moyenne :{' '}
-                    <strong>
-                      {card.generalAverage !== null
-                        ? `${card.generalAverage.toFixed(2)} / 20`
-                        : '—'}
-                    </strong>
-                    {card.rank !== null ? ` · Rang : ${card.rank}e / ${card.totalStudents}` : ''}
-                    {card.honorMention ? ` · ${card.honorMention}` : ''}
-                  </p>
-                  {card.councilRemark && (
-                    <p className="text-xs text-slate-500 dark:text-slate-400">{card.councilRemark}</p>
-                  )}
-                </div>
-
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    disabled={downloadingKey === `${card.id}-pdf`}
-                    onClick={() =>
-                      handleDownload(card.id, 'pdf', card.studentMatricule, card.termName)
-                    }
-                    className="inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md whitespace-nowrap cursor-pointer disabled:opacity-50"
-                  >
-                    <Download className="w-3.5 h-3.5 shrink-0" />
-                    Télécharger PDF
-                  </button>
-                  <button
-                    type="button"
-                    disabled={downloadingKey === `${card.id}-docx`}
-                    onClick={() =>
-                      handleDownload(card.id, 'docx', card.studentMatricule, card.termName)
-                    }
-                    className="inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-xs font-medium text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800/70 hover:bg-sky-100 dark:hover:bg-sky-950/80 rounded-md whitespace-nowrap cursor-pointer disabled:opacity-50"
-                  >
-                    <FileText className="w-3.5 h-3.5 shrink-0" />
-                    Télécharger Word
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
     </AppLayout>
   );
 }

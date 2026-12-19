@@ -11,6 +11,7 @@ import { ThemeProvider } from './client/context/ThemeContext.tsx';
 import { ToastProvider } from './client/context/ToastContext.tsx';
 import {
   clearLegacyQueryCache,
+  getActiveCacheScopeKey,
   persistUserQueryCache,
 } from './client/services/offlineCache.ts';
 import { auth } from './lib/firebase.ts';
@@ -41,7 +42,7 @@ const queryClient = new QueryClient({
       gcTime: 1000 * 60 * 60 * 24,
     },
     mutations: {
-      networkMode: 'online',
+      networkMode: 'always',
     },
   },
 });
@@ -52,13 +53,13 @@ if (typeof window !== 'undefined') {
   let persistTimer: ReturnType<typeof setTimeout> | null = null;
   queryClient.getQueryCache().subscribe((event) => {
     if (event.type !== 'updated' || event.query.state.status !== 'success') return;
-    const activeUid = auth.currentUser?.uid;
-    if (!activeUid) return;
+    const activeScope = getActiveCacheScopeKey() ?? auth.currentUser?.uid;
+    if (!activeScope) return;
     if (persistTimer) clearTimeout(persistTimer);
     persistTimer = setTimeout(() => {
-      const currentUid = auth.currentUser?.uid;
-      if (currentUid) {
-        persistUserQueryCache(queryClient, currentUid);
+      const currentScope = getActiveCacheScopeKey() ?? auth.currentUser?.uid;
+      if (currentScope) {
+        persistUserQueryCache(queryClient, currentScope);
       }
     }, 600);
   });

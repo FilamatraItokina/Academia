@@ -38,7 +38,7 @@ export const openApiSpec = {
       delete: { summary: 'Supprimer un utilisateur (interdit sur soi-même ou le dernier administrateur actif)', tags: ['Utilisateurs'] },
     },
     '/roles': {
-      get: { summary: 'Lister les 8 rôles système et leurs permissions', tags: ['Rôles & Permissions'] },
+      get: { summary: 'Lister les 6 rôles système et leurs permissions', tags: ['Rôles & Permissions'] },
     },
     '/roles/permissions': {
       get: { summary: 'Lister toutes les permissions par module', tags: ['Rôles & Permissions'] },
@@ -49,6 +49,9 @@ export const openApiSpec = {
     '/settings': {
       get: { summary: 'Consulter les paramètres généraux de l’établissement', tags: ['Établissement'] },
       patch: { summary: 'Mettre à jour la configuration de l’établissement', tags: ['Établissement'] },
+    },
+    '/schools/branding': {
+      patch: { summary: 'Personnaliser le nom et l’icône de l’application pour l’établissement connecté', tags: ['Établissement'] },
     },
     '/audit-logs': {
       get: { summary: 'Consulter le journal des opérations sensibles', tags: ['Sécurité & Audit'] },
@@ -170,12 +173,6 @@ export const openApiSpec = {
     '/attendance/class-analytics': {
       get: { summary: 'Statistiques de présence par classe et tendance quotidienne sur 1, 7 ou 30 jours', tags: ['Vie scolaire & Absences'] },
     },
-    '/attendance/class-roll': {
-      get: { summary: 'Feuille d’appel d’une classe pour une date donnée', tags: ['Vie scolaire & Absences'] },
-    },
-    '/attendance/bulk': {
-      post: { summary: 'Enregistrer ou mettre à jour l’appel d’une classe', tags: ['Vie scolaire & Absences'] },
-    },
     '/attendance/{id}': {
       patch: { summary: 'Modifier le statut ou justifier une absence', tags: ['Vie scolaire & Absences'] },
       delete: { summary: 'Supprimer un enregistrement de présence ou d’absence (bloqué sur année clôturée)', tags: ['Vie scolaire & Absences'] },
@@ -226,23 +223,20 @@ export const openApiSpec = {
     '/grades/class-summary': {
       get: { summary: 'Synthèse des moyennes par matière, moyenne générale pondérée et classement', tags: ['Évaluations & Notes'] },
     },
-    '/grades/my-summary': {
-      get: { summary: 'Relevé personnel des notes publiées pour un élève ou un parent', tags: ['Évaluations & Notes'] },
-    },
     '/grades/classes-analytics': {
       get: { summary: 'Moyennes générales et taux de réussite par classe sur une période', tags: ['Évaluations & Notes'] },
     },
     '/report-cards/class': {
-      get: { summary: 'Lister les bulletins d’une classe pour une période donnée', tags: ['Bulletins PDF'] },
+      get: { summary: 'Lister les bulletins d’une classe (avec classement par niveau et série) pour une période donnée', tags: ['Bulletins PDF'] },
+    },
+    '/report-cards/class/pdf': {
+      get: { summary: 'Exporter en PDF A4 paysage tous les bulletins d’une classe (2 par feuille ou bilan annuel en dernière période)', tags: ['Bulletins PDF'] },
     },
     '/report-cards/generate': {
       post: { summary: 'Générer ou actualiser les bulletins brouillons d’une classe depuis les notes et absences', tags: ['Bulletins PDF'] },
     },
     '/report-cards/class/validate-all': {
       post: { summary: 'Valider en masse les bulletins brouillons d’une classe', tags: ['Bulletins PDF'] },
-    },
-    '/report-cards/my-cards': {
-      get: { summary: 'Lister les bulletins officiels validés d’un élève ou de ses enfants', tags: ['Bulletins PDF'] },
     },
     '/report-cards/{id}': {
       get: { summary: 'Consulter le détail complet d’un bulletin et ses appréciations', tags: ['Bulletins PDF'] },
@@ -262,7 +256,7 @@ export const openApiSpec = {
       get: { summary: 'Générer et télécharger le bulletin scolaire au format Word (.docx)', tags: ['Bulletins PDF'] },
     },
     '/timetable/my-schedule': {
-      get: { summary: 'Consulter son emploi du temps personnel (élève, parent ou enseignant)', tags: ['Emplois du temps'] },
+      get: { summary: 'Consulter son emploi du temps personnel (enseignant)', tags: ['Emplois du temps'] },
     },
     '/timetable/classes/{classId}': {
       get: { summary: 'Consulter la grille horaire hebdomadaire et les quotas horaires d’une classe', tags: ['Emplois du temps'] },

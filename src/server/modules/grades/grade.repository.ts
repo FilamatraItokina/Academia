@@ -7,9 +7,7 @@ import {
   classSubjects,
   enrollments,
   grades,
-  guardians,
   levels,
-  studentGuardians,
   students,
   subjects,
   teachers,
@@ -444,97 +442,6 @@ export async function findClassAssessmentsAndGradesForTerm(
     .where(inArray(grades.assessmentId, ids));
 
   return { assessments: assessmentRows, grades: gradeRows };
-}
-
-export async function findAccessibleStudentsForUser(
-  userId: number,
-  roleCodes: string[]
-): Promise<
-  Array<{
-    id: number;
-    matricule: string;
-    firstName: string;
-    lastName: string;
-    classId: number | null;
-    className: string | null;
-    academicYearId: number | null;
-  }>
-> {
-  const studentIdSet = new Set<number>();
-
-  if (roleCodes.includes('STUDENT')) {
-    const selfRows = await db
-      .select({ id: students.id })
-      .from(students)
-      .where(eq(students.userId, userId));
-    for (const s of selfRows) studentIdSet.add(s.id);
-  }
-
-  if (roleCodes.includes('PARENT')) {
-    const guardianRows = await db
-      .select({ id: guardians.id })
-      .from(guardians)
-      .where(eq(guardians.userId, userId));
-    if (guardianRows.length > 0) {
-      const guardianIds = guardianRows.map((g) => g.id);
-      const links = await db
-        .select({ studentId: studentGuardians.studentId })
-        .from(studentGuardians)
-        .where(inArray(studentGuardians.guardianId, guardianIds));
-      for (const link of links) studentIdSet.add(link.studentId);
-    }
-  }
-
-  if (studentIdSet.size === 0) return [];
-
-  const studentIds = Array.from(studentIdSet);
-  const studentRows = await db
-    .select()
-    .from(students)
-    .where(inArray(students.id, studentIds))
-    .orderBy(asc(students.lastName), asc(students.firstName));
-
-  const enrollRows = await db
-    .select({
-      studentId: enrollments.studentId,
-      classId: enrollments.classId,
-      className: classes.name,
-      academicYearId: enrollments.academicYearId,
-      yearStatus: academicYears.status,
-    })
-    .from(enrollments)
-    .innerJoin(classes, eq(enrollments.classId, classes.id))
-    .innerJoin(academicYears, eq(enrollments.academicYearId, academicYears.id))
-    .where(and(inArray(enrollments.studentId, studentIds), eq(enrollments.status, 'ACTIVE')))
-    .orderBy(desc(enrollments.id));
-
-  const enrollMap = new Map<
-    number,
-    { classId: number; className: string; academicYearId: number }
-  >();
-  for (const er of enrollRows) {
-    const prev = enrollMap.get(er.studentId);
-    if (!prev || er.yearStatus === 'ACTIVE') {
-      enrollMap.set(er.studentId, {
-        classId: er.classId,
-        className: er.className,
-        academicYearId: er.academicYearId,
-      });
-    }
-  }
-
-  return studentRows.map((st) => {
-    const en = enrollMap.get(st.id);
-    return {
-      id: st.id,
-      matricule: st.matricule,
-      firstName: st.firstName,
-      lastName: st.lastName,
-      classId: en?.classId ?? null,
-      className: en?.className ?? null,
-      academicYearId: en?.academicYearId ?? null,
-    };
-  });
 }
 
 export async function findClassesAnalyticsSourceData(

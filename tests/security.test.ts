@@ -164,7 +164,9 @@ describe('Security Hardening & Access Control', () => {
       expect(res.headers.get('access-control-allow-origin')).toBe(
         'https://filamatraitokina.github.io'
       );
-      expect(res.headers.get('access-control-allow-headers')).toBe('Authorization, Content-Type');
+      expect(res.headers.get('access-control-allow-headers')).toBe(
+        'Authorization, Content-Type, X-Idempotency-Key'
+      );
       expect(res.headers.get('access-control-allow-credentials')).toBeNull();
     });
 
@@ -212,6 +214,7 @@ describe('Security Hardening & Access Control', () => {
         expect(body).toEqual({
           openTestAccess: false,
           localSinglePcMode: false,
+          multiSchoolEnabled: true,
         });
       } finally {
         if (previousOpenTest === undefined) {

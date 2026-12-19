@@ -4,7 +4,6 @@ import {
   ValidationError,
 } from '../../shared/errors.ts';
 import {
-  findAcademicYearById,
   findAllAcademicYears,
   findTermById,
 } from '../academic-years/academic-year.repository.ts';
@@ -17,20 +16,16 @@ import type {
   ClassesAnalyticsQuery,
   CreateAssessmentInput,
   ListAssessmentsQuery,
-  MyGradesQuery,
   SaveBulkScoresInput,
   UpdateAssessmentInput,
 } from './grade.schema.ts';
 import type {
   AssessmentItem,
   AssessmentSheetResponse,
-  AssessmentType,
   ClassAverageAnalyticsItem,
   ClassesGradesAnalyticsResponse,
   ClassStudentTermSummary,
   ClassTermSummaryResponse,
-  MyGradesSummaryResponse,
-  MySubjectGradesSummary,
 } from './grade.types.ts';
 
 interface ActorContext {
@@ -584,156 +579,6 @@ export async function getClassTermSummary(
       highestAverage: generalVals.length > 0 ? Math.max(...generalVals) : null,
       lowestAverage: generalVals.length > 0 ? Math.min(...generalVals) : null,
     },
-  };
-}
-
-export async function getMyPublishedGrades(
-  query: MyGradesQuery,
-  actor: ActorContext
-): Promise<MyGradesSummaryResponse> {
-  const accessibleStudents = await repo.findAccessibleStudentsForUser(
-    actor.id,
-    actor.roleCodes
-  );
-
-  if (accessibleStudents.length === 0) {
-    return {
-      students: [],
-      selectedStudentId: null,
-      terms: [],
-      selectedTermId: null,
-      generalAverageOn20: null,
-      subjects: [],
-    };
-  }
-
-  const selectedStudent =
-    (query.studentId
-      ? accessibleStudents.find((s) => s.id === query.studentId)
-      : undefined) ?? accessibleStudents[0];
-
-  if (!selectedStudent.classId || !selectedStudent.academicYearId) {
-    return {
-      students: accessibleStudents.map((s) => ({
-        id: s.id,
-        matricule: s.matricule,
-        firstName: s.firstName,
-        lastName: s.lastName,
-        className: s.className,
-      })),
-      selectedStudentId: selectedStudent.id,
-      terms: [],
-      selectedTermId: null,
-      generalAverageOn20: null,
-      subjects: [],
-    };
-  }
-
-  const year = await findAcademicYearById(selectedStudent.academicYearId);
-  const termsList = (year?.terms ?? []).map((t) => ({
-    id: t.id,
-    name: t.name,
-    isCurrent: t.isCurrent,
-  }));
-
-  const selectedTerm =
-    (query.termId ? termsList.find((t) => t.id === query.termId) : undefined) ??
-    termsList.find((t) => t.isCurrent) ??
-    termsList[0] ??
-    null;
-
-  if (!selectedTerm) {
-    return {
-      students: accessibleStudents.map((s) => ({
-        id: s.id,
-        matricule: s.matricule,
-        firstName: s.firstName,
-        lastName: s.lastName,
-        className: s.className,
-      })),
-      selectedStudentId: selectedStudent.id,
-      terms: [],
-      selectedTermId: null,
-      generalAverageOn20: null,
-      subjects: [],
-    };
-  }
-
-  const [classSubjectsList, termData] = await Promise.all([
-    subjectRepo.findClassSubjectsByClassId(selectedStudent.classId),
-    repo.findClassAssessmentsAndGradesForTerm(
-      selectedStudent.classId,
-      selectedTerm.id,
-      true
-    ),
-  ]);
-
-  const gradeByAssessment = new Map(
-    termData.grades
-      .filter((g) => g.studentId === selectedStudent.id)
-      .map((g) => [g.assessmentId, g])
-  );
-
-  const subjectSummaries: MySubjectGradesSummary[] = classSubjectsList.map((cs) => {
-    const subAssessments = termData.assessments.filter((a) => a.classSubjectId === cs.id);
-    const items = subAssessments
-      .map((a) => {
-        const g = gradeByAssessment.get(a.id);
-        if (!g) return null;
-        const score = g.score !== null ? Number(g.score) : null;
-        const maxScore = Number(a.maxScore);
-        return {
-          assessmentId: a.id,
-          title: a.title,
-          assessmentType: a.assessmentType as AssessmentType,
-          assessmentDate: a.assessmentDate,
-          maxScore,
-          weight: Number(a.weight),
-          score,
-          isAbsent: g.isAbsent,
-          normalizedOn20:
-            !g.isAbsent && score !== null ? normalizeScoreToScale(score, maxScore, 20) : null,
-          comment: g.comment,
-        };
-      })
-      .filter((item): item is NonNullable<typeof item> => item !== null);
-
-    const avg = computeWeightedSubjectAverage(
-      items.map((i) => ({
-        score: i.score,
-        maxScore: i.maxScore,
-        weight: i.weight,
-        isAbsent: i.isAbsent,
-      })),
-      20
-    );
-
-    return {
-      classSubjectId: cs.id,
-      subjectCode: cs.subjectCode,
-      subjectName: cs.subjectName,
-      coefficient: cs.coefficient,
-      teacherFullName: cs.teacherFullName,
-      averageOn20: avg,
-      grades: items,
-    };
-  });
-
-  const generalAverageOn20 = computeWeightedGeneralAverage(subjectSummaries);
-
-  return {
-    students: accessibleStudents.map((s) => ({
-      id: s.id,
-      matricule: s.matricule,
-      firstName: s.firstName,
-      lastName: s.lastName,
-      className: s.className,
-    })),
-    selectedStudentId: selectedStudent.id,
-    terms: termsList,
-    selectedTermId: selectedTerm.id,
-    generalAverageOn20,
-    subjects: subjectSummaries,
   };
 }
 

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, lte } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNull, lte } from 'drizzle-orm';
 import { db } from '../../../db/index.ts';
 import {
   academicYears,
@@ -8,6 +8,7 @@ import {
   reportCards,
   reportCardSubjectRemarks,
   schoolSettings,
+  series,
   studentAttendances,
   students,
   subjects,
@@ -21,6 +22,17 @@ import type {
   ReportCardSubjectLine,
 } from './report-card.types.ts';
 
+export function buildCohortLabel(levelName: string, seriesName?: string | null): string {
+  const cleanLevel = levelName.trim();
+  const cleanSeries = (seriesName ?? '').trim();
+  if (!cleanSeries) return cleanLevel;
+  const escaped = cleanSeries.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (new RegExp(`\\b${escaped}$`, 'i').test(cleanLevel)) {
+    return cleanLevel;
+  }
+  return `${cleanLevel} ${cleanSeries}`;
+}
+
 export async function getSchoolHeaderSettings() {
   const rows = await db.select().from(schoolSettings).limit(1);
   return (
@@ -31,6 +43,81 @@ export async function getSchoolHeaderSettings() {
       email: '',
     }
   );
+}
+
+export interface CohortClassRow {
+  id: number;
+  name: string;
+  academicYearId: number;
+  levelId: number;
+  levelName: string;
+  seriesId: number | null;
+  seriesName: string | null;
+}
+
+export async function findCohortClasses(
+  academicYearId: number,
+  levelId: number,
+  seriesId: number | null
+): Promise<CohortClassRow[]> {
+  const seriesCondition =
+    seriesId === null ? isNull(classes.seriesId) : eq(classes.seriesId, seriesId);
+
+  const rows = await db
+    .select({
+      id: classes.id,
+      name: classes.name,
+      academicYearId: classes.academicYearId,
+      levelId: classes.levelId,
+      levelName: levels.name,
+      seriesId: classes.seriesId,
+      seriesName: series.name,
+    })
+    .from(classes)
+    .innerJoin(levels, eq(classes.levelId, levels.id))
+    .leftJoin(series, eq(classes.seriesId, series.id))
+    .where(
+      and(
+        eq(classes.academicYearId, academicYearId),
+        eq(classes.levelId, levelId),
+        seriesCondition,
+        eq(classes.isArchived, false)
+      )
+    )
+    .orderBy(asc(classes.name));
+
+  return rows.map((r) => ({
+    ...r,
+    seriesName: r.seriesName ?? null,
+  }));
+}
+
+export interface AcademicYearTermRow {
+  id: number;
+  name: string;
+  termType: string;
+  orderIndex: number;
+  startDate: string;
+  endDate: string;
+  isCurrent: boolean;
+}
+
+export async function findTermsByAcademicYear(
+  academicYearId: number
+): Promise<AcademicYearTermRow[]> {
+  return db
+    .select({
+      id: terms.id,
+      name: terms.name,
+      termType: terms.termType,
+      orderIndex: terms.orderIndex,
+      startDate: terms.startDate,
+      endDate: terms.endDate,
+      isCurrent: terms.isCurrent,
+    })
+    .from(terms)
+    .where(eq(terms.academicYearId, academicYearId))
+    .orderBy(asc(terms.orderIndex));
 }
 
 export async function findStudentTermAttendanceCounts(
@@ -65,29 +152,136 @@ export async function findStudentTermAttendanceCounts(
   return map;
 }
 
-export async function findReportCardsByClassAndTerm(
-  classId: number,
-  termId: number
-): Promise<ReportCardItem[]> {
+export interface PersistedStudentCardSnapshot {
+  id: number;
+  studentId: number;
+  classId: number;
+  termId: number;
+  generalAverage: number | null;
+  cohortAverage: number | null;
+  rank: number | null;
+  totalStudents: number;
+  absencesCount: number;
+  latesCount: number;
+  honorMention: string;
+  status: ReportCardStatus;
+}
+
+export async function findReportCardSnapshotsByStudentAndTerms(
+  studentId: number,
+  termIds: number[]
+): Promise<PersistedStudentCardSnapshot[]> {
+  if (termIds.length === 0) return [];
   const rows = await db
     .select({
-      rc: reportCards,
-      st: students,
-      cls: classes,
-      lvl: levels,
-      trm: terms,
-      ay: academicYears,
+      id: reportCards.id,
+      studentId: reportCards.studentId,
+      classId: reportCards.classId,
+      termId: reportCards.termId,
+      generalAverage: reportCards.generalAverage,
+      classAverage: reportCards.classAverage,
+      cohortAverage: reportCards.cohortAverage,
+      rank: reportCards.rank,
+      totalStudents: reportCards.totalStudents,
+      absencesCount: reportCards.absencesCount,
+      latesCount: reportCards.latesCount,
+      honorMention: reportCards.honorMention,
+      status: reportCards.status,
     })
     .from(reportCards)
-    .innerJoin(students, eq(reportCards.studentId, students.id))
-    .innerJoin(classes, eq(reportCards.classId, classes.id))
-    .innerJoin(levels, eq(classes.levelId, levels.id))
-    .innerJoin(terms, eq(reportCards.termId, terms.id))
-    .innerJoin(academicYears, eq(classes.academicYearId, academicYears.id))
-    .where(and(eq(reportCards.classId, classId), eq(reportCards.termId, termId)))
-    .orderBy(asc(students.lastName), asc(students.firstName));
+    .where(and(eq(reportCards.studentId, studentId), inArray(reportCards.termId, termIds)));
 
   return rows.map((r) => ({
+    id: r.id,
+    studentId: r.studentId,
+    classId: r.classId,
+    termId: r.termId,
+    generalAverage: r.generalAverage !== null ? Number(r.generalAverage) : null,
+    cohortAverage:
+      r.cohortAverage !== null
+        ? Number(r.cohortAverage)
+        : r.classAverage !== null
+        ? Number(r.classAverage)
+        : null,
+    rank: r.rank,
+    totalStudents: r.totalStudents,
+    absencesCount: r.absencesCount,
+    latesCount: r.latesCount,
+    honorMention: r.honorMention,
+    status: r.status as ReportCardStatus,
+  }));
+}
+
+export async function findReportCardSnapshotsByStudentsAndTerms(
+  studentIds: number[],
+  termIds: number[]
+): Promise<PersistedStudentCardSnapshot[]> {
+  if (studentIds.length === 0 || termIds.length === 0) return [];
+  const rows = await db
+    .select({
+      id: reportCards.id,
+      studentId: reportCards.studentId,
+      classId: reportCards.classId,
+      termId: reportCards.termId,
+      generalAverage: reportCards.generalAverage,
+      classAverage: reportCards.classAverage,
+      cohortAverage: reportCards.cohortAverage,
+      rank: reportCards.rank,
+      totalStudents: reportCards.totalStudents,
+      absencesCount: reportCards.absencesCount,
+      latesCount: reportCards.latesCount,
+      honorMention: reportCards.honorMention,
+      status: reportCards.status,
+    })
+    .from(reportCards)
+    .where(and(inArray(reportCards.studentId, studentIds), inArray(reportCards.termId, termIds)));
+
+  return rows.map((r) => ({
+    id: r.id,
+    studentId: r.studentId,
+    classId: r.classId,
+    termId: r.termId,
+    generalAverage: r.generalAverage !== null ? Number(r.generalAverage) : null,
+    cohortAverage:
+      r.cohortAverage !== null
+        ? Number(r.cohortAverage)
+        : r.classAverage !== null
+        ? Number(r.classAverage)
+        : null,
+    rank: r.rank,
+    totalStudents: r.totalStudents,
+    absencesCount: r.absencesCount,
+    latesCount: r.latesCount,
+    honorMention: r.honorMention,
+    status: r.status as ReportCardStatus,
+  }));
+}
+
+function mapReportCardItemRow(
+  r: {
+    rc: typeof reportCards.$inferSelect;
+    st: typeof students.$inferSelect;
+    cls: typeof classes.$inferSelect;
+    lvl: typeof levels.$inferSelect;
+    serName: string | null;
+    trm: typeof terms.$inferSelect;
+    ay: typeof academicYears.$inferSelect;
+  },
+  maxOrderIndexByYear: Map<number, number>
+): ReportCardItem {
+  const cohortLabel =
+    r.rc.cohortLabel && r.rc.cohortLabel.trim().length > 0
+      ? r.rc.cohortLabel
+      : buildCohortLabel(r.lvl.name, r.serName);
+  const cohortAvg =
+    r.rc.cohortAverage !== null
+      ? Number(r.rc.cohortAverage)
+      : r.rc.classAverage !== null
+      ? Number(r.rc.classAverage)
+      : null;
+  const maxOrder = maxOrderIndexByYear.get(r.ay.id) ?? r.trm.orderIndex;
+
+  return {
     id: r.rc.id,
     studentId: r.rc.studentId,
     studentMatricule: r.st.matricule,
@@ -96,9 +290,17 @@ export async function findReportCardsByClassAndTerm(
     studentDateOfBirth: r.st.dateOfBirth,
     classId: r.rc.classId,
     className: r.cls.name,
+    levelId: r.cls.levelId,
     levelName: r.lvl.name,
+    seriesId: r.cls.seriesId ?? null,
+    seriesName: r.serName ?? null,
+    cohortLabel,
+    cohortClassCount: r.rc.cohortClassCount ?? 1,
+    cohortAverage: cohortAvg,
     termId: r.rc.termId,
     termName: r.trm.name,
+    termOrderIndex: r.trm.orderIndex,
+    isFinalTerm: r.trm.orderIndex >= maxOrder,
     academicYearId: r.ay.id,
     academicYearName: r.ay.name,
     academicYearStatus: r.ay.status,
@@ -114,7 +316,57 @@ export async function findReportCardsByClassAndTerm(
     validatedAt: r.rc.validatedAt ? r.rc.validatedAt.toISOString() : null,
     createdAt: r.rc.createdAt.toISOString(),
     updatedAt: r.rc.updatedAt.toISOString(),
-  }));
+  };
+}
+
+async function getMaxOrderIndexByYear(yearIds: number[]): Promise<Map<number, number>> {
+  const uniqueIds = Array.from(new Set(yearIds));
+  const map = new Map<number, number>();
+  if (uniqueIds.length === 0) return map;
+
+  const rows = await db
+    .select({
+      academicYearId: terms.academicYearId,
+      orderIndex: terms.orderIndex,
+    })
+    .from(terms)
+    .where(inArray(terms.academicYearId, uniqueIds));
+
+  for (const r of rows) {
+    const prev = map.get(r.academicYearId);
+    if (prev === undefined || r.orderIndex > prev) {
+      map.set(r.academicYearId, r.orderIndex);
+    }
+  }
+  return map;
+}
+
+export async function findReportCardsByClassAndTerm(
+  classId: number,
+  termId: number
+): Promise<ReportCardItem[]> {
+  const rows = await db
+    .select({
+      rc: reportCards,
+      st: students,
+      cls: classes,
+      lvl: levels,
+      serName: series.name,
+      trm: terms,
+      ay: academicYears,
+    })
+    .from(reportCards)
+    .innerJoin(students, eq(reportCards.studentId, students.id))
+    .innerJoin(classes, eq(reportCards.classId, classes.id))
+    .innerJoin(levels, eq(classes.levelId, levels.id))
+    .leftJoin(series, eq(classes.seriesId, series.id))
+    .innerJoin(terms, eq(reportCards.termId, terms.id))
+    .innerJoin(academicYears, eq(classes.academicYearId, academicYears.id))
+    .where(and(eq(reportCards.classId, classId), eq(reportCards.termId, termId)))
+    .orderBy(asc(students.lastName), asc(students.firstName));
+
+  const maxMap = await getMaxOrderIndexByYear(rows.map((r) => r.ay.id));
+  return rows.map((r) => mapReportCardItemRow(r, maxMap));
 }
 
 export async function findValidatedReportCardsByStudentIds(
@@ -128,6 +380,7 @@ export async function findValidatedReportCardsByStudentIds(
       st: students,
       cls: classes,
       lvl: levels,
+      serName: series.name,
       trm: terms,
       ay: academicYears,
     })
@@ -135,6 +388,7 @@ export async function findValidatedReportCardsByStudentIds(
     .innerJoin(students, eq(reportCards.studentId, students.id))
     .innerJoin(classes, eq(reportCards.classId, classes.id))
     .innerJoin(levels, eq(classes.levelId, levels.id))
+    .leftJoin(series, eq(classes.seriesId, series.id))
     .innerJoin(terms, eq(reportCards.termId, terms.id))
     .innerJoin(academicYears, eq(classes.academicYearId, academicYears.id))
     .where(
@@ -142,34 +396,8 @@ export async function findValidatedReportCardsByStudentIds(
     )
     .orderBy(desc(academicYears.startDate), asc(terms.orderIndex));
 
-  return rows.map((r) => ({
-    id: r.rc.id,
-    studentId: r.rc.studentId,
-    studentMatricule: r.st.matricule,
-    studentFirstName: r.st.firstName,
-    studentLastName: r.st.lastName,
-    studentDateOfBirth: r.st.dateOfBirth,
-    classId: r.rc.classId,
-    className: r.cls.name,
-    levelName: r.lvl.name,
-    termId: r.rc.termId,
-    termName: r.trm.name,
-    academicYearId: r.ay.id,
-    academicYearName: r.ay.name,
-    academicYearStatus: r.ay.status,
-    generalAverage: r.rc.generalAverage !== null ? Number(r.rc.generalAverage) : null,
-    classAverage: r.rc.classAverage !== null ? Number(r.rc.classAverage) : null,
-    rank: r.rc.rank,
-    totalStudents: r.rc.totalStudents,
-    absencesCount: r.rc.absencesCount,
-    latesCount: r.rc.latesCount,
-    honorMention: r.rc.honorMention,
-    councilRemark: r.rc.councilRemark,
-    status: r.rc.status as ReportCardStatus,
-    validatedAt: r.rc.validatedAt ? r.rc.validatedAt.toISOString() : null,
-    createdAt: r.rc.createdAt.toISOString(),
-    updatedAt: r.rc.updatedAt.toISOString(),
-  }));
+  const maxMap = await getMaxOrderIndexByYear(rows.map((r) => r.ay.id));
+  return rows.map((r) => mapReportCardItemRow(r, maxMap));
 }
 
 export async function findReportCardDetailById(
@@ -181,6 +409,7 @@ export async function findReportCardDetailById(
       st: students,
       cls: classes,
       lvl: levels,
+      serName: series.name,
       trm: terms,
       ay: academicYears,
     })
@@ -188,6 +417,7 @@ export async function findReportCardDetailById(
     .innerJoin(students, eq(reportCards.studentId, students.id))
     .innerJoin(classes, eq(reportCards.classId, classes.id))
     .innerJoin(levels, eq(classes.levelId, levels.id))
+    .leftJoin(series, eq(classes.seriesId, series.id))
     .innerJoin(terms, eq(reportCards.termId, terms.id))
     .innerJoin(academicYears, eq(classes.academicYearId, academicYears.id))
     .where(eq(reportCards.id, id))
@@ -196,20 +426,23 @@ export async function findReportCardDetailById(
   const r = rows[0];
   if (!r) return null;
 
-  const subjectRows = await db
-    .select({
-      rem: reportCardSubjectRemarks,
-      cs: classSubjects,
-      sub: subjects,
-      tFirst: teachers.firstName,
-      tLast: teachers.lastName,
-    })
-    .from(reportCardSubjectRemarks)
-    .innerJoin(classSubjects, eq(reportCardSubjectRemarks.classSubjectId, classSubjects.id))
-    .innerJoin(subjects, eq(classSubjects.subjectId, subjects.id))
-    .leftJoin(teachers, eq(classSubjects.teacherId, teachers.id))
-    .where(eq(reportCardSubjectRemarks.reportCardId, id))
-    .orderBy(asc(classSubjects.isOptional), asc(subjects.name));
+  const [subjectRows, maxMap] = await Promise.all([
+    db
+      .select({
+        rem: reportCardSubjectRemarks,
+        cs: classSubjects,
+        sub: subjects,
+        tFirst: teachers.firstName,
+        tLast: teachers.lastName,
+      })
+      .from(reportCardSubjectRemarks)
+      .innerJoin(classSubjects, eq(reportCardSubjectRemarks.classSubjectId, classSubjects.id))
+      .innerJoin(subjects, eq(classSubjects.subjectId, subjects.id))
+      .leftJoin(teachers, eq(classSubjects.teacherId, teachers.id))
+      .where(eq(reportCardSubjectRemarks.reportCardId, id))
+      .orderBy(asc(classSubjects.isOptional), asc(subjects.name)),
+    getMaxOrderIndexByYear([r.ay.id]),
+  ]);
 
   const subjectLines: ReportCardSubjectLine[] = subjectRows.map((sr) => ({
     id: sr.rem.id,
@@ -227,40 +460,89 @@ export async function findReportCardDetailById(
   }));
 
   return {
-    id: r.rc.id,
-    studentId: r.rc.studentId,
-    studentMatricule: r.st.matricule,
-    studentFirstName: r.st.firstName,
-    studentLastName: r.st.lastName,
-    studentDateOfBirth: r.st.dateOfBirth,
-    classId: r.rc.classId,
-    className: r.cls.name,
-    levelName: r.lvl.name,
-    termId: r.rc.termId,
-    termName: r.trm.name,
-    academicYearId: r.ay.id,
-    academicYearName: r.ay.name,
-    academicYearStatus: r.ay.status,
-    generalAverage: r.rc.generalAverage !== null ? Number(r.rc.generalAverage) : null,
-    classAverage: r.rc.classAverage !== null ? Number(r.rc.classAverage) : null,
-    rank: r.rc.rank,
-    totalStudents: r.rc.totalStudents,
-    absencesCount: r.rc.absencesCount,
-    latesCount: r.rc.latesCount,
-    honorMention: r.rc.honorMention,
-    councilRemark: r.rc.councilRemark,
-    status: r.rc.status as ReportCardStatus,
-    validatedAt: r.rc.validatedAt ? r.rc.validatedAt.toISOString() : null,
-    createdAt: r.rc.createdAt.toISOString(),
-    updatedAt: r.rc.updatedAt.toISOString(),
+    ...mapReportCardItemRow(r, maxMap),
     subjects: subjectLines,
   };
+}
+
+export async function findReportCardDetailsByClassAndTerm(
+  classId: number,
+  termId: number
+): Promise<ReportCardDetail[]> {
+  const rows = await db
+    .select({
+      rc: reportCards,
+      st: students,
+      cls: classes,
+      lvl: levels,
+      serName: series.name,
+      trm: terms,
+      ay: academicYears,
+    })
+    .from(reportCards)
+    .innerJoin(students, eq(reportCards.studentId, students.id))
+    .innerJoin(classes, eq(reportCards.classId, classes.id))
+    .innerJoin(levels, eq(classes.levelId, levels.id))
+    .leftJoin(series, eq(classes.seriesId, series.id))
+    .innerJoin(terms, eq(reportCards.termId, terms.id))
+    .innerJoin(academicYears, eq(classes.academicYearId, academicYears.id))
+    .where(and(eq(reportCards.classId, classId), eq(reportCards.termId, termId)))
+    .orderBy(asc(students.lastName), asc(students.firstName));
+
+  if (rows.length === 0) return [];
+
+  const cardIds = rows.map((r) => r.rc.id);
+  const [subjectRows, maxMap] = await Promise.all([
+    db
+      .select({
+        rem: reportCardSubjectRemarks,
+        cs: classSubjects,
+        sub: subjects,
+        tFirst: teachers.firstName,
+        tLast: teachers.lastName,
+      })
+      .from(reportCardSubjectRemarks)
+      .innerJoin(classSubjects, eq(reportCardSubjectRemarks.classSubjectId, classSubjects.id))
+      .innerJoin(subjects, eq(classSubjects.subjectId, subjects.id))
+      .leftJoin(teachers, eq(classSubjects.teacherId, teachers.id))
+      .where(inArray(reportCardSubjectRemarks.reportCardId, cardIds))
+      .orderBy(asc(classSubjects.isOptional), asc(subjects.name)),
+    getMaxOrderIndexByYear(rows.map((r) => r.ay.id)),
+  ]);
+
+  const linesByCard = new Map<number, ReportCardSubjectLine[]>();
+  for (const sr of subjectRows) {
+    const arr = linesByCard.get(sr.rem.reportCardId) ?? [];
+    arr.push({
+      id: sr.rem.id,
+      classSubjectId: sr.rem.classSubjectId,
+      subjectCode: sr.sub.code,
+      subjectName: sr.sub.name,
+      teacherFullName:
+        sr.tFirst && sr.tLast ? `${sr.tLast} ${sr.tFirst}` : null,
+      coefficient: Number(sr.rem.coefficient),
+      subjectAverage:
+        sr.rem.subjectAverage !== null ? Number(sr.rem.subjectAverage) : null,
+      classSubjectAverage:
+        sr.rem.classSubjectAverage !== null ? Number(sr.rem.classSubjectAverage) : null,
+      teacherRemark: sr.rem.teacherRemark,
+    });
+    linesByCard.set(sr.rem.reportCardId, arr);
+  }
+
+  return rows.map((r) => ({
+    ...mapReportCardItemRow(r, maxMap),
+    subjects: linesByCard.get(r.rc.id) ?? [],
+  }));
 }
 
 export async function upsertGeneratedReportCards(params: {
   classId: number;
   termId: number;
   classAverage: number | null;
+  cohortLabel: string;
+  cohortAverage: number | null;
+  cohortClassCount: number;
   totalStudents: number;
   cards: Array<{
     studentId: number;
@@ -303,6 +585,8 @@ export async function upsertGeneratedReportCards(params: {
         card.generalAverage !== null ? card.generalAverage.toFixed(2) : null;
       const clsAvgStr =
         params.classAverage !== null ? params.classAverage.toFixed(2) : null;
+      const cohortAvgStr =
+        params.cohortAverage !== null ? params.cohortAverage.toFixed(2) : null;
 
       if (existing) {
         await tx
@@ -310,6 +594,9 @@ export async function upsertGeneratedReportCards(params: {
           .set({
             generalAverage: genAvgStr,
             classAverage: clsAvgStr,
+            cohortLabel: params.cohortLabel,
+            cohortAverage: cohortAvgStr,
+            cohortClassCount: params.cohortClassCount,
             rank: card.rank,
             totalStudents: params.totalStudents,
             absencesCount: card.absencesCount,
@@ -329,6 +616,9 @@ export async function upsertGeneratedReportCards(params: {
             termId: params.termId,
             generalAverage: genAvgStr,
             classAverage: clsAvgStr,
+            cohortLabel: params.cohortLabel,
+            cohortAverage: cohortAvgStr,
+            cohortClassCount: params.cohortClassCount,
             rank: card.rank,
             totalStudents: params.totalStudents,
             absencesCount: card.absencesCount,
@@ -468,4 +758,3 @@ export async function validateAllDraftCardsForClassTerm(
 export async function deleteReportCardRecord(id: number): Promise<void> {
   await db.delete(reportCards).where(eq(reportCards.id, id));
 }
-

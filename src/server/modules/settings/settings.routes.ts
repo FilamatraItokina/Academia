@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { Router } from 'express';
-import { resolveSqliteDatabasePath, sqliteClient } from '../../../db/index.ts';
+import { resolveActiveDatabasePath, sqliteClient } from '../../../db/index.ts';
 import { requireAuth, requirePermission } from '../../middleware/auth.ts';
 import { ValidationError } from '../../shared/errors.ts';
 import { recordAuditEvent } from '../audit/audit.service.ts';
@@ -30,11 +30,14 @@ settingsRouter.get(
   '/runtime-info',
   requireAuth,
   requirePermission('settings:read'),
-  async (_req, res) => {
+  async (req, res) => {
     res.json({
       engine: 'sqlite',
       isDesktopElectron: process.env.ACADEMIA_DESKTOP_ELECTRON === 'true',
       localSinglePcMode: process.env.LOCAL_SINGLE_PC_MODE === 'true',
+      multiSchoolEnabled: true,
+      schoolId: req.schoolId ?? null,
+      schoolName: req.currentSchool?.name ?? null,
     });
   }
 );
@@ -44,7 +47,7 @@ settingsRouter.get(
   requireAuth,
   requirePermission('settings:manage'),
   async (req, res, next) => {
-    const dbPath = resolveSqliteDatabasePath();
+    const dbPath = resolveActiveDatabasePath();
     if (dbPath === ':memory:') {
       next(new ValidationError('Sauvegarde indisponible sur une base en mémoire.'));
       return;

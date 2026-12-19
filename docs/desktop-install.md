@@ -1,24 +1,21 @@
-# Installation desktop d’Académia (Electron + SQLite)
+# Installation desktop d’Académia (AMD64 · Electron)
 
-Académia est distribué comme application desktop **Electron.js** autonome avec une base de données **SQLite** embarquée. L’utilisateur final n’a besoin d’installer ni Node.js, ni Rust, ni Docker, ni PostgreSQL.
+Académia est distribué comme application desktop **Electron.js** pour ordinateurs **AMD64 (`x64`)** (Windows et Linux), synchronisée avec le serveur web central et utilisable hors ligne.
 
-## Formats et architectures générés
+## Formats et architecture générés
 
 | Plateforme | Architecture | Paquets générés |
 | --- | --- | --- |
-| Linux | `amd64` (`x64`) | `.deb`, `.AppImage` |
-| Linux | `arm64` | `.deb`, `.AppImage` |
-| Windows | `amd64` (`x64`) | `.exe` (installateur NSIS + portable) |
-| Windows | `arm64` | `.exe` (installateur NSIS + portable) |
-| macOS | `arm64` | `.dmg`, `.zip` |
+| Linux | `amd64` (`x64`) | `academia-<version>-linux-amd64.deb`, `academia-<version>-linux-amd64.AppImage` |
+| Windows | `amd64` (`x64`) | `academia-<version>-win-amd64-setup.exe`, `academia-<version>-win-amd64-portable.exe` |
 
-Les fichiers produits se trouvent dans le dossier `release/` et incluent l’architecture dans leur nom (`x64` ou `arm64`).
+Tous les installateurs produits se trouvent dans le dossier `release/`.
 
 ## Génération automatique via GitHub Actions
 
-Le workflow `.github/workflows/desktop.yml` compile automatiquement chaque cible sur un runner natif (afin d’embarquer le bon binaire natif SQLite `@libsql/client` pour `amd64` et `arm64`) :
+Le workflow `.github/workflows/desktop.yml` compile les installateurs AMD64 nativement sur Linux et Windows :
 
-- **Lancement manuel** : ouvrez l’onglet *Actions* → *Desktop installers* → *Run workflow*, puis téléchargez les artefacts produits.
+- **Lancement manuel** : ouvrez l’onglet *Actions* → *Desktop installers (AMD64)* → *Run workflow*, puis téléchargez les artefacts `.deb`, `.AppImage` et `.exe`.
 - **Publication automatique (Release GitHub)** : poussez un tag de version :
 
 ```bash
@@ -26,28 +23,19 @@ git tag v1.0.0
 git push origin v1.0.0
 ```
 
-Une Release GitHub unique est créée automatiquement avec tous les paquets `.deb`, `.AppImage`, `.exe`, `.dmg` et `.zip`.
+## Génération locale (AMD64 uniquement)
 
-## Génération locale
-
-Installez les dépendances avec Bun (ou npm) puis lancez la commande correspondant à votre machine :
+Installez les dépendances avec Bun puis lancez la commande correspondant à votre système :
 
 ```bash
 bun install --frozen-lockfile
 
-# Linux
-bun run electron:build:linux:x64
-bun run electron:build:linux:arm64
+# Linux amd64 (.deb + .AppImage)
+bun run electron:build:linux
 
-# Windows
-bun run electron:build:win:x64
-bun run electron:build:win:arm64
-
-# macOS Apple Silicon
-bun run electron:build:mac:arm64
+# Windows amd64 (.exe installateur + portable)
+bun run electron:build:win
 ```
-
-> Les binaires SQLite natifs (`@libsql/client`) dépendent du système et de l’architecture de compilation. Utilisez la machine correspondante ou le workflow GitHub Actions pour produire les paquets multi-architectures.
 
 ## Développement local
 
@@ -55,7 +43,8 @@ bun run electron:build:mac:arm64
 npm run electron:dev
 ```
 
-## Données et signature
+## Choix du port, multi-écoles et synchronisation
 
-- La base SQLite locale (`academia.db`) est stockée dans le dossier de données utilisateur de l’application et créée automatiquement au premier lancement.
-- Les paquets fonctionnent sans certificat de signature, mais Windows et macOS peuvent afficher un avertissement lors de la première ouverture tant qu’aucun certificat de signature n’est configuré dans les secrets GitHub Actions.
+- **Port du serveur** : au démarrage de l’application installée, un écran dédié permet de choisir le port local (`0` pour automatique ou `1024–65535`, `3000` par défaut) et de vérifier sa disponibilité. Le port et l’adresse du serveur central restent modifiables à tout moment dans *Paramètres → Serveur & Port*.
+- **Inscription multi-écoles** : au premier lancement (web ou bureau), inscrivez votre établissement depuis l’onglet *Inscrire une école*. Pour y revenir ensuite, saisissez le **nom exact de l’école** et son **mot de passe**.
+- **Synchronisation & hors ligne** : chaque école dispose de son propre espace isolé sur le serveur central. Sans Internet, la lecture s’appuie sur le cache local persistant et les modifications sont mises en file d’attente puis envoyées automatiquement au retour de la connexion.
