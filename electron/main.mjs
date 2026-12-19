@@ -107,9 +107,11 @@ async function loadConfig() {
         ? parsed.askPortOnStartup
         : DEFAULT_CONFIG.askPortOnStartup;
     const centralServerUrl =
-      typeof parsed.centralServerUrl === 'string'
-        ? normalizeServerUrl(parsed.centralServerUrl) || DEFAULT_CENTRAL_SERVER_URL
-        : DEFAULT_CENTRAL_SERVER_URL;
+      typeof parsed.centralServerUrl !== 'string'
+        ? DEFAULT_CENTRAL_SERVER_URL
+        : parsed.centralServerUrl.trim() === ''
+          ? ''
+          : normalizeServerUrl(parsed.centralServerUrl) || DEFAULT_CENTRAL_SERVER_URL;
     currentConfig = { port, askPortOnStartup, centralServerUrl };
   } catch {
     currentConfig = { ...DEFAULT_CONFIG };
