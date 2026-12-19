@@ -33,7 +33,7 @@ settingsRouter.get(
   async (_req, res) => {
     res.json({
       engine: 'sqlite',
-      isDesktopTauri: process.env.ACADEMIA_DESKTOP_TAURI === 'true',
+      isDesktopElectron: process.env.ACADEMIA_DESKTOP_ELECTRON === 'true',
       localSinglePcMode: process.env.LOCAL_SINGLE_PC_MODE === 'true',
     });
   }

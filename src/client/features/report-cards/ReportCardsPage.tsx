@@ -20,7 +20,7 @@ import {
 } from '../../components/ui/States.tsx';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { useToast } from '../../context/ToastContext.tsx';
-import { initBackendBaseUrl, isTauri, saveBinaryFile } from '../../lib/tauri.ts';
+import { initBackendBaseUrl, isDesktop, saveBinaryFile } from '../../lib/desktop.ts';
 import { apiFetch, apiUrl, ApiClientError, getAccessToken } from '../../services/apiClient.ts';
 import type {
   AcademicYearItem,
@@ -45,7 +45,7 @@ async function downloadReportCardFile(
   format: 'pdf' | 'docx',
   fallbackFilename: string
 ): Promise<void> {
-  if (isTauri()) {
+  if (isDesktop()) {
     await initBackendBaseUrl();
   }
   const token = await getAccessToken();

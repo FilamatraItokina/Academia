@@ -1,0 +1,51 @@
+appId: com.academia.desktop
+productName: Académia
+copyright: Copyright © Académia
+directories:
+  output: release
+  buildResources: electron/icons
+files:
+  - electron/main.mjs
+  - electron/preload.cjs
+  - electron/icons/**
+  - dist-electron/**
+  - package.json
+  - node_modules/**
+asarUnpack:
+  - node_modules/@libsql/**
+  - node_modules/libsql/**
+  - node_modules/pdfkit/**
+extraResources:
+  - from: dist
+    to: dist
+  - from: drizzle
+    to: drizzle
+  - from: firebase-applet-config.json
+    to: firebase-applet-config.json
+win:
+  icon: electron/icons/icon.ico
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Académia
+mac:
+  icon: electron/icons/icon.icns
+  category: public.app-category.education
+  target:
+    - dmg
+    - zip
+linux:
+  icon: electron/icons/icon.png
+  category: Education
+  target:
+    - AppImage
+    - deb

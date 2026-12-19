@@ -13,7 +13,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { useToast } from '../../context/ToastContext.tsx';
-import { initBackendBaseUrl, isTauri } from '../../lib/tauri.ts';
+import { initBackendBaseUrl, isDesktop } from '../../lib/desktop.ts';
 import { apiFetch, apiUrl, ApiClientError, getAccessToken } from '../../services/apiClient.ts';
 import type {
   AttendanceStatus,
@@ -100,7 +100,7 @@ export function DailyAttendanceModule({ classes }: { classes: ClassItem[] }) {
 
     async function connectStream() {
       try {
-        if (isTauri()) {
+        if (isDesktop()) {
           await initBackendBaseUrl();
         }
         const token = await getAccessToken();

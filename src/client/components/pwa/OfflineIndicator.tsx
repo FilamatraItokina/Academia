@@ -1,7 +1,7 @@
 import { CheckCircle2, WifiOff } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useOnlineStatus } from '../../hooks/useOnlineStatus.ts';
-import { isTauri } from '../../lib/tauri.ts';
+import { isDesktop } from '../../lib/desktop.ts';
 
 export function OfflineIndicator() {
   const { isOnline } = useOnlineStatus();
@@ -23,7 +23,7 @@ export function OfflineIndicator() {
     }
   }, [isOnline]);
 
-  if (isTauri() || (isOnline && !justReconnected)) {
+  if (isDesktop() || (isOnline && !justReconnected)) {
     return null;
   }
 

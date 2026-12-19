@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "e05a057b-37bf-451f-8dd8-8623f2cae725",
+  "id": "947255bf-65ff-4146-ab14-ef656a7c533c",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "academic_years": {

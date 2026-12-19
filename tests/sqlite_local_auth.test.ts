@@ -13,14 +13,14 @@ describe('SQLite & Local Desktop Authentication Flow', () => {
   const previousEnv = {
     SQLITE_DB_PATH: process.env.SQLITE_DB_PATH,
     LOCAL_SINGLE_PC_MODE: process.env.LOCAL_SINGLE_PC_MODE,
-    ACADEMIA_DESKTOP_TAURI: process.env.ACADEMIA_DESKTOP_TAURI,
+    ACADEMIA_DESKTOP_ELECTRON: process.env.ACADEMIA_DESKTOP_ELECTRON,
   };
 
   beforeAll(async () => {
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'academia-sqlite-test-'));
     process.env.SQLITE_DB_PATH = path.join(tempDir, `test-${crypto.randomUUID()}.db`);
     process.env.LOCAL_SINGLE_PC_MODE = 'true';
-    process.env.ACADEMIA_DESKTOP_TAURI = 'true';
+    process.env.ACADEMIA_DESKTOP_ELECTRON = 'true';
 
     const { initializeSqliteDatabase, closeDatabase } = await import('../src/db/index.ts');
     const { ensureFoundationSeeded } = await import('../src/server/config/rbac.ts');
@@ -140,17 +140,17 @@ describe('SQLite & Local Desktop Authentication Flow', () => {
     });
     expect(meRes.status).toBe(200);
 
-    // Allows Tauri origin CORS preflight cleanly
+    // Allows local Electron desktop origin CORS preflight cleanly
     const corsRes = await fetch(`${baseUrl}/api/v1/settings/runtime-info`, {
       method: 'OPTIONS',
       headers: {
-        Origin: 'http://tauri.localhost',
+        Origin: 'http://127.0.0.1:3000',
         'Access-Control-Request-Method': 'GET',
         'Access-Control-Request-Headers': 'authorization',
       },
     });
     expect(corsRes.status).toBe(204);
-    expect(corsRes.headers.get('access-control-allow-origin')).toBe('http://tauri.localhost');
+    expect(corsRes.headers.get('access-control-allow-origin')).toBe('http://127.0.0.1:3000');
 
     // Database backup export streams a valid SQLite file header ("SQLite format 3\0")
     const backupRes = await fetch(`${baseUrl}/api/v1/settings/database-backup`, {

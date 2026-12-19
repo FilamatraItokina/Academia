@@ -15,7 +15,7 @@ import {
   type ReactNode,
 } from 'react';
 import { auth, googleAuthProvider } from '../../lib/firebase.ts';
-import { initBackendBaseUrl, isTauri } from '../lib/tauri.ts';
+import { initBackendBaseUrl, isDesktop } from '../lib/desktop.ts';
 import {
   apiFetch,
   ApiClientError,
@@ -68,7 +68,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isLocalSession, setIsLocalSession] = useState(false);
   const [authMode, setAuthMode] = useState<AuthModeState>({
     openTestAccess: false,
-    localSinglePcMode: isTauri(),
+    localSinglePcMode: isDesktop(),
     needsLocalSetup: false,
     ready: false,
   });
@@ -76,7 +76,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const refreshAuthMode = useCallback(async () => {
     try {
-      if (isTauri()) {
+      if (isDesktop()) {
         await initBackendBaseUrl();
       }
       const [modeRes, localRes] = await Promise.all([
@@ -94,7 +94,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       setAuthMode((prev) => ({
         ...prev,
-        localSinglePcMode: prev.localSinglePcMode || isTauri(),
+        localSinglePcMode: prev.localSinglePcMode || isDesktop(),
         ready: true,
       }));
     }
@@ -133,7 +133,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [refreshAuthMode]);
 
   useEffect(() => {
-    if (isTauri()) {
+    if (isDesktop()) {
       setLoading(false);
       return;
     }
@@ -284,7 +284,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setIsLocalSession(false);
     await clearUserOfflineCaches(queryClient, currentUid);
     activeUidRef.current = null;
-    if (!isTauri()) {
+    if (!isDesktop()) {
       await firebaseSignOut(auth).catch(() => undefined);
     }
     setProfile(null);

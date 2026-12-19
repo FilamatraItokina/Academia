@@ -49,15 +49,9 @@ export function createApiApp() {
       .map((origin) => origin.trim().replace(/\/+$/, ''))
       .filter(Boolean)
   );
-  if (process.env.ACADEMIA_DESKTOP_TAURI === 'true') {
-    for (const tauriOrigin of [
-      'http://tauri.localhost',
-      'https://tauri.localhost',
-      'tauri://localhost',
-      'http://localhost:3000',
-      'http://127.0.0.1:3000',
-    ]) {
-      allowedOrigins.add(tauriOrigin);
+  if (process.env.ACADEMIA_DESKTOP_ELECTRON === 'true') {
+    for (const desktopOrigin of ['http://localhost:3000', 'http://127.0.0.1:3000']) {
+      allowedOrigins.add(desktopOrigin);
     }
   }
 

@@ -28,7 +28,7 @@ import {
 } from '../../components/ui/States.tsx';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { useToast } from '../../context/ToastContext.tsx';
-import { saveBinaryFile } from '../../lib/tauri.ts';
+import { saveBinaryFile } from '../../lib/desktop.ts';
 import { apiFetch, apiFetchBlob, ApiClientError } from '../../services/apiClient.ts';
 import { sanitizeImageSrc } from '../../utils/safeUrl.ts';
 import type {

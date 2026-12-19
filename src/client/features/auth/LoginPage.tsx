@@ -5,7 +5,7 @@ import { PWAInstallButton } from '../../components/pwa/PWAInstallButton.tsx';
 import { ErrorBanner } from '../../components/ui/States.tsx';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { useTheme } from '../../context/ThemeContext.tsx';
-import { isTauri } from '../../lib/tauri.ts';
+import { isDesktop } from '../../lib/desktop.ts';
 
 function GoogleGlyph() {
   return (
@@ -51,7 +51,7 @@ export function LoginPage() {
   const [lastName, setLastName] = useState('');
   const [localValidationError, setLocalValidationError] = useState<string | null>(null);
 
-  const inDesktop = isTauri();
+  const inDesktop = isDesktop();
   const showLocalAuth = authMode.localSinglePcMode || inDesktop;
 
   const handleLocalLoginSubmit = async (e: FormEvent) => {

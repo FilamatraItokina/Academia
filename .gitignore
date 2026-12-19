@@ -7,6 +7,7 @@ backups/
 .DS_Store
 *.log
 *.sql
+!drizzle/*.sql
 *.sql.gz
 .env*
 !.env.example
@@ -14,6 +15,5 @@ data/
 *.db
 *.db-wal
 *.db-shm
-src-tauri/target/
-src-tauri/resources/
-src-tauri/gen/
+dist-electron/
+release/

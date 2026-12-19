@@ -3,11 +3,10 @@ import { registerSW } from 'virtual:pwa-register';
 import App from './App.tsx';
 import './index.css';
 
-const runningInTauri =
-  typeof window !== 'undefined' &&
-  ('__TAURI_INTERNALS__' in window || '__TAURI__' in window);
+const runningInDesktop =
+  typeof window !== 'undefined' && Boolean(window.academiaDesktop?.isDesktop);
 
-if (!runningInTauri && typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+if (!runningInDesktop && typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   registerSW({
     immediate: true,
     onOfflineReady() {

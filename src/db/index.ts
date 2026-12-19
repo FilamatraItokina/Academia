@@ -64,6 +64,9 @@ export async function initializeSqliteDatabase(): Promise<void> {
       await sqliteClient.execute('PRAGMA busy_timeout = 5000');
 
       const candidates = [
+        ...(process.env.ACADEMIA_MIGRATIONS_DIR?.trim()
+          ? [path.resolve(process.env.ACADEMIA_MIGRATIONS_DIR.trim())]
+          : []),
         path.resolve(projectRoot, 'drizzle'),
         path.resolve(process.cwd(), 'drizzle'),
       ];

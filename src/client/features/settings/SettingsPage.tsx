@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { AppLayout } from '../../components/layout/AppLayout.tsx';
 import { ErrorBanner, TableSkeleton } from '../../components/ui/States.tsx';
 import { useAuth } from '../../context/AuthContext.tsx';
-import { getDesktopInfo, saveBinaryFile, type DesktopInfo } from '../../lib/tauri.ts';
+import { getDesktopInfo, saveBinaryFile, type DesktopInfo } from '../../lib/desktop.ts';
 import { apiFetch, apiFetchBlob, ApiClientError } from '../../services/apiClient.ts';
 import type { SchoolSettings } from '../../types/api.ts';
 
@@ -47,7 +47,7 @@ export function SettingsPage() {
   const runtimeInfoQuery = useQuery({
     queryKey: ['settings-runtime-info'],
     queryFn: () =>
-      apiFetch<{ engine: string; isDesktopTauri: boolean; localSinglePcMode: boolean }>(
+      apiFetch<{ engine: string; isDesktopElectron: boolean; localSinglePcMode: boolean }>(
         '/settings/runtime-info'
       ),
   });

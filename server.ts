@@ -10,14 +10,35 @@ import { createApiApp } from './src/server/app.ts';
 import { ensureFoundationSeeded } from './src/server/config/rbac.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const parsedPort = process.env.PORT !== undefined ? Number(process.env.PORT) : 3000;
-const PORT = Number.isFinite(parsedPort) && parsedPort >= 0 ? parsedPort : 3000;
-const isTauriSidecar = process.env.ACADEMIA_TAURI_SIDECAR === 'true';
 
-async function startServer() {
-  const isProduction = process.env.NODE_ENV === 'production';
+export interface StartServerOptions {
+  port?: number;
+  host?: string;
+  embeddedDesktop?: boolean;
+  distDir?: string;
+  attachSignalHandlers?: boolean;
+}
 
-  if (isProduction && process.env.OPEN_TEST_ACCESS === 'true') {
+export interface StartedServerHandle {
+  server: http.Server;
+  url: string;
+  port: number;
+  close: () => Promise<void>;
+}
+
+export async function startServer(options: StartServerOptions = {}): Promise<StartedServerHandle> {
+  const parsedPort =
+    options.port !== undefined
+      ? options.port
+      : process.env.PORT !== undefined
+        ? Number(process.env.PORT)
+        : 3000;
+  const PORT = Number.isFinite(parsedPort) && parsedPort >= 0 ? parsedPort : 3000;
+  const embeddedDesktop =
+    options.embeddedDesktop ?? process.env.ACADEMIA_ELECTRON_EMBEDDED === 'true';
+  const isProduction = process.env.NODE_ENV === 'production' || embeddedDesktop;
+
+  if (isProduction && !embeddedDesktop && process.env.OPEN_TEST_ACCESS === 'true') {
     console.warn(
       '[SECURITY WARNING] OPEN_TEST_ACCESS=true is active in production. Disable it before exposing real school data.'
     );
@@ -29,7 +50,7 @@ async function startServer() {
   const app = createApiApp();
   const server = http.createServer(app);
 
-  if (!isProduction && !isTauriSidecar) {
+  if (!isProduction) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: {
@@ -60,8 +81,8 @@ async function startServer() {
       });
     }
     app.use(vite.middlewares);
-  } else if (!isTauriSidecar) {
-    const distDir = path.resolve(__dirname, 'dist');
+  } else {
+    const distDir = options.distDir ?? path.resolve(__dirname, 'dist');
     const noCacheFiles = new Set(['index.html', 'sw.js', 'registerSW.js', 'manifest.webmanifest']);
     app.use(
       express.static(distDir, {
@@ -77,8 +98,8 @@ async function startServer() {
         },
       })
     );
-    app.get('*', (req, res, next) => {
-      if (req.path.startsWith('/api/')) {
+    app.use((req, res, next) => {
+      if ((req.method !== 'GET' && req.method !== 'HEAD') || req.path.startsWith('/api/')) {
         next();
         return;
       }
@@ -92,48 +113,89 @@ async function startServer() {
     });
   }
 
-  const host = isTauriSidecar ? '127.0.0.1' : '0.0.0.0';
-  server.listen(PORT, host, () => {
-    const addr = server.address() as AddressInfo | null;
-    const actualPort = addr ? addr.port : PORT;
-    if (isTauriSidecar) {
-      console.log(`ACADEMIA_SERVER_READY=http://127.0.0.1:${actualPort}`);
-    }
-    console.log(`Académia server listening on http://${host}:${actualPort}`);
+  const host = options.host ?? (embeddedDesktop ? '127.0.0.1' : '0.0.0.0');
+  const actualPort = await new Promise<number>((resolve, reject) => {
+    const onError = (err: Error) => {
+      server.off('listening', onListening);
+      reject(err);
+    };
+    const onListening = () => {
+      server.off('error', onError);
+      const addr = server.address() as AddressInfo | null;
+      resolve(addr ? addr.port : PORT);
+    };
+    server.once('error', onError);
+    server.once('listening', onListening);
+    server.listen(PORT, host);
   });
 
-  let shuttingDown = false;
-  const shutdown = (signal: string) => {
-    if (shuttingDown) {
-      return;
+  const url = `http://${host}:${actualPort}`;
+  console.log(`Académia server listening on ${url}`);
+
+  let closingPromise: Promise<void> | null = null;
+  const close = () => {
+    if (closingPromise) {
+      return closingPromise;
     }
-    shuttingDown = true;
-    console.log(`Received ${signal}. Closing HTTP server and SQLite database...`);
-
-    const forceTimer = setTimeout(() => {
-      console.error('Forced shutdown after timeout.');
-      process.exit(1);
-    }, 10_000);
-    forceTimer.unref();
-
-    server.close(async (closeError) => {
-      if (closeError) {
-        console.error('Error while closing HTTP server:', closeError);
-      }
-      try {
-        await closeDatabase();
-      } catch (dbError) {
-        console.error('Error while closing SQLite database:', dbError);
-      }
-      process.exit(closeError ? 1 : 0);
+    closingPromise = new Promise<void>((resolve, reject) => {
+      server.close(async (closeError) => {
+        try {
+          await closeDatabase();
+        } catch (dbError) {
+          console.error('Error while closing SQLite database:', dbError);
+          if (!closeError) {
+            reject(dbError);
+            return;
+          }
+        }
+        if (closeError) {
+          reject(closeError);
+          return;
+        }
+        resolve();
+      });
     });
+    return closingPromise;
   };
 
-  process.on('SIGTERM', () => shutdown('SIGTERM'));
-  process.on('SIGINT', () => shutdown('SIGINT'));
+  const attachSignalHandlers = options.attachSignalHandlers ?? true;
+  if (attachSignalHandlers) {
+    let shuttingDown = false;
+    const shutdown = (signal: string) => {
+      if (shuttingDown) {
+        return;
+      }
+      shuttingDown = true;
+      console.log(`Received ${signal}. Closing HTTP server and SQLite database...`);
+
+      const forceTimer = setTimeout(() => {
+        console.error('Forced shutdown after timeout.');
+        process.exit(1);
+      }, 10_000);
+      forceTimer.unref();
+
+      close()
+        .then(() => process.exit(0))
+        .catch((err) => {
+          console.error('Error during shutdown:', err);
+          process.exit(1);
+        });
+    };
+
+    process.on('SIGTERM', () => shutdown('SIGTERM'));
+    process.on('SIGINT', () => shutdown('SIGINT'));
+  }
+
+  return { server, url, port: actualPort, close };
 }
 
-startServer().catch((error) => {
-  console.error('Failed to start Académia server:', error);
-  process.exit(1);
-});
+const isDirectExecution =
+  typeof process.argv[1] === 'string' &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isDirectExecution) {
+  startServer().catch((error) => {
+    console.error('Failed to start Académia server:', error);
+    process.exit(1);
+  });
+}

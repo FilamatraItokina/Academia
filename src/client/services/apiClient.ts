@@ -1,5 +1,5 @@
 import { auth } from '../../lib/firebase.ts';
-import { getResolvedApiBaseUrl, initBackendBaseUrl, isTauri } from '../lib/tauri.ts';
+import { getResolvedApiBaseUrl, initBackendBaseUrl, isDesktop } from '../lib/desktop.ts';
 
 let localAccessToken: string | null = null;
 
@@ -49,7 +49,7 @@ export async function apiFetch<T>(
   path: string,
   options: RequestInit = {}
 ): Promise<T> {
-  if (isTauri()) {
+  if (isDesktop()) {
     await initBackendBaseUrl();
   }
 
@@ -87,7 +87,7 @@ export async function apiFetch<T>(
 }
 
 export async function apiFetchBlob(path: string): Promise<Blob> {
-  if (isTauri()) {
+  if (isDesktop()) {
     await initBackendBaseUrl();
   }
 
