@@ -3,21 +3,20 @@
   "private": true,
   "version": "1.0.0",
   "description": "Application de gestion scolaire multi-plateforme (Electron + SQLite).",
-  "author": "Académia <contact@academia.local>",
-  "homepage": "https://github.com",
-  "type": "module",
-  "main": "electron/main.mjs",
   "author": {
     "name": "Académia",
     "email": "contact@academia.app"
   },
+  "homepage": "https://github.com",
+  "type": "module",
+  "main": "electron/main.mjs",
   "engines": {
     "node": ">=24.12.0 <25"
   },
   "scripts": {
     "dev": "tsx server.ts",
     "build": "vite build",
-    "build:desktop": "ACADEMIA_DESKTOP_ELECTRON=true vite build && node scripts/build-electron.mjs",
+    "build:desktop": "cross-env ACADEMIA_DESKTOP_ELECTRON=true vite build && node scripts/build-electron.mjs",
     "start": "NODE_ENV=production node server.ts",
     "preview": "vite preview",
     "clean": "rm -rf dist dist-electron release server.js",
@@ -74,6 +73,7 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "autoprefixer": "^10.4.21",
+    "cross-env": "^10.1.0",
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0",
     "esbuild": "^0.28.2",
