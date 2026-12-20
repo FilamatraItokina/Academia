@@ -285,6 +285,14 @@ export async function processOutbox(activeSchoolId?: number | null): Promise<{
           break;
         }
 
+        if (res.status === 403) {
+          // Queued by another role on this PC: keep it for a user allowed to replay it.
+          lastSyncError =
+            'Des modifications en attente nécessitent un compte autorisé pour être synchronisées.';
+          stoppedForNetwork = true;
+          break;
+        }
+
         if (res.status >= 500 || res.status === 429) {
           items = items.map((item) =>
             item.id === current.id
