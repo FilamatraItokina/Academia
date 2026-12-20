@@ -6,6 +6,7 @@ import { roles, schools, schoolSettings, userRoles, users } from '../../../db/sc
 import { ensureFoundationSeeded, ROLE_CODES } from '../../config/rbac.ts';
 import { requireAuth, requirePermission } from '../../middleware/auth.ts';
 import {
+  AppError,
   ConflictError,
   ForbiddenError,
   UnauthorizedError,
@@ -14,7 +15,10 @@ import {
 import { recordAuditEvent } from '../audit/audit.service.ts';
 import {
   hashLocalPassword,
+  issueSchoolDeviceToken,
   issueSchoolSessionToken,
+  readSchoolDeviceToken,
+  schoolDeviceTokenMatchesPassword,
   verifyLocalPassword,
 } from '../auth/local-auth.ts';
 import * as userRepo from '../users/user.repository.ts';
@@ -110,6 +114,14 @@ const loginSchoolSchema = z.object({
   name: z.string().trim().min(1, 'Nom exact de l’école requis.').max(140),
   password: z.string().min(1, 'Mot de passe requis.').max(128),
 });
+
+const roleLoginSchema = z.object({
+  deviceToken: z.string().min(1, 'Ce poste n’est lié à aucune école.').max(2048),
+  email: z.string().trim().email('Adresse e-mail invalide.').max(254),
+  password: z.string().min(1, 'Mot de passe requis.').max(128),
+});
+
+const SCHOOL_DEVICE_REVOKED_CODE = 'SCHOOL_DEVICE_REVOKED';
 
 const changeSchoolPasswordSchema = z.object({
   currentPassword: z.string().min(1, 'Mot de passe actuel requis.').max(128),
@@ -223,6 +235,7 @@ schoolsRouter.post('/register', async (req, res, next) => {
 
     res.status(201).json({
       token,
+      deviceToken: issueSchoolDeviceToken(schoolRow.id, schoolRow.passwordHash),
       user,
       school: toSchoolSummary(schoolRow),
     });
@@ -305,6 +318,75 @@ schoolsRouter.post('/login', async (req, res, next) => {
       });
 
       return hydrated;
+    });
+
+    const token = issueSchoolSessionToken({
+      userId: user.id,
+      email: user.email,
+      schoolId: schoolRow.id,
+      schoolName: schoolRow.name,
+    });
+
+    res.json({
+      token,
+      deviceToken: issueSchoolDeviceToken(schoolRow.id, schoolRow.passwordHash),
+      user,
+      school: toSchoolSummary(schoolRow),
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+schoolsRouter.post('/role-login', async (req, res, next) => {
+  try {
+    const parsed = roleLoginSchema.safeParse(req.body);
+    if (!parsed.success) {
+      throw new ValidationError('Identifiants invalides.', parsed.error.flatten());
+    }
+
+    const device = readSchoolDeviceToken(parsed.data.deviceToken);
+    const [schoolRow] = device
+      ? await registryDb.select().from(schools).where(eq(schools.id, device.schoolId)).limit(1)
+      : [];
+    if (
+      !device ||
+      !schoolRow ||
+      !schoolDeviceTokenMatchesPassword(device.fingerprint, schoolRow.passwordHash)
+    ) {
+      throw new AppError(
+        'Ce poste n’est plus autorisé pour cette école. Reconnectez l’école avec son mot de passe.',
+        401,
+        SCHOOL_DEVICE_REVOKED_CODE
+      );
+    }
+    if (!schoolRow.isActive) {
+      throw new ForbiddenError('Cet établissement est temporairement désactivé.');
+    }
+
+    const user = await runWithSchoolDatabase(schoolRow.id, async () => {
+      await ensureFoundationSeeded();
+      const record = await userRepo.findLocalCredentialByEmail(parsed.data.email);
+      if (!record || !verifyLocalPassword(parsed.data.password, record.passwordHash)) {
+        throw new UnauthorizedError('Adresse e-mail ou mot de passe incorrect.');
+      }
+      if (!record.user.isActive) {
+        throw new ForbiddenError(
+          'Ce compte est désactivé ou en attente d’activation par un administrateur.'
+        );
+      }
+
+      await userRepo.recordUserLoginTimestamp(record.user.id);
+      await recordAuditEvent({
+        actorUserId: record.user.id,
+        actorEmail: record.user.email,
+        action: 'AUTH_LOGIN',
+        entityType: 'school',
+        entityId: schoolRow.id,
+        details: { schoolName: schoolRow.name, mode: 'school_role_password' },
+        ipAddress: req.ip,
+      });
+      return (await userRepo.findUserById(record.user.id)) ?? record.user;
     });
 
     const token = issueSchoolSessionToken({

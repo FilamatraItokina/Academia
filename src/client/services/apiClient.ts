@@ -1,14 +1,23 @@
 import { auth } from '../../lib/firebase.ts';
 import {
+  getDesktopSchoolDevice,
   getResolvedApiBaseUrl,
   getSecureToken,
   initBackendBaseUrl,
   isDesktop,
+  setDesktopSchoolDevice,
   setSecureToken,
 } from '../lib/desktop.ts';
+import type { SchoolSummary } from '../types/api.ts';
 import { createMutationIdempotencyKey, enqueueOfflineMutation } from './syncQueue.ts';
 
 const WEB_TOKEN_STORAGE_KEY = 'academia-school-token';
+const WEB_SCHOOL_DEVICE_STORAGE_KEY = 'academia-school-device';
+
+export interface SchoolDeviceBinding {
+  deviceToken: string;
+  school: SchoolSummary;
+}
 
 let localAccessToken: string | null = null;
 let activeSchoolIdForSync: number | null = null;
@@ -39,6 +48,46 @@ export async function persistSessionToken(token: string | null): Promise<void> {
   } catch {
     // Ignore storage errors
   }
+}
+
+export async function persistSchoolDevice(binding: SchoolDeviceBinding | null): Promise<void> {
+  const serialized = binding ? JSON.stringify(binding) : null;
+  if (isDesktop()) {
+    await setDesktopSchoolDevice(serialized);
+    return;
+  }
+  try {
+    if (serialized) {
+      localStorage.setItem(WEB_SCHOOL_DEVICE_STORAGE_KEY, serialized);
+    } else {
+      localStorage.removeItem(WEB_SCHOOL_DEVICE_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export async function loadSchoolDevice(): Promise<SchoolDeviceBinding | null> {
+  let raw: string | null = null;
+  if (isDesktop()) {
+    raw = await getDesktopSchoolDevice();
+  } else {
+    try {
+      raw = localStorage.getItem(WEB_SCHOOL_DEVICE_STORAGE_KEY);
+    } catch {
+      raw = null;
+    }
+  }
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as Partial<SchoolDeviceBinding>;
+    if (typeof parsed.deviceToken === 'string' && parsed.school && typeof parsed.school.id === 'number') {
+      return { deviceToken: parsed.deviceToken, school: parsed.school };
+    }
+  } catch {
+    // Corrupted binding: treat as absent
+  }
+  return null;
 }
 
 export async function loadPersistedSessionToken(): Promise<string | null> {
@@ -102,6 +151,7 @@ const NON_QUEUEABLE_PREFIXES = [
   '/auth/',
   '/schools/register',
   '/schools/login',
+  '/schools/role-login',
   '/schools/password',
   '/students/import',
   '/docs/',

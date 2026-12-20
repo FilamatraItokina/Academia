@@ -55,6 +55,9 @@ export function LoginPage() {
   const {
     registerSchool,
     signInWithSchool,
+    signInWithRole,
+    switchSchool,
+    deviceSchool,
     signInWithGoogle,
     loading,
     authError,
@@ -71,6 +74,10 @@ export function LoginPage() {
   // School login fields
   const [loginSchoolName, setLoginSchoolName] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
+
+  // Role (user) login fields, once this device is linked to a school
+  const [roleEmail, setRoleEmail] = useState('');
+  const [rolePassword, setRolePassword] = useState('');
 
   // School registration fields
   const [schoolName, setSchoolName] = useState('');
@@ -116,6 +123,17 @@ export function LoginPage() {
       return;
     }
     await signInWithSchool(loginSchoolName.trim(), loginPassword).catch(() => undefined);
+  };
+
+  const handleRoleLogin = async (e: FormEvent) => {
+    e.preventDefault();
+    setValidationError(null);
+    if (!roleEmail.trim() || !rolePassword) {
+      setValidationError('Saisissez votre adresse e-mail et votre mot de passe.');
+      return;
+    }
+    await signInWithRole(roleEmail.trim(), rolePassword).catch(() => undefined);
+    setRolePassword('');
   };
 
   const handleSchoolRegister = async (e: FormEvent) => {
@@ -291,6 +309,75 @@ export function LoginPage() {
                 <span>Accès multi-écoles sécurisé</span>
               </div>
 
+              {deviceSchool ? (
+                <form onSubmit={handleRoleLogin} className="mt-4 space-y-4">
+                  <div>
+                    <p className="text-xs font-medium text-indigo-700 dark:text-indigo-400 truncate">
+                      {deviceSchool.appName || deviceSchool.name}
+                    </p>
+                    <h2 className="mt-1 font-display text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 leading-tight">
+                      Connexion à votre espace
+                    </h2>
+                    <p className="mt-1 text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+                      Ce poste est lié à {deviceSchool.name}. Connectez-vous avec votre compte
+                      utilisateur : vos droits dépendent de votre rôle.
+                    </p>
+                  </div>
+
+                  {displayedError && <ErrorBanner message={displayedError} />}
+
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      Adresse e-mail
+                    </label>
+                    <input
+                      type="email"
+                      required
+                      autoComplete="username"
+                      value={roleEmail}
+                      onChange={(e) => setRoleEmail(e.target.value)}
+                      placeholder="prenom.nom@ecole.org"
+                      className={INPUT_CLASS}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      Mot de passe
+                    </label>
+                    <input
+                      type="password"
+                      required
+                      autoComplete="current-password"
+                      value={rolePassword}
+                      onChange={(e) => setRolePassword(e.target.value)}
+                      placeholder="••••••••"
+                      className={INPUT_CLASS}
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full min-h-[44px] flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition-all cursor-pointer disabled:opacity-60"
+                  >
+                    <Lock className="w-4 h-4 shrink-0" />
+                    <span>{loading ? 'Connexion en cours...' : 'Se connecter'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setValidationError(null);
+                      void switchSchool();
+                    }}
+                    className="w-full py-1.5 text-xs text-slate-500 dark:text-slate-400 hover:underline cursor-pointer"
+                  >
+                    Changer d’école sur ce poste
+                  </button>
+                </form>
+              ) : (
+              <>
               {/* Mode Switch Tabs */}
               <div className="mt-4 grid grid-cols-2 gap-1 p-1 bg-[#F0EEE8] dark:bg-[#181F2C] rounded-xl">
                 <button
@@ -647,8 +734,10 @@ export function LoginPage() {
                   </button>
                 </form>
               )}
+              </>
+              )}
 
-              {!inDesktop && authMode.openTestAccess && (
+              {!deviceSchool && !inDesktop && authMode.openTestAccess && (
                 <div className="mt-5 pt-4 border-t border-[#EAE7DF] dark:border-[#1E2636] space-y-2.5">
                   <button
                     type="button"

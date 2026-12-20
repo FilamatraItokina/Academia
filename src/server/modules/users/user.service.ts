@@ -1,3 +1,4 @@
+import { getActiveSchoolId } from '../../../db/index.ts';
 import { ROLE_CODES, resolveDefaultRolePermissions } from '../../config/rbac.ts';
 import {
   ConflictError,
@@ -20,6 +21,10 @@ import type {
   RoleWithPermissions,
   UserWithRoles,
 } from './user.types.ts';
+
+function localPasswordsEnabled(): boolean {
+  return process.env.LOCAL_SINGLE_PC_MODE === 'true' || getActiveSchoolId() !== null;
+}
 
 export async function listUsers(
   query: ListUsersQuery
@@ -59,7 +64,7 @@ export async function createUser(
     roleIds: matchedRoles.map((r) => r.id),
   });
 
-  if (process.env.LOCAL_SINGLE_PC_MODE === 'true' && input.localPassword) {
+  if (localPasswordsEnabled() && input.localPassword) {
     await userRepo.upsertLocalCredential(created.id, hashLocalPassword(input.localPassword));
   }
 
@@ -85,8 +90,10 @@ export async function setUserLocalPassword(
   password: string,
   actor: { id: number; email: string; ipAddress?: string | null }
 ): Promise<void> {
-  if (process.env.LOCAL_SINGLE_PC_MODE !== 'true') {
-    throw new ForbiddenError('Les mots de passe locaux ne sont actifs qu’en mode poste local.');
+  if (!localPasswordsEnabled()) {
+    throw new ForbiddenError(
+      'Les mots de passe de connexion ne sont actifs qu’en mode poste local ou dans une école.'
+    );
   }
   const target = await userRepo.findUserById(targetUserId);
   if (!target) {

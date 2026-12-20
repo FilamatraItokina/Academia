@@ -22,6 +22,8 @@ import {
   getAccessToken,
   getLocalAccessToken,
   loadPersistedSessionToken,
+  loadSchoolDevice,
+  persistSchoolDevice,
   persistSessionToken,
   setActiveSchoolIdForSync,
   setLocalAccessToken,
@@ -72,6 +74,8 @@ interface AuthContextValue {
   authMode: AuthModeState;
   isLocalSession: boolean;
   isSchoolSession: boolean;
+  deviceSchool: SchoolSummary | null;
+  signInWithRole: (email: string, password: string) => Promise<void>;
   registerSchool: (payload: RegisterSchoolInput) => Promise<void>;
   updateSchoolBranding: (payload: { appName: string; appIconUrl: string }) => Promise<SchoolSummary>;
   signInWithSchool: (name: string, password: string) => Promise<void>;
@@ -90,6 +94,14 @@ interface AuthContextValue {
 }
 
 const LAST_SCOPE_STORAGE_KEY = 'academia-last-session-scope';
+const SCHOOL_DEVICE_REVOKED_CODE = 'SCHOOL_DEVICE_REVOKED';
+
+interface SchoolAuthResponse {
+  token: string;
+  deviceToken?: string;
+  user: UserProfile;
+  school: SchoolSummary;
+}
 
 function saveLastScope(scopeKey: string | null): void {
   try {
@@ -122,6 +134,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [authError, setAuthError] = useState<string | null>(null);
   const [isLocalSession, setIsLocalSession] = useState(false);
   const [isSchoolSession, setIsSchoolSession] = useState(false);
+  const [deviceSchool, setDeviceSchool] = useState<SchoolSummary | null>(null);
+  const deviceTokenRef = useRef<string | null>(null);
   const [authMode, setAuthMode] = useState<AuthModeState>({
     openTestAccess: false,
     localSinglePcMode: isDesktop(),
@@ -290,6 +304,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [queryClient]
   );
 
+  const rememberSchoolDevice = useCallback(
+    async (deviceToken: string | null, schoolSummary: SchoolSummary | null) => {
+      deviceTokenRef.current = deviceToken;
+      setDeviceSchool(deviceToken ? schoolSummary : null);
+      await persistSchoolDevice(
+        deviceToken && schoolSummary ? { deviceToken, school: schoolSummary } : null
+      );
+    },
+    []
+  );
+
   // Restore persisted school session on startup (Web + Electron)
   useEffect(() => {
     let cancelled = false;
@@ -298,6 +323,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await initBackendBaseUrl().catch(() => undefined);
       }
       await refreshAuthMode();
+
+      const device = await loadSchoolDevice();
+      if (cancelled) return;
+      if (device) {
+        deviceTokenRef.current = device.deviceToken;
+        setDeviceSchool(device.school);
+        // On a PC linked to a school, every launch starts at the role (user) login.
+        if (isDesktop()) {
+          await persistSessionToken(null);
+          if (!cancelled) setLoading(false);
+          return;
+        }
+      }
 
       const savedToken = await loadPersistedSessionToken();
       if (savedToken && savedToken.startsWith('school.')) {
@@ -412,15 +450,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setAuthError(null);
       setLoading(true);
       try {
-        const res = await apiFetch<{
-          token: string;
-          user: UserProfile;
-          school: SchoolSummary;
-        }>('/schools/register', {
+        const res = await apiFetch<SchoolAuthResponse>('/schools/register', {
           method: 'POST',
           body: JSON.stringify(payload),
         });
         await establishSchoolSession(res.token, res.user, res.school);
+        await rememberSchoolDevice(res.deviceToken ?? null, res.school);
       } catch (err) {
         setAuthError(
           err instanceof ApiClientError
@@ -432,7 +467,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setLoading(false);
       }
     },
-    [establishSchoolSession]
+    [establishSchoolSession, rememberSchoolDevice]
   );
 
   const updateSchoolBranding = useCallback(
@@ -455,15 +490,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setAuthError(null);
       setLoading(true);
       try {
-        const res = await apiFetch<{
-          token: string;
-          user: UserProfile;
-          school: SchoolSummary;
-        }>('/schools/login', {
+        const res = await apiFetch<SchoolAuthResponse>('/schools/login', {
           method: 'POST',
           body: JSON.stringify({ name, password }),
         });
         await establishSchoolSession(res.token, res.user, res.school);
+        await rememberSchoolDevice(res.deviceToken ?? null, res.school);
       } catch (err) {
         setAuthError(
           err instanceof ApiClientError
@@ -475,7 +507,40 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setLoading(false);
       }
     },
-    [establishSchoolSession]
+    [establishSchoolSession, rememberSchoolDevice]
+  );
+
+  const signInWithRole = useCallback(
+    async (email: string, password: string) => {
+      const deviceToken = deviceTokenRef.current;
+      if (!deviceToken) {
+        setAuthError('Ce poste n’est lié à aucune école. Connectez d’abord l’école.');
+        return;
+      }
+      setAuthError(null);
+      setLoading(true);
+      try {
+        const res = await apiFetch<SchoolAuthResponse>('/schools/role-login', {
+          method: 'POST',
+          body: JSON.stringify({ deviceToken, email, password }),
+        });
+        await establishSchoolSession(res.token, res.user, res.school);
+        await rememberSchoolDevice(deviceToken, res.school);
+      } catch (err) {
+        if (err instanceof ApiClientError && err.code === SCHOOL_DEVICE_REVOKED_CODE) {
+          await rememberSchoolDevice(null, null);
+        }
+        setAuthError(
+          err instanceof ApiClientError
+            ? err.message
+            : 'Connexion impossible. Vérifiez votre e-mail, votre mot de passe et l’accès au serveur.'
+        );
+        throw err;
+      } finally {
+        setLoading(false);
+      }
+    },
+    [establishSchoolSession, rememberSchoolDevice]
   );
 
   const establishLocalSession = useCallback(
@@ -592,6 +657,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const switchSchool = useCallback(async () => {
     await persistSessionToken(null);
+    await rememberSchoolDevice(null, null);
     saveLastScope(null);
     setIsSchoolSession(false);
     setIsLocalSession(false);
@@ -603,7 +669,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setProfile(null);
     setAuthError(null);
     await refreshAuthMode();
-  }, [queryClient, refreshAuthMode]);
+  }, [queryClient, refreshAuthMode, rememberSchoolDevice]);
 
   const signOut = useCallback(async () => {
     const currentUid = activeUidRef.current ?? auth.currentUser?.uid ?? null;
@@ -648,6 +714,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         authMode,
         isLocalSession,
         isSchoolSession,
+        deviceSchool,
+        signInWithRole,
         registerSchool,
         updateSchoolBranding,
         signInWithSchool,

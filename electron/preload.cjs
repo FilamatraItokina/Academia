@@ -11,6 +11,8 @@ contextBridge.exposeInMainWorld('academiaDesktop', {
   restartLocalServer: (port) => ipcRenderer.invoke('desktop:restart-server', port),
   getSecureToken: () => ipcRenderer.invoke('desktop:get-token'),
   setSecureToken: (token) => ipcRenderer.invoke('desktop:set-token', token),
+  getSchoolDevice: () => ipcRenderer.invoke('desktop:get-school-device'),
+  setSchoolDevice: (value) => ipcRenderer.invoke('desktop:set-school-device', value),
   readOfflineCache: (scopeKey) => ipcRenderer.invoke('desktop:read-cache', scopeKey),
   writeOfflineCache: (scopeKey, payload) =>
     ipcRenderer.invoke('desktop:write-cache', { scopeKey, payload }),

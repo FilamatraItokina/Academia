@@ -60,6 +60,8 @@ interface AcademiaDesktopBridge {
   restartLocalServer: (port: number) => Promise<RestartServerResult>;
   getSecureToken: () => Promise<string | null>;
   setSecureToken: (token: string | null) => Promise<boolean>;
+  getSchoolDevice?: () => Promise<string | null>;
+  setSchoolDevice?: (value: string | null) => Promise<boolean>;
   readOfflineCache: <T = unknown>(scopeKey: string) => Promise<T | null>;
   writeOfflineCache: (scopeKey: string, payload: unknown) => Promise<boolean>;
   clearOfflineCache: (scopeKey?: string | null) => Promise<boolean>;
@@ -204,6 +206,26 @@ export async function setSecureToken(token: string | null): Promise<boolean> {
   if (!bridge) return false;
   try {
     return await bridge.setSecureToken(token);
+  } catch {
+    return false;
+  }
+}
+
+export async function getDesktopSchoolDevice(): Promise<string | null> {
+  const bridge = getBridge();
+  if (!bridge?.getSchoolDevice) return null;
+  try {
+    return await bridge.getSchoolDevice();
+  } catch {
+    return null;
+  }
+}
+
+export async function setDesktopSchoolDevice(value: string | null): Promise<boolean> {
+  const bridge = getBridge();
+  if (!bridge?.setSchoolDevice) return false;
+  try {
+    return await bridge.setSchoolDevice(value);
   } catch {
     return false;
   }

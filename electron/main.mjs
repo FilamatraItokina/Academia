@@ -33,6 +33,36 @@ function getTokenPath() {
   return path.join(resolvedDataDir, 'session.enc');
 }
 
+function getSchoolDevicePath() {
+  return path.join(resolvedDataDir, 'school-device.enc');
+}
+
+async function readSecureFile(filePath) {
+  try {
+    const buf = await fs.readFile(filePath);
+    if (safeStorage.isEncryptionAvailable()) {
+      return safeStorage.decryptString(buf);
+    }
+    return buf.toString('utf8');
+  } catch {
+    return null;
+  }
+}
+
+async function writeSecureFile(filePath, value) {
+  if (!value) {
+    await fs.unlink(filePath).catch(() => undefined);
+    return true;
+  }
+  await fs.mkdir(resolvedDataDir, { recursive: true });
+  if (safeStorage.isEncryptionAvailable()) {
+    await fs.writeFile(filePath, safeStorage.encryptString(String(value)));
+  } else {
+    await fs.writeFile(filePath, String(value), { encoding: 'utf8', mode: 0o600 });
+  }
+  return true;
+}
+
 function getCacheDir() {
   return path.join(resolvedDataDir, 'cache');
 }
@@ -319,32 +349,12 @@ function registerIpcHandlers() {
     };
   });
 
-  ipcMain.handle('desktop:get-token', async () => {
-    try {
-      const buf = await fs.readFile(getTokenPath());
-      if (safeStorage.isEncryptionAvailable()) {
-        return safeStorage.decryptString(buf);
-      }
-      return buf.toString('utf8');
-    } catch {
-      return null;
-    }
-  });
-
-  ipcMain.handle('desktop:set-token', async (_event, token) => {
-    if (!token) {
-      await fs.unlink(getTokenPath()).catch(() => undefined);
-      return true;
-    }
-    await fs.mkdir(resolvedDataDir, { recursive: true });
-    if (safeStorage.isEncryptionAvailable()) {
-      const encrypted = safeStorage.encryptString(String(token));
-      await fs.writeFile(getTokenPath(), encrypted);
-    } else {
-      await fs.writeFile(getTokenPath(), String(token), { encoding: 'utf8', mode: 0o600 });
-    }
-    return true;
-  });
+  ipcMain.handle('desktop:get-token', () => readSecureFile(getTokenPath()));
+  ipcMain.handle('desktop:set-token', (_event, token) => writeSecureFile(getTokenPath(), token));
+  ipcMain.handle('desktop:get-school-device', () => readSecureFile(getSchoolDevicePath()));
+  ipcMain.handle('desktop:set-school-device', (_event, value) =>
+    writeSecureFile(getSchoolDevicePath(), value)
+  );
 
   ipcMain.handle('desktop:read-cache', async (_event, scopeKey) => {
     try {

@@ -39,7 +39,8 @@ const userFormSchema = z.object({
 type UserFormValues = z.infer<typeof userFormSchema>;
 
 export function UsersPage() {
-  const { profile: currentUser, hasPermission, authMode } = useAuth();
+  const { profile: currentUser, hasPermission, authMode, isSchoolSession } = useAuth();
+  const canSetLoginPassword = authMode.localSinglePcMode || isSchoolSession;
   const queryClient = useQueryClient();
   const canWrite = hasPermission('users:write');
 
@@ -139,7 +140,7 @@ export function UsersPage() {
           phone: values.phone || null,
           isActive: values.isActive,
           roleCodes: values.roleCodes,
-          ...(authMode.localSinglePcMode && values.localPassword?.trim()
+          ...(canSetLoginPassword && values.localPassword?.trim()
             ? { localPassword: values.localPassword.trim() }
             : {}),
         }),
@@ -438,7 +439,7 @@ export function UsersPage() {
                         <Edit3 className="w-3.5 h-3.5" />
                         Modifier
                       </button>
-                      {authMode.localSinglePcMode && (
+                      {canSetLoginPassword && (
                         <button
                           type="button"
                           onClick={() => {
@@ -541,7 +542,7 @@ export function UsersPage() {
                               <Edit3 className="w-3.5 h-3.5" />
                               Modifier
                             </button>
-                            {authMode.localSinglePcMode && (
+                            {canSetLoginPassword && (
                               <button
                                 type="button"
                                 onClick={() => {
@@ -749,7 +750,7 @@ export function UsersPage() {
                 )}
               </div>
 
-              {!editingUser && authMode.localSinglePcMode && (
+              {!editingUser && canSetLoginPassword && (
                 <div>
                   <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                     Mot de passe local initial (optionnel, 8+ caractères)

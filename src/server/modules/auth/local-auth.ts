@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { resolveSqliteDatabasePath } from '../../../db/index.ts';
@@ -6,7 +6,9 @@ import { resolveSqliteDatabasePath } from '../../../db/index.ts';
 const SCRYPT_OPTIONS = { N: 16384, r: 8, p: 1 } as const;
 const LOCAL_TOKEN_PREFIX = 'local.';
 const SCHOOL_TOKEN_PREFIX = 'school.';
+const SCHOOL_DEVICE_TOKEN_PREFIX = 'device.';
 const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60;
+const SCHOOL_DEVICE_TTL_SECONDS = 10 * 365 * 24 * 60 * 60;
 
 let cachedProcessSecret: Buffer | null = null;
 
@@ -197,4 +199,78 @@ export function verifySchoolSessionToken(token: string): {
     schoolId: parsed.schoolId,
     schoolName: typeof parsed.schoolName === 'string' ? parsed.schoolName : '',
   };
+}
+
+function schoolPasswordFingerprint(schoolPasswordHash: string): string {
+  return createHash('sha256').update(schoolPasswordHash).digest('base64url').slice(0, 22);
+}
+
+function signDeviceToken(payloadEncoded: string): string {
+  return createHmac('sha256', getSessionSecret())
+    .update(`${SCHOOL_DEVICE_TOKEN_PREFIX}${payloadEncoded}`)
+    .digest('base64url');
+}
+
+/**
+ * Long-lived token binding a PC to a school after a successful school-password login.
+ * It only allows role (user) logins for that school; changing the school password revokes it.
+ */
+export function issueSchoolDeviceToken(schoolId: number, schoolPasswordHash: string): string {
+  const now = Math.floor(Date.now() / 1000);
+  const payloadEncoded = Buffer.from(
+    JSON.stringify({
+      sid: schoolId,
+      pv: schoolPasswordFingerprint(schoolPasswordHash),
+      iat: now,
+      exp: now + SCHOOL_DEVICE_TTL_SECONDS,
+    }),
+    'utf8'
+  ).toString('base64url');
+  return `${SCHOOL_DEVICE_TOKEN_PREFIX}${payloadEncoded}.${signDeviceToken(payloadEncoded)}`;
+}
+
+export function readSchoolDeviceToken(token: string): { schoolId: number; fingerprint: string } | null {
+  if (!token.startsWith(SCHOOL_DEVICE_TOKEN_PREFIX)) {
+    return null;
+  }
+  const raw = token.slice(SCHOOL_DEVICE_TOKEN_PREFIX.length);
+  const dotIndex = raw.indexOf('.');
+  if (dotIndex <= 0 || dotIndex === raw.length - 1) {
+    return null;
+  }
+  const payloadEncoded = raw.slice(0, dotIndex);
+  const providedBuf = Buffer.from(raw.slice(dotIndex + 1), 'utf8');
+  const expectedBuf = Buffer.from(signDeviceToken(payloadEncoded), 'utf8');
+  if (providedBuf.length !== expectedBuf.length || !timingSafeEqual(providedBuf, expectedBuf)) {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(Buffer.from(payloadEncoded, 'base64url').toString('utf8')) as {
+      sid?: unknown;
+      pv?: unknown;
+      exp?: unknown;
+    };
+    if (
+      typeof parsed.sid !== 'number' ||
+      !Number.isInteger(parsed.sid) ||
+      parsed.sid <= 0 ||
+      typeof parsed.pv !== 'string' ||
+      typeof parsed.exp !== 'number' ||
+      parsed.exp <= Math.floor(Date.now() / 1000)
+    ) {
+      return null;
+    }
+    return { schoolId: parsed.sid, fingerprint: parsed.pv };
+  } catch {
+    return null;
+  }
+}
+
+export function schoolDeviceTokenMatchesPassword(
+  fingerprint: string,
+  schoolPasswordHash: string
+): boolean {
+  const expected = Buffer.from(schoolPasswordFingerprint(schoolPasswordHash), 'utf8');
+  const provided = Buffer.from(fingerprint, 'utf8');
+  return provided.length === expected.length && timingSafeEqual(provided, expected);
 }
