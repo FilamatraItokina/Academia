@@ -9,6 +9,16 @@ import * as classRepo from '../classes/class.repository.ts';
 import * as gradeRepo from '../grades/grade.repository.ts';
 import * as gradeService from '../grades/grade.service.ts';
 import * as subjectRepo from '../subjects/subject.repository.ts';
+import {
+  buildQrVerificationText,
+  computeVerificationSeal,
+  generateVerificationCode,
+  normalizeVerificationCode,
+  renderQrCodeDataUrl,
+  verifySealConstantTime,
+  type AnnualAuthenticitySummary,
+  type AuthenticityPayload,
+} from './report-card.authenticity.ts';
 import { buildReportCardDocxBuffer } from './report-card.docx.ts';
 import {
   buildBatchReportCardsPdfBuffer,
@@ -27,7 +37,9 @@ import type {
   ReportCardAnnualSubjectSummary,
   ReportCardAnnualSummary,
   ReportCardDetail,
+  ReportCardItem,
   ReportCardProgressionPoint,
+  ReportCardVerificationResult,
 } from './report-card.types.ts';
 
 export interface ActorContext {
@@ -485,6 +497,130 @@ async function resolveSchoolHeader(actor: ActorContext): Promise<SchoolHeaderInf
   };
 }
 
+function buildAuthenticityPayload(
+  card: ReportCardItem,
+  schoolName: string,
+  validatedDate: string
+): AuthenticityPayload {
+  return {
+    schoolName,
+    academicYearName: card.academicYearName,
+    termName: card.termName,
+    studentMatricule: card.studentMatricule,
+    studentLastName: card.studentLastName,
+    studentFirstName: card.studentFirstName,
+    className: card.className,
+    cohortLabel: card.cohortLabel,
+    generalAverage: card.generalAverage,
+    rank: card.rank,
+    totalStudents: card.totalStudents,
+    absencesCount: card.absencesCount,
+    latesCount: card.latesCount,
+    honorMention: card.honorMention,
+    validatedDate,
+  };
+}
+
+function buildAnnualAuthenticitySummary(
+  detail: ReportCardDetail
+): AnnualAuthenticitySummary | null {
+  if (!detail.isFinalTerm || !detail.annualSummary) return null;
+  const totalAbsences = detail.annualSummary.periods.reduce(
+    (acc, p) => acc + p.absencesCount,
+    0
+  );
+  const totalLates = detail.annualSummary.periods.reduce(
+    (acc, p) => acc + p.latesCount,
+    0
+  );
+  return {
+    annualAverage: detail.annualSummary.annualAverage,
+    annualRank: detail.annualSummary.annualRank,
+    cohortTotalStudents: detail.annualSummary.cohortTotalStudents,
+    totalAbsences,
+    totalLates,
+    annualHonorMention: detail.annualSummary.annualHonorMention,
+  };
+}
+
+async function generateAuthenticityBundle(
+  card: ReportCardItem,
+  schoolName: string,
+  validatedAt: Date
+): Promise<{
+  verificationCode: string;
+  verificationSeal: string;
+  verificationQrText: string;
+}> {
+  const secret = await repo.getOrCreateSigningSecret();
+  const validatedDate = validatedAt.toISOString().slice(0, 10);
+  const payload = buildAuthenticityPayload(card, schoolName, validatedDate);
+
+  let code = generateVerificationCode(card.academicYearName);
+  // Extremely low collision probability; retry once if needed
+  const existing = await repo.findReportCardItemByVerificationCode(code);
+  if (existing) {
+    code = generateVerificationCode(card.academicYearName);
+  }
+
+  const seal = computeVerificationSeal(secret, code, payload);
+  const qrText = buildQrVerificationText(payload, code, seal);
+  return {
+    verificationCode: code,
+    verificationSeal: seal,
+    verificationQrText: qrText,
+  };
+}
+
+async function ensureValidatedCardAuthenticity(
+  detail: ReportCardDetail,
+  schoolName: string
+): Promise<ReportCardDetail> {
+  if (detail.status !== 'VALIDATED') {
+    return {
+      ...detail,
+      verificationCode: null,
+      verificationSeal: null,
+      verificationQrText: null,
+      verificationQrDataUrl: null,
+      verificationAnnualQrText: null,
+    };
+  }
+
+  let working = detail;
+  if (
+    !working.verificationCode ||
+    !working.verificationSeal ||
+    !working.verificationQrText
+  ) {
+    const validatedAt = working.validatedAt ? new Date(working.validatedAt) : new Date();
+    const bundle = await generateAuthenticityBundle(working, schoolName, validatedAt);
+    await repo.persistCardAuthenticityFields(working.id, bundle);
+    working = {
+      ...working,
+      ...bundle,
+    };
+  }
+
+  let verificationAnnualQrText: string | null = null;
+  const annSummary = buildAnnualAuthenticitySummary(working);
+  if (annSummary && working.verificationCode && working.verificationSeal) {
+    const validatedDate = (working.validatedAt || new Date().toISOString()).slice(0, 10);
+    const payload = buildAuthenticityPayload(working, schoolName, validatedDate);
+    verificationAnnualQrText = buildQrVerificationText(
+      payload,
+      working.verificationCode,
+      working.verificationSeal,
+      annSummary
+    );
+  }
+
+  return {
+    ...working,
+    verificationAnnualQrText,
+  };
+}
+
 export async function listClassReportCards(
   query: ClassReportCardsQuery,
   actor: ActorContext
@@ -687,7 +823,25 @@ export async function getReportCardDetail(
   const detail = await repo.findReportCardDetailById(id);
   if (!detail) throw new NotFoundError('Bulletin introuvable.');
   await assertCanAccessReportCard(detail, actor);
-  return enrichSingleReportCard(detail);
+  const enriched = await enrichSingleReportCard(detail);
+  if (enriched.status === 'VALIDATED') {
+    const school = await repo.getSchoolHeaderSettings();
+    const signed = await ensureValidatedCardAuthenticity(enriched, school.schoolName);
+    const qrSource = signed.verificationQrText;
+    const qrDataUrl = qrSource ? await renderQrCodeDataUrl(qrSource, 180) : null;
+    return {
+      ...signed,
+      verificationQrDataUrl: qrDataUrl,
+    };
+  }
+  return {
+    ...enriched,
+    verificationCode: null,
+    verificationSeal: null,
+    verificationQrText: null,
+    verificationQrDataUrl: null,
+    verificationAnnualQrText: null,
+  };
 }
 
 export async function updateReportCard(
@@ -739,7 +893,14 @@ export async function validateReportCard(
     throw new ForbiddenError('Année scolaire clôturée.');
   }
 
-  await repo.setReportCardStatus(id, 'VALIDATED', actor.id);
+  const school = await repo.getSchoolHeaderSettings();
+  const validatedAt = new Date();
+  const bundle = await generateAuthenticityBundle(detail, school.schoolName, validatedAt);
+
+  await repo.setReportCardStatus(id, 'VALIDATED', actor.id, {
+    ...bundle,
+    validatedAt,
+  });
 
   await recordAuditEvent({
     actorUserId: actor.id,
@@ -747,13 +908,25 @@ export async function validateReportCard(
     action: 'REPORT_CARD_VALIDATED',
     entityType: 'REPORT_CARD',
     entityId: String(id),
-    details: { studentMatricule: detail.studentMatricule, termName: detail.termName },
+    details: {
+      studentMatricule: detail.studentMatricule,
+      termName: detail.termName,
+      verificationCode: bundle.verificationCode,
+    },
     ipAddress: actor.ipAddress,
   });
 
   const updated = await repo.findReportCardDetailById(id);
   if (!updated) throw new NotFoundError('Bulletin introuvable.');
-  return enrichSingleReportCard(updated);
+  const enriched = await enrichSingleReportCard(updated);
+  const signed = await ensureValidatedCardAuthenticity(enriched, school.schoolName);
+  const qrDataUrl = signed.verificationQrText
+    ? await renderQrCodeDataUrl(signed.verificationQrText, 180)
+    : null;
+  return {
+    ...signed,
+    verificationQrDataUrl: qrDataUrl,
+  };
 }
 
 export async function reopenReportCard(
@@ -766,6 +939,7 @@ export async function reopenReportCard(
     throw new ForbiddenError('Année scolaire clôturée.');
   }
 
+  const previousCode = detail.verificationCode;
   await repo.setReportCardStatus(id, 'DRAFT', null);
 
   await recordAuditEvent({
@@ -774,7 +948,11 @@ export async function reopenReportCard(
     action: 'REPORT_CARD_REOPENED',
     entityType: 'REPORT_CARD',
     entityId: String(id),
-    details: { studentMatricule: detail.studentMatricule, termName: detail.termName },
+    details: {
+      studentMatricule: detail.studentMatricule,
+      termName: detail.termName,
+      ...(previousCode ? { revokedVerificationCode: previousCode } : {}),
+    },
     ipAddress: actor.ipAddress,
   });
 
@@ -826,11 +1004,21 @@ export async function validateAllClassCards(
     throw new ForbiddenError('Année scolaire clôturée.');
   }
 
-  const validatedCount = await repo.validateAllDraftCardsForClassTerm(
-    input.classId,
-    input.termId,
-    actor.id
-  );
+  const draftIds = await repo.findDraftCardIdsForClassTerm(input.classId, input.termId);
+  const school = await repo.getSchoolHeaderSettings();
+  let validatedCount = 0;
+
+  for (const cardId of draftIds) {
+    const detail = await repo.findReportCardDetailById(cardId);
+    if (!detail || detail.status !== 'DRAFT') continue;
+    const validatedAt = new Date();
+    const bundle = await generateAuthenticityBundle(detail, school.schoolName, validatedAt);
+    await repo.setReportCardStatus(cardId, 'VALIDATED', actor.id, {
+      ...bundle,
+      validatedAt,
+    });
+    validatedCount += 1;
+  }
 
   await recordAuditEvent({
     actorUserId: actor.id,
@@ -843,6 +1031,101 @@ export async function validateAllClassCards(
   });
 
   return { validatedCount };
+}
+
+export async function verifyReportCardByCode(
+  rawCode: string,
+  actor: ActorContext
+): Promise<ReportCardVerificationResult> {
+  if (!isStaffReader(actor)) {
+    throw new ForbiddenError('Accès réservé au personnel de l’établissement.');
+  }
+
+  const code = normalizeVerificationCode(rawCode);
+  const card = await repo.findReportCardItemByVerificationCode(code);
+
+  if (!card) {
+    const revoked = await repo.findRevokedVerificationAudit(code);
+    await recordAuditEvent({
+      actorUserId: actor.id,
+      actorEmail: actor.email,
+      action: 'REPORT_CARD_VERIFIED',
+      entityType: 'REPORT_CARD',
+      entityId: code,
+      details: { result: revoked ? 'REVOKED' : 'NOT_FOUND' },
+      ipAddress: actor.ipAddress,
+    });
+
+    if (revoked) {
+      return {
+        status: 'REVOKED',
+        code,
+        revokedAt: revoked.revokedAt,
+        message: `Ce bulletin a été repassé en brouillon le ${revoked.revokedAt.slice(0, 10)}. Ce code n’est plus valide.`,
+      };
+    }
+
+    return {
+      status: 'NOT_FOUND',
+      code,
+      message: 'Aucun bulletin officiel ne correspond à ce code de vérification.',
+    };
+  }
+
+  const school = await repo.getSchoolHeaderSettings();
+  const secret = await repo.getOrCreateSigningSecret();
+  const validatedDate = (card.validatedAt || '').slice(0, 10);
+  const payload = buildAuthenticityPayload(card, school.schoolName, validatedDate);
+  const expectedSeal = computeVerificationSeal(secret, code, payload);
+  const sealMatches = Boolean(
+    card.verificationSeal && verifySealConstantTime(expectedSeal, card.verificationSeal)
+  );
+
+  let status: ReportCardVerificationResult['status'] = 'VALID';
+  let message = 'Bulletin authentique, validé et intègre.';
+
+  if (card.status !== 'VALIDATED') {
+    status = 'REVOKED';
+    message = 'Ce bulletin n’est plus au statut validé.';
+  } else if (!sealMatches) {
+    status = 'TAMPERED';
+    message = 'Attention : le sceau cryptographique ne correspond plus aux données enregistrées.';
+  }
+
+  await recordAuditEvent({
+    actorUserId: actor.id,
+    actorEmail: actor.email,
+    action: 'REPORT_CARD_VERIFIED',
+    entityType: 'REPORT_CARD',
+    entityId: String(card.id),
+    details: { code, result: status, sealMatches },
+    ipAddress: actor.ipAddress,
+  });
+
+  return {
+    status,
+    code,
+    message,
+    card: {
+      id: card.id,
+      schoolName: school.schoolName,
+      academicYearName: card.academicYearName,
+      termName: card.termName,
+      studentFullName: `${card.studentLastName} ${card.studentFirstName}`,
+      studentMatricule: card.studentMatricule,
+      className: card.className,
+      cohortLabel: card.cohortLabel,
+      generalAverage: card.generalAverage,
+      rank: card.rank,
+      totalStudents: card.totalStudents,
+      absencesCount: card.absencesCount,
+      latesCount: card.latesCount,
+      honorMention: card.honorMention,
+      validatedAt: card.validatedAt,
+      verificationSeal: card.verificationSeal,
+      sealMatches,
+    },
+  };
 }
 
 function sanitizeSegment(text: string): string {
@@ -870,11 +1153,12 @@ export async function generateReportCardPdf(
     enrichSingleReportCard(detail),
     resolveSchoolHeader(actor),
   ]);
-  const buffer = await buildReportCardPdfBuffer(enriched, school);
+  const signed = await ensureValidatedCardAuthenticity(enriched, school.schoolName);
+  const buffer = await buildReportCardPdfBuffer(signed, school);
 
   return {
     buffer,
-    filename: buildReportCardFilename(enriched, 'pdf'),
+    filename: buildReportCardFilename(signed, 'pdf'),
   };
 }
 
@@ -913,7 +1197,12 @@ export async function generateClassReportCardsPdf(
     resolveSchoolHeader(actor),
   ]);
 
-  const enrichedList = details.map((d) => enrichDetailWithContext(d, ctx));
+  const enrichedList = await Promise.all(
+    details.map(async (d) => {
+      const enriched = enrichDetailWithContext(d, ctx);
+      return ensureValidatedCardAuthenticity(enriched, school.schoolName);
+    })
+  );
   const buffer = await buildBatchReportCardsPdfBuffer(enrichedList, school);
   const safeClass = sanitizeSegment(cls.name);
   const safeTerm = sanitizeSegment(term.name);
@@ -937,10 +1226,11 @@ export async function generateReportCardDocx(
     enrichSingleReportCard(detail),
     resolveSchoolHeader(actor),
   ]);
-  const buffer = await buildReportCardDocxBuffer(enriched, school);
+  const signed = await ensureValidatedCardAuthenticity(enriched, school.schoolName);
+  const buffer = await buildReportCardDocxBuffer(signed, school);
 
   return {
     buffer,
-    filename: buildReportCardFilename(enriched, 'docx'),
+    filename: buildReportCardFilename(signed, 'docx'),
   };
 }

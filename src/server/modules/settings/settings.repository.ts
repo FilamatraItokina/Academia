@@ -5,10 +5,23 @@ import { ensureFoundationSeeded } from '../../config/rbac.ts';
 import type { UpdateSettingsInput } from './settings.schema.ts';
 import type { SchoolSettingsItem } from './settings.types.ts';
 
+const PUBLIC_SETTINGS_COLUMNS = {
+  id: schoolSettings.id,
+  schoolName: schoolSettings.schoolName,
+  schoolType: schoolSettings.schoolType,
+  academicSystem: schoolSettings.academicSystem,
+  gradingScale: schoolSettings.gradingScale,
+  currency: schoolSettings.currency,
+  address: schoolSettings.address,
+  phone: schoolSettings.phone,
+  email: schoolSettings.email,
+  updatedAt: schoolSettings.updatedAt,
+};
+
 export async function getSettings(): Promise<SchoolSettingsItem> {
   try {
     await ensureFoundationSeeded();
-    const rows = await db.select().from(schoolSettings).limit(1);
+    const rows = await db.select(PUBLIC_SETTINGS_COLUMNS).from(schoolSettings).limit(1);
     return rows[0];
   } catch (error) {
     console.error('Database query failed in getSettings:', error);
@@ -38,7 +51,7 @@ export async function updateSettings(
         updatedAt: new Date(),
       })
       .where(eq(schoolSettings.id, current.id))
-      .returning();
+      .returning(PUBLIC_SETTINGS_COLUMNS);
     return updated[0];
   } catch (error) {
     console.error('Database query failed in updateSettings:', error);

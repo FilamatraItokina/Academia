@@ -689,6 +689,9 @@ export interface ReportCardItem {
   councilRemark: string;
   status: ReportCardStatus;
   validatedAt: string | null;
+  verificationCode: string | null;
+  verificationSeal: string | null;
+  verificationQrText: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -697,6 +700,35 @@ export interface ReportCardDetail extends ReportCardItem {
   subjects: ReportCardSubjectLine[];
   progressionSeries?: ReportCardProgressionPoint[];
   annualSummary?: ReportCardAnnualSummary | null;
+  verificationQrDataUrl?: string | null;
+}
+
+export type ReportCardVerificationStatus = 'VALID' | 'REVOKED' | 'TAMPERED' | 'NOT_FOUND';
+
+export interface ReportCardVerificationResult {
+  status: ReportCardVerificationStatus;
+  code: string;
+  message: string;
+  revokedAt?: string | null;
+  card?: {
+    id: number;
+    schoolName: string;
+    academicYearName: string;
+    termName: string;
+    studentFullName: string;
+    studentMatricule: string;
+    className: string;
+    cohortLabel: string;
+    generalAverage: number | null;
+    rank: number | null;
+    totalStudents: number;
+    absencesCount: number;
+    latesCount: number;
+    honorMention: string;
+    validatedAt: string | null;
+    verificationSeal: string | null;
+    sealMatches: boolean;
+  };
 }
 
 export interface ClassReportCardsResponse {

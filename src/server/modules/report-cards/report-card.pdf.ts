@@ -1,4 +1,5 @@
 import PDFDocument from 'pdfkit';
+import { renderQrCodePngBuffer } from './report-card.authenticity.ts';
 import type {
   ReportCardDetail,
   ReportCardProgressionPoint,
@@ -213,12 +214,88 @@ function drawVectorProgressionChart(
   doc.restore();
 }
 
+function drawAuthenticityStamp(
+  doc: PDFKit.PDFDocument,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  qrBuf: Buffer,
+  detail: ReportCardDetail,
+  opts: { heading: string; rightLabel: string }
+) {
+  const qrSize = Math.min(36, height - 8);
+  const stampW = Math.min(width - 102, 275);
+  doc
+    .roundedRect(x, y, stampW, height, 3)
+    .fillColor('#F8FAFC')
+    .fill()
+    .strokeColor('#CBD5E1')
+    .lineWidth(0.55)
+    .stroke();
+
+  doc
+    .rect(x + 3, y + (height - qrSize) / 2, qrSize, qrSize)
+    .fillColor('#FFFFFF')
+    .fill();
+  doc.image(qrBuf, x + 3, y + (height - qrSize) / 2, {
+    fit: [qrSize, qrSize],
+    align: 'center',
+    valign: 'center',
+  });
+
+  const textX = x + qrSize + 9;
+  const textW = stampW - qrSize - 14;
+  doc
+    .fillColor('#047857')
+    .font('Helvetica-Bold')
+    .fontSize(5.2)
+    .text(opts.heading, textX, y + 5.5, { width: textW, lineBreak: false });
+  doc
+    .fillColor('#0F172A')
+    .font('Courier-Bold')
+    .fontSize(6.4)
+    .text(`Code : ${detail.verificationCode ?? ''}`, textX, y + 13.5, {
+      width: textW,
+      lineBreak: false,
+    });
+  const validatedDate = detail.validatedAt ? detail.validatedAt.slice(0, 10) : '';
+  doc
+    .fillColor('#475569')
+    .font('Helvetica')
+    .fontSize(5)
+    .text(
+      `Sceau : ${detail.verificationSeal ?? ''}${validatedDate ? ` · Validé le ${validatedDate}` : ''}`,
+      textX,
+      y + 23,
+      { width: textW, lineBreak: false }
+    );
+  doc
+    .fillColor('#64748B')
+    .font('Helvetica-Oblique')
+    .fontSize(4.9)
+    .text('Scannez ce QR sans appli ni Internet pour vérifier.', textX, y + 31.5, {
+      width: textW,
+      lineBreak: false,
+    });
+
+  doc
+    .fillColor('#0F172A')
+    .font('Helvetica-Bold')
+    .fontSize(6.4)
+    .text(opts.rightLabel, x + stampW + 6, y + height - 14, {
+      width: width - stampW - 6,
+      align: 'right',
+      lineBreak: false,
+    });
+}
+
 function drawReportCardHalf(
   doc: PDFKit.PDFDocument,
   detail: ReportCardDetail,
   school: SchoolHeaderInfo,
   originX: number,
-  options: { includeMiniChart: boolean; showAnnualHint?: boolean }
+  options: { includeMiniChart: boolean; showAnnualHint?: boolean; qrBuffer?: Buffer | null }
 ) {
   const padX = 16;
   const leftX = originX + padX;
@@ -393,9 +470,14 @@ function drawReportCardHalf(
 
   // 3. Subjects Table (dynamically compressed so everything fits cleanly inside A5 portrait height!)
   y += infoH + 6;
-  const chartHeight = options.includeMiniChart ? 78 : 0;
-  const footerReserve = 128 + chartHeight; // summary + remark + signature + margins
-  const maxTableH = A4_LANDSCAPE_HEIGHT - 16 - y - footerReserve;
+  const hasQrStamp = Boolean(
+    detail.status === 'VALIDATED' && detail.verificationCode && options.qrBuffer
+  );
+  const stampBandH = hasQrStamp ? 49 : 20;
+  const remarkTargetH = options.includeMiniChart ? 38 : 46;
+  const chartHeight = options.includeMiniChart ? 72 : 0;
+  const footerReserve = 38 + 6 + chartHeight + remarkTargetH + 6 + stampBandH + 6;
+  const maxTableH = A4_LANDSCAPE_HEIGHT - 14 - y - footerReserve;
   const headerRowH = 17;
   const subjectCount = Math.max(1, detail.subjects.length);
   const targetRowH = Math.min(22, Math.max(12.5, (maxTableH - headerRowH) / subjectCount));
@@ -643,7 +725,7 @@ function drawReportCardHalf(
   }
 
   // 6. Council remark
-  const remarkH = options.includeMiniChart ? 42 : 52;
+  const remarkH = remarkTargetH;
   doc
     .rect(leftX, y, innerW, remarkH)
     .fillColor('#FFFFFF')
@@ -659,42 +741,59 @@ function drawReportCardHalf(
   doc
     .fillColor('#1E293B')
     .font('Helvetica')
-    .fontSize(7)
-    .text(detail.councilRemark || 'Aucune appréciation générale enregistrée.', leftX + 8, y + 16, {
+    .fontSize(6.8)
+    .text(detail.councilRemark || 'Aucune appréciation générale enregistrée.', leftX + 8, y + 15, {
       width: innerW - 16,
-      height: remarkH - 20,
+      height: remarkH - 18,
       ellipsis: true,
     });
 
-  // 7. Footer
-  const footerY = A4_LANDSCAPE_HEIGHT - 26;
-  const statusLabel =
-    detail.status === 'VALIDATED' && detail.validatedAt
-      ? `Validé le ${detail.validatedAt.slice(0, 10)}`
-      : 'Document provisoire (brouillon)';
-  doc
-    .fillColor('#64748B')
-    .font('Helvetica-Oblique')
-    .fontSize(6.2)
-    .text(statusLabel, leftX, footerY, { width: innerW * 0.55 });
-
-  doc
-    .fillColor('#0F172A')
-    .font('Helvetica-Bold')
-    .fontSize(6.5)
-    .text(
-      options.showAnnualHint ? 'Voir bilan annuel →' : 'Le Chef d’établissement',
-      leftX + innerW * 0.55,
-      footerY,
-      { width: innerW * 0.45, align: 'right' }
+  // 7. Footer — QR authenticity stamp EXCLUSIVELY on validated report cards
+  if (hasQrStamp && options.qrBuffer) {
+    drawAuthenticityStamp(
+      doc,
+      leftX,
+      A4_LANDSCAPE_HEIGHT - 58,
+      innerW,
+      44,
+      options.qrBuffer,
+      detail,
+      {
+        heading: 'BULLETIN OFFICIEL · VÉRIFIABLE HORS LIGNE',
+        rightLabel: options.showAnnualHint ? 'Voir bilan annuel →' : 'Le Chef d’établissement',
+      }
     );
+  } else {
+    const footerY = A4_LANDSCAPE_HEIGHT - 26;
+    const statusLabel =
+      detail.status === 'VALIDATED' && detail.validatedAt
+        ? `Validé le ${detail.validatedAt.slice(0, 10)}`
+        : 'Document provisoire (brouillon)';
+    doc
+      .fillColor('#64748B')
+      .font('Helvetica-Oblique')
+      .fontSize(6.2)
+      .text(statusLabel, leftX, footerY, { width: innerW * 0.55 });
+
+    doc
+      .fillColor('#0F172A')
+      .font('Helvetica-Bold')
+      .fontSize(6.5)
+      .text(
+        options.showAnnualHint ? 'Voir bilan annuel →' : 'Le Chef d’établissement',
+        leftX + innerW * 0.55,
+        footerY,
+        { width: innerW * 0.45, align: 'right' }
+      );
+  }
 }
 
 function drawAnnualSummaryHalf(
   doc: PDFKit.PDFDocument,
   detail: ReportCardDetail,
   school: SchoolHeaderInfo,
-  originX: number
+  originX: number,
+  annualQrBuffer?: Buffer | null
 ) {
   const summary = detail.annualSummary;
   if (!summary) return;
@@ -1060,8 +1159,11 @@ function drawAnnualSummaryHalf(
   });
   y += 16;
 
-  const availableH = A4_LANDSCAPE_HEIGHT - 84 - y;
-  const sRowH = Math.min(16, Math.max(11.5, availableH / Math.max(1, summary.subjectAnnualAverages.length)));
+  const hasAnnualQr = Boolean(
+    detail.status === 'VALIDATED' && detail.verificationCode && annualQrBuffer
+  );
+  const availableH = A4_LANDSCAPE_HEIGHT - (hasAnnualQr ? 110 : 84) - y;
+  const sRowH = Math.min(16, Math.max(11, availableH / Math.max(1, summary.subjectAnnualAverages.length)));
   const maxSubRows = Math.max(1, Math.floor(availableH / sRowH));
   const subRows = summary.subjectAnnualAverages.slice(0, maxSubRows);
   const sFont = sRowH < 13.5 ? 5.6 : 6.1;
@@ -1122,9 +1224,9 @@ function drawAnnualSummaryHalf(
   });
 
   // 6. Decision & Signature Box
-  const decY = A4_LANDSCAPE_HEIGHT - 74;
+  const decY = hasAnnualQr ? A4_LANDSCAPE_HEIGHT - 103 : A4_LANDSCAPE_HEIGHT - 74;
   doc
-    .rect(leftX, decY, innerW, 40)
+    .rect(leftX, decY, innerW, hasAnnualQr ? 38 : 40)
     .fillColor('#FFFFFF')
     .fill()
     .strokeColor('#CBD5E1')
@@ -1144,24 +1246,40 @@ function drawAnnualSummaryHalf(
         ? `Distinction annuelle : ${summary.annualHonorMention}`
         : 'Décision : _____________________________________________',
       leftX + 8,
-      decY + 19,
+      decY + 18,
       { width: innerW - 16 }
     );
 
-  const footerY = A4_LANDSCAPE_HEIGHT - 26;
-  doc
-    .fillColor('#64748B')
-    .font('Helvetica-Oblique')
-    .fontSize(6.2)
-    .text(`Bulletin annuel · ${cohortText}`, leftX, footerY, { width: innerW * 0.5 });
-  doc
-    .fillColor('#0F172A')
-    .font('Helvetica-Bold')
-    .fontSize(6.5)
-    .text('Le Chef d’établissement', leftX + innerW * 0.5, footerY, {
-      width: innerW * 0.5,
-      align: 'right',
-    });
+  if (hasAnnualQr && annualQrBuffer) {
+    drawAuthenticityStamp(
+      doc,
+      leftX,
+      A4_LANDSCAPE_HEIGHT - 58,
+      innerW,
+      44,
+      annualQrBuffer,
+      detail,
+      {
+        heading: 'BILAN ANNUEL OFFICIEL · VÉRIFIABLE HORS LIGNE',
+        rightLabel: 'Le Chef d’établissement',
+      }
+    );
+  } else {
+    const footerY = A4_LANDSCAPE_HEIGHT - 26;
+    doc
+      .fillColor('#64748B')
+      .font('Helvetica-Oblique')
+      .fontSize(6.2)
+      .text(`Bulletin annuel · ${cohortText}`, leftX, footerY, { width: innerW * 0.5 });
+    doc
+      .fillColor('#0F172A')
+      .font('Helvetica-Bold')
+      .fontSize(6.5)
+      .text('Le Chef d’établissement', leftX + innerW * 0.5, footerY, {
+        width: innerW * 0.5,
+        align: 'right',
+      });
+  }
 }
 
 function createLandscapeDoc(title: string, author: string): PDFKit.PDFDocument {
@@ -1172,10 +1290,25 @@ function createLandscapeDoc(title: string, author: string): PDFKit.PDFDocument {
   });
 }
 
-export function buildReportCardPdfBuffer(
+async function resolveCardQrBuffers(
+  detail: ReportCardDetail
+): Promise<{ mainQr: Buffer | null; annualQr: Buffer | null }> {
+  if (detail.status !== 'VALIDATED' || !detail.verificationCode || !detail.verificationQrText) {
+    return { mainQr: null, annualQr: null };
+  }
+  const mainQr = await renderQrCodePngBuffer(detail.verificationQrText, 220);
+  let annualQr: Buffer | null = mainQr;
+  if (detail.isFinalTerm && detail.verificationAnnualQrText) {
+    annualQr = await renderQrCodePngBuffer(detail.verificationAnnualQrText, 220);
+  }
+  return { mainQr, annualQr };
+}
+
+export async function buildReportCardPdfBuffer(
   detail: ReportCardDetail,
   school: SchoolHeaderInfo
 ): Promise<Buffer> {
+  const { mainQr, annualQr } = await resolveCardQrBuffers(detail);
   return new Promise((resolve, reject) => {
     const doc = createLandscapeDoc(
       `Bulletin scolaire - ${detail.studentLastName} ${detail.studentFirstName} - ${detail.termName}`,
@@ -1192,10 +1325,14 @@ export function buildReportCardPdfBuffer(
       drawReportCardHalf(doc, detail, school, 0, {
         includeMiniChart: false,
         showAnnualHint: true,
+        qrBuffer: mainQr,
       });
-      drawAnnualSummaryHalf(doc, detail, school, HALF_WIDTH);
+      drawAnnualSummaryHalf(doc, detail, school, HALF_WIDTH, annualQr);
     } else {
-      drawReportCardHalf(doc, detail, school, 0, { includeMiniChart: true });
+      drawReportCardHalf(doc, detail, school, 0, {
+        includeMiniChart: true,
+        qrBuffer: mainQr,
+      });
       // Right half intentionally clean blank space for A5 cutting / duplicate printing
       doc
         .fillColor('#94A3B8')
@@ -1213,10 +1350,11 @@ export function buildReportCardPdfBuffer(
   });
 }
 
-export function buildBatchReportCardsPdfBuffer(
+export async function buildBatchReportCardsPdfBuffer(
   details: ReportCardDetail[],
   school: SchoolHeaderInfo
 ): Promise<Buffer> {
+  const qrEntries = await Promise.all(details.map((d) => resolveCardQrBuffers(d)));
   return new Promise((resolve, reject) => {
     const first = details[0];
     const isFinalBatch = Boolean(first?.isFinalTerm && first?.annualSummary);
@@ -1236,18 +1374,23 @@ export function buildBatchReportCardsPdfBuffer(
         drawReportCardHalf(doc, detail, school, 0, {
           includeMiniChart: false,
           showAnnualHint: true,
+          qrBuffer: qrEntries[idx].mainQr,
         });
-        drawAnnualSummaryHalf(doc, detail, school, HALF_WIDTH);
+        drawAnnualSummaryHalf(doc, detail, school, HALF_WIDTH, qrEntries[idx].annualQr);
       });
     } else {
       // Pair two students side-by-side on each A4 landscape sheet!
       for (let i = 0; i < details.length; i += 2) {
         if (i > 0) doc.addPage();
         drawCutDivider(doc);
-        drawReportCardHalf(doc, details[i], school, 0, { includeMiniChart: true });
+        drawReportCardHalf(doc, details[i], school, 0, {
+          includeMiniChart: true,
+          qrBuffer: qrEntries[i].mainQr,
+        });
         if (details[i + 1]) {
           drawReportCardHalf(doc, details[i + 1], school, HALF_WIDTH, {
             includeMiniChart: true,
+            qrBuffer: qrEntries[i + 1].mainQr,
           });
         }
       }

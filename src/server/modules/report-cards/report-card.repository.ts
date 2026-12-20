@@ -1,7 +1,9 @@
+import crypto from 'node:crypto';
 import { and, asc, desc, eq, gte, inArray, isNull, lte } from 'drizzle-orm';
 import { db } from '../../../db/index.ts';
 import {
   academicYears,
+  auditLogs,
   classes,
   classSubjects,
   levels,
@@ -34,15 +36,62 @@ export function buildCohortLabel(levelName: string, seriesName?: string | null):
 }
 
 export async function getSchoolHeaderSettings() {
-  const rows = await db.select().from(schoolSettings).limit(1);
+  const rows = await db
+    .select({
+      id: schoolSettings.id,
+      schoolName: schoolSettings.schoolName,
+      address: schoolSettings.address,
+      phone: schoolSettings.phone,
+      email: schoolSettings.email,
+    })
+    .from(schoolSettings)
+    .limit(1);
   return (
     rows[0] ?? {
+      id: 0,
       schoolName: 'Lycée Académia',
       address: '',
       phone: '',
       email: '',
     }
   );
+}
+
+export async function getOrCreateSigningSecret(): Promise<string> {
+  const envSecret = process.env.REPORT_CARD_SIGNING_SECRET?.trim();
+  if (envSecret && envSecret.length >= 16) {
+    return envSecret;
+  }
+
+  const rows = await db
+    .select({
+      id: schoolSettings.id,
+      secret: schoolSettings.reportCardSigningSecret,
+    })
+    .from(schoolSettings)
+    .limit(1);
+
+  const row = rows[0];
+  if (!row) {
+    // Fallback for isolated in-memory unit tests without seeded settings
+    const generated = crypto.randomBytes(32).toString('hex');
+    const inserted = await db
+      .insert(schoolSettings)
+      .values({ reportCardSigningSecret: generated })
+      .returning({ secret: schoolSettings.reportCardSigningSecret });
+    return inserted[0]?.secret || generated;
+  }
+
+  if (row.secret && row.secret.trim().length >= 32) {
+    return row.secret.trim();
+  }
+
+  const generated = crypto.randomBytes(32).toString('hex');
+  await db
+    .update(schoolSettings)
+    .set({ reportCardSigningSecret: generated, updatedAt: new Date() })
+    .where(eq(schoolSettings.id, row.id));
+  return generated;
 }
 
 export interface CohortClassRow {
@@ -314,6 +363,9 @@ function mapReportCardItemRow(
     councilRemark: r.rc.councilRemark,
     status: r.rc.status as ReportCardStatus,
     validatedAt: r.rc.validatedAt ? r.rc.validatedAt.toISOString() : null,
+    verificationCode: r.rc.verificationCode ?? null,
+    verificationSeal: r.rc.verificationSeal ?? null,
+    verificationQrText: r.rc.verificationQrText ?? null,
     createdAt: r.rc.createdAt.toISOString(),
     updatedAt: r.rc.updatedAt.toISOString(),
   };
@@ -717,32 +769,58 @@ export async function updateReportCardFieldsAndRemarks(
 export async function setReportCardStatus(
   id: number,
   status: ReportCardStatus,
-  userId: number | null
+  userId: number | null,
+  authenticity?: {
+    verificationCode: string;
+    verificationSeal: string;
+    verificationQrText: string;
+    validatedAt: Date;
+  }
 ): Promise<void> {
   await db
     .update(reportCards)
     .set({
       status,
       validatedByUserId: status === 'VALIDATED' ? userId : null,
-      validatedAt: status === 'VALIDATED' ? new Date() : null,
+      validatedAt:
+        status === 'VALIDATED' ? (authenticity?.validatedAt ?? new Date()) : null,
+      verificationCode:
+        status === 'VALIDATED' ? (authenticity?.verificationCode ?? null) : null,
+      verificationSeal:
+        status === 'VALIDATED' ? (authenticity?.verificationSeal ?? null) : null,
+      verificationQrText:
+        status === 'VALIDATED' ? (authenticity?.verificationQrText ?? null) : null,
       updatedAt: new Date(),
     })
     .where(eq(reportCards.id, id));
 }
 
-export async function validateAllDraftCardsForClassTerm(
-  classId: number,
-  termId: number,
-  userId: number
-): Promise<number> {
-  const updated = await db
+export async function persistCardAuthenticityFields(
+  id: number,
+  authenticity: {
+    verificationCode: string;
+    verificationSeal: string;
+    verificationQrText: string;
+  }
+): Promise<void> {
+  await db
     .update(reportCards)
     .set({
-      status: 'VALIDATED',
-      validatedByUserId: userId,
-      validatedAt: new Date(),
+      verificationCode: authenticity.verificationCode,
+      verificationSeal: authenticity.verificationSeal,
+      verificationQrText: authenticity.verificationQrText,
       updatedAt: new Date(),
     })
+    .where(eq(reportCards.id, id));
+}
+
+export async function findDraftCardIdsForClassTerm(
+  classId: number,
+  termId: number
+): Promise<number[]> {
+  const rows = await db
+    .select({ id: reportCards.id })
+    .from(reportCards)
     .where(
       and(
         eq(reportCards.classId, classId),
@@ -750,9 +828,77 @@ export async function validateAllDraftCardsForClassTerm(
         eq(reportCards.status, 'DRAFT')
       )
     )
-    .returning({ id: reportCards.id });
+    .orderBy(asc(reportCards.id));
+  return rows.map((r) => r.id);
+}
 
-  return updated.length;
+export async function findReportCardItemByVerificationCode(
+  normalizedCode: string
+): Promise<ReportCardItem | null> {
+  const rows = await db
+    .select({
+      rc: reportCards,
+      st: students,
+      cls: classes,
+      lvl: levels,
+      serName: series.name,
+      trm: terms,
+      ay: academicYears,
+    })
+    .from(reportCards)
+    .innerJoin(students, eq(reportCards.studentId, students.id))
+    .innerJoin(classes, eq(reportCards.classId, classes.id))
+    .innerJoin(levels, eq(classes.levelId, levels.id))
+    .leftJoin(series, eq(classes.seriesId, series.id))
+    .innerJoin(terms, eq(reportCards.termId, terms.id))
+    .innerJoin(academicYears, eq(classes.academicYearId, academicYears.id))
+    .where(eq(reportCards.verificationCode, normalizedCode))
+    .limit(1);
+
+  const r = rows[0];
+  if (!r) return null;
+  const maxMap = await getMaxOrderIndexByYear([r.ay.id]);
+  return mapReportCardItemRow(r, maxMap);
+}
+
+export async function findRevokedVerificationAudit(
+  normalizedCode: string
+): Promise<{ revokedAt: string; studentMatricule?: string; termName?: string } | null> {
+  const rows = await db
+    .select({
+      details: auditLogs.details,
+      createdAt: auditLogs.createdAt,
+    })
+    .from(auditLogs)
+    .where(eq(auditLogs.action, 'REPORT_CARD_REOPENED'))
+    .orderBy(desc(auditLogs.createdAt))
+    .limit(200);
+
+  for (const row of rows) {
+    if (!row.details) continue;
+    try {
+      const parsed = (
+        typeof row.details === 'string' ? JSON.parse(row.details) : row.details
+      ) as {
+        revokedVerificationCode?: string;
+        studentMatricule?: string;
+        termName?: string;
+      };
+      if (
+        typeof parsed.revokedVerificationCode === 'string' &&
+        parsed.revokedVerificationCode.toUpperCase() === normalizedCode
+      ) {
+        return {
+          revokedAt: row.createdAt.toISOString(),
+          studentMatricule: parsed.studentMatricule,
+          termName: parsed.termName,
+        };
+      }
+    } catch {
+      // Ignore malformed audit entries
+    }
+  }
+  return null;
 }
 
 export async function deleteReportCardRecord(id: number): Promise<void> {

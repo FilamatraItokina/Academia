@@ -11,6 +11,12 @@ import {
 } from '../src/server/modules/report-cards/report-card.pdf.ts';
 import { buildCohortLabel } from '../src/server/modules/report-cards/report-card.repository.ts';
 import { computeHonorMention } from '../src/server/modules/report-cards/report-card.service.ts';
+import {
+  buildQrVerificationText,
+  computeVerificationSeal,
+  generateVerificationCode,
+  verifySealConstantTime,
+} from '../src/server/modules/report-cards/report-card.authenticity.ts';
 import type { ReportCardDetail } from '../src/server/modules/report-cards/report-card.types.ts';
 
 const MOCK_DETAIL: ReportCardDetail = {
@@ -46,6 +52,9 @@ const MOCK_DETAIL: ReportCardDetail = {
   councilRemark: 'Excellent trimestre, travail sérieux et régulier.',
   status: 'VALIDATED',
   validatedAt: '2026-12-20T10:00:00.000Z',
+  verificationCode: null,
+  verificationSeal: null,
+  verificationQrText: null,
   createdAt: '2026-12-19T10:00:00.000Z',
   updatedAt: '2026-12-20T10:00:00.000Z',
   subjects: [
@@ -464,6 +473,265 @@ describe('Bulletins scolaires — Cohortes niveau/série, Demi-A4 paysage & Bila
       expect(detail.annualSummary?.cohortTotalStudents).toBe(3);
       // Both Alice and Bob have annual average 16.0 => tied for rank 1!
       expect(detail.annualSummary?.annualRank).toBe(1);
+    } finally {
+      await closeDatabase();
+      globalThis._sqliteClient = prevClient;
+      globalThis._sqliteInitPromise = prevInitPromise;
+      if (fs.existsSync(tmpDir)) fs.rmSync(tmpDir, { recursive: true, force: true });
+      if (prevDb === undefined) delete process.env.SQLITE_DB_PATH;
+      else process.env.SQLITE_DB_PATH = prevDb;
+    }
+  });
+
+  it('generates unambiguous verification codes, deterministic HMAC seals, and offline QR summaries', () => {
+    const seen = new Set<string>();
+    for (let i = 0; i < 40; i += 1) {
+      const code = generateVerificationCode('2026-2027');
+      expect(code).toMatch(/^ACA-2026-[A-HJ-NP-Z2-9]{6}-[A-HJ-NP-Z2-9]{4}$/);
+      expect(code.slice(9)).not.toMatch(/[0OI1]/);
+      seen.add(code);
+    }
+    expect(seen.size).toBe(40);
+
+    const secret = 'test-signing-secret-value-for-unit-tests';
+    const code = 'ACA-2026-K7M4XP-9Q2B';
+    const payload = {
+      schoolName: 'Lycée Académia',
+      academicYearName: '2026-2027',
+      termName: '1er Trimestre',
+      studentMatricule: 'ELV-2026-0001',
+      studentLastName: 'Martin',
+      studentFirstName: 'Camille',
+      className: 'Terminale S1',
+      cohortLabel: 'Terminale S',
+      generalAverage: 15.25,
+      rank: 2,
+      totalStudents: 54,
+      absencesCount: 1,
+      latesCount: 2,
+      honorMention: 'Tableau d’honneur',
+      validatedDate: '2026-12-20',
+    };
+
+    const seal1 = computeVerificationSeal(secret, code, payload);
+    const seal2 = computeVerificationSeal(secret, code, payload);
+    const tamperedSeal = computeVerificationSeal(secret, code, {
+      ...payload,
+      generalAverage: 18.5,
+    });
+
+    expect(seal1).toMatch(/^[A-F0-9]{4}-[A-F0-9]{4}-[A-F0-9]{4}$/);
+    expect(seal1).toBe(seal2);
+    expect(verifySealConstantTime(seal1, seal2)).toBe(true);
+    expect(verifySealConstantTime(seal1, tamperedSeal)).toBe(false);
+
+    const qrText = buildQrVerificationText(payload, code, seal1);
+    expect(qrText).toContain('ACADEMIA - BULLETIN OFFICIEL');
+    expect(qrText).toContain(code);
+    expect(qrText).toContain('15.25/20');
+    expect(qrText).toContain('2e/54');
+    expect(qrText).toContain('1 abs. / 2 ret.');
+    expect(qrText).toContain(seal1);
+    expect(qrText).not.toMatch(/https?:\/\//i);
+
+    const annualQrText = buildQrVerificationText(payload, code, seal1, {
+      annualAverage: 15.18,
+      annualRank: 1,
+      cohortTotalStudents: 54,
+      totalAbsences: 3,
+      totalLates: 2,
+      annualHonorMention: 'Félicitations du conseil',
+    });
+    expect(annualQrText).toContain('ACADEMIA - BILAN ANNUEL OFFICIEL');
+    expect(annualQrText).toContain('15.18/20');
+    expect(annualQrText).toContain('3 abs. / 2 ret.');
+  });
+
+  it('embeds verification QR code in PDF and DOCX only for validated cards (never drafts)', async () => {
+    const code = 'ACA-2026-K7M4XP-9Q2B';
+    const seal = 'ABCD-1234-EF56';
+    const qrText = buildQrVerificationText(
+      {
+        schoolName: MOCK_SCHOOL.schoolName,
+        academicYearName: MOCK_DETAIL.academicYearName,
+        termName: MOCK_DETAIL.termName,
+        studentMatricule: MOCK_DETAIL.studentMatricule,
+        studentLastName: MOCK_DETAIL.studentLastName,
+        studentFirstName: MOCK_DETAIL.studentFirstName,
+        className: MOCK_DETAIL.className,
+        cohortLabel: MOCK_DETAIL.cohortLabel,
+        generalAverage: MOCK_DETAIL.generalAverage,
+        rank: MOCK_DETAIL.rank,
+        totalStudents: MOCK_DETAIL.totalStudents,
+        absencesCount: MOCK_DETAIL.absencesCount,
+        latesCount: MOCK_DETAIL.latesCount,
+        honorMention: MOCK_DETAIL.honorMention,
+        validatedDate: '2026-12-20',
+      },
+      code,
+      seal
+    );
+
+    const draftCard: ReportCardDetail = {
+      ...MOCK_DETAIL,
+      status: 'DRAFT',
+      validatedAt: null,
+      verificationCode: null,
+      verificationSeal: null,
+      verificationQrText: null,
+    };
+    const validatedCard: ReportCardDetail = {
+      ...MOCK_DETAIL,
+      status: 'VALIDATED',
+      verificationCode: code,
+      verificationSeal: seal,
+      verificationQrText: qrText,
+    };
+
+    const draftDocx = await buildReportCardDocxBuffer(draftCard, MOCK_SCHOOL);
+    const validDocx = await buildReportCardDocxBuffer(validatedCard, MOCK_SCHOOL);
+    const draftMedia = new Set(draftDocx.toString('latin1').match(/word\/media\/[^"\x00/]+\.png/g) ?? []);
+    const validMedia = new Set(validDocx.toString('latin1').match(/word\/media\/[^"\x00/]+\.png/g) ?? []);
+    expect(validMedia.size).toBeGreaterThan(draftMedia.size);
+
+    const draftPdf = await buildReportCardPdfBuffer(draftCard, MOCK_SCHOOL);
+    const validPdf = await buildReportCardPdfBuffer(validatedCard, MOCK_SCHOOL);
+    expect(draftPdf.subarray(0, 5).toString('ascii')).toBe('%PDF-');
+    expect(validPdf.subarray(0, 5).toString('ascii')).toBe('%PDF-');
+    expect(validPdf.length).toBeGreaterThan(draftPdf.length);
+  });
+
+  it('runs full authenticity lifecycle: validate -> VALID -> tamper DB -> TAMPERED -> reopen -> REVOKED -> revalidate (new code)', async () => {
+    const { vi } = await import('vitest');
+    const { eq } = await import('drizzle-orm');
+    const prevDb = process.env.SQLITE_DB_PATH;
+    const prevClient = globalThis._sqliteClient;
+    const prevInitPromise = globalThis._sqliteInitPromise;
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'academia-rc-auth-'));
+    process.env.SQLITE_DB_PATH = path.join(tmpDir, `rc-auth-${crypto.randomUUID()}.db`);
+    globalThis._sqliteClient = undefined;
+    globalThis._sqliteInitPromise = undefined;
+    vi.resetModules();
+
+    const { db, initializeSqliteDatabase, closeDatabase } = await import('../src/db/index.ts');
+    const schema = await import('../src/db/schema.ts');
+    const rcService = await import('../src/server/modules/report-cards/report-card.service.ts');
+    const settingsRepo = await import('../src/server/modules/settings/settings.repository.ts');
+
+    try {
+      await initializeSqliteDatabase();
+
+      const [year] = await db
+        .insert(schema.academicYears)
+        .values({ name: '2026-2027', startDate: '2026-09-01', endDate: '2027-06-30', status: 'ACTIVE' })
+        .returning();
+      const [term] = await db
+        .insert(schema.terms)
+        .values({ academicYearId: year.id, name: '1er Trimestre', termType: 'TRIMESTER', orderIndex: 1, startDate: '2026-09-01', endDate: '2026-12-20', isCurrent: true })
+        .returning();
+      const [level] = await db
+        .insert(schema.levels)
+        .values({ code: '6EME', name: '6ème', cycle: 'COLLEGE', orderIndex: 1 })
+        .returning();
+      const [cls] = await db
+        .insert(schema.classes)
+        .values({ name: '6ème A', academicYearId: year.id, levelId: level.id })
+        .returning();
+      const [sub] = await db
+        .insert(schema.subjects)
+        .values({ code: 'FR', name: 'Français', department: 'Lettres', defaultCoefficient: '4.0' })
+        .returning();
+      const [cs] = await db
+        .insert(schema.classSubjects)
+        .values({ classId: cls.id, subjectId: sub.id, coefficient: '4.0' })
+        .returning();
+      const [student] = await db
+        .insert(schema.students)
+        .values({ matricule: 'ELV-AUTH-1', firstName: 'Lina', lastName: 'Rabe', gender: 'F', dateOfBirth: '2014-04-10' })
+        .returning();
+      await db.insert(schema.enrollments).values({
+        studentId: student.id,
+        classId: cls.id,
+        academicYearId: year.id,
+        status: 'ACTIVE',
+        enrollmentDate: '2026-09-01',
+      });
+      const [assessment] = await db
+        .insert(schema.assessments)
+        .values({ classSubjectId: cs.id, termId: term.id, title: 'Devoir 1', assessmentType: 'EXAM', assessmentDate: '2026-10-15', maxScore: '20', weight: '1', isPublished: true })
+        .returning();
+      await db.insert(schema.grades).values({ assessmentId: assessment.id, studentId: student.id, score: '15.5' });
+
+      const [adminUser] = await db
+        .insert(schema.users)
+        .values({ email: 'admin@test.local', firstName: 'Admin', lastName: 'Test', isActive: true })
+        .returning();
+
+      const actor = {
+        id: adminUser.id,
+        email: adminUser.email,
+        roleCodes: ['ADMIN'],
+        permissions: ['report_cards:manage', 'report_cards:read'],
+      };
+
+      // Settings endpoint projection must never leak the signing secret
+      const publicSettings = await settingsRepo.getSettings();
+      expect('reportCardSigningSecret' in (publicSettings as unknown as Record<string, unknown>)).toBe(false);
+
+      await rcService.generateClassReportCards({ classId: cls.id, termId: term.id }, actor);
+      const list = await rcService.listClassReportCards({ classId: cls.id, termId: term.id }, actor);
+      const cardId = list.items[0].id;
+
+      // Draft has no authenticity code/QR
+      const draftDetail = await rcService.getReportCardDetail(cardId, actor);
+      expect(draftDetail.status).toBe('DRAFT');
+      expect(draftDetail.verificationCode).toBeNull();
+      expect(draftDetail.verificationQrDataUrl).toBeNull();
+
+      // Validate -> issues unique code, seal, and QR data URL
+      const validated = await rcService.validateReportCard(cardId, actor);
+      expect(validated.status).toBe('VALIDATED');
+      expect(validated.verificationCode).toMatch(/^ACA-2026-/);
+      expect(validated.verificationSeal).toMatch(/^[A-F0-9]{4}-[A-F0-9]{4}-[A-F0-9]{4}$/);
+      expect(validated.verificationQrDataUrl).toMatch(/^data:image\/png;base64,/);
+
+      const firstCode = validated.verificationCode!;
+
+      // Verify genuine code (case-insensitive)
+      const okCheck = await rcService.verifyReportCardByCode(firstCode.toLowerCase(), actor);
+      expect(okCheck.status).toBe('VALID');
+      expect(okCheck.card?.sealMatches).toBe(true);
+      expect(okCheck.card?.generalAverage).toBe(15.5);
+
+      // Simulate out-of-band DB tampering on generalAverage
+      await db
+        .update(schema.reportCards)
+        .set({ generalAverage: '19.75' })
+        .where(eq(schema.reportCards.id, cardId));
+      const tamperedCheck = await rcService.verifyReportCardByCode(firstCode, actor);
+      expect(tamperedCheck.status).toBe('TAMPERED');
+      expect(tamperedCheck.card?.sealMatches).toBe(false);
+
+      // Restore average & reopen -> clears active code and marks old code REVOKED
+      await db
+        .update(schema.reportCards)
+        .set({ generalAverage: '15.50' })
+        .where(eq(schema.reportCards.id, cardId));
+      const reopened = await rcService.reopenReportCard(cardId, actor);
+      expect(reopened.status).toBe('DRAFT');
+      expect(reopened.verificationCode).toBeNull();
+
+      const revokedCheck = await rcService.verifyReportCardByCode(firstCode, actor);
+      expect(revokedCheck.status).toBe('REVOKED');
+
+      // Re-validate -> generates a fresh distinct code
+      const revalidated = await rcService.validateReportCard(cardId, actor);
+      expect(revalidated.verificationCode).toMatch(/^ACA-2026-/);
+      expect(revalidated.verificationCode).not.toBe(firstCode);
+
+      // Unknown code -> NOT_FOUND
+      const missingCheck = await rcService.verifyReportCardByCode('ACA-2026-ZZZZZZ-ZZZZ', actor);
+      expect(missingCheck.status).toBe('NOT_FOUND');
     } finally {
       await closeDatabase();
       globalThis._sqliteClient = prevClient;

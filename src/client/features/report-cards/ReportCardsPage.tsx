@@ -1,13 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   CheckCircle2,
+  Copy,
   Download,
   FileText,
   Lock,
+  QrCode,
   RefreshCw,
+  Search,
+  ShieldAlert,
   ShieldCheck,
   Trash2,
   Unlock,
+  X,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { AcademiaLogo } from '../../components/brand/AcademiaLogo.tsx';
@@ -30,6 +35,7 @@ import type {
   ClassReportCardsResponse,
   PaginatedResponse,
   ReportCardDetail,
+  ReportCardVerificationResult,
   SchoolSettings,
 } from '../../types/api.ts';
 import { ProgressionChart } from './ProgressionChart.tsx';
@@ -128,6 +134,7 @@ function StaffReportCardsView() {
     studentName: string;
     termName: string;
   } | null>(null);
+  const [verifyModalOpen, setVerifyModalOpen] = useState(false);
 
   // Drawer editable state
   const [honorMention, setHonorMention] = useState('');
@@ -476,6 +483,14 @@ function StaffReportCardsView() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setVerifyModalOpen(true)}
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-md cursor-pointer shrink-0 whitespace-nowrap"
+            >
+              <QrCode className="w-3.5 h-3.5" />
+              Vérifier un code
+            </button>
             {data && data.items.length > 0 && (
               <button
                 type="button"
@@ -993,8 +1008,68 @@ function StaffReportCardsView() {
             </p>
 
             {detail.status === 'VALIDATED' && (
-              <div className="px-4 py-3 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/70 rounded-md text-xs text-emerald-900 dark:text-emerald-200">
-                Bulletin validé et verrouillé — prêt pour l’impression et l’export officiel.
+              <div className="rounded-lg border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/70 dark:bg-emerald-950/35 p-3.5 space-y-3">
+                <div className="flex items-start gap-2.5 text-xs text-emerald-900 dark:text-emerald-200">
+                  <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                  <p>
+                    Bulletin validé et verrouillé — prêt pour l’impression et l’export officiel.
+                  </p>
+                </div>
+
+                {detail.verificationCode && (
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-3.5 pt-2.5 border-t border-emerald-200/80 dark:border-emerald-800/60">
+                    {detail.verificationQrDataUrl && (
+                      <div className="w-24 h-24 rounded-md bg-white border border-slate-200 p-1.5 flex items-center justify-center shrink-0">
+                        <img
+                          src={sanitizeImageSrc(detail.verificationQrDataUrl) ?? undefined}
+                          alt={`QR code de vérification ${detail.verificationCode}`}
+                          className="w-full h-full object-contain"
+                        />
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-900 dark:text-emerald-300">
+                        Authenticité officielle
+                      </p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-900 px-2.5 py-1 rounded border border-emerald-200 dark:border-emerald-800/70 tracking-wide">
+                          {detail.verificationCode}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await navigator.clipboard.writeText(detail.verificationCode!);
+                              toast.success('Code de vérification copié.');
+                            } catch {
+                              toast.error('Impossible de copier le code.');
+                            }
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-emerald-800 dark:text-emerald-200 bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-800/70 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 rounded cursor-pointer"
+                        >
+                          <Copy className="w-3 h-3" />
+                          Copier
+                        </button>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-slate-600 dark:text-slate-400">
+                        {detail.verificationSeal && (
+                          <span>
+                            Sceau :{' '}
+                            <strong className="font-mono text-slate-800 dark:text-slate-200">
+                              {detail.verificationSeal}
+                            </strong>
+                          </span>
+                        )}
+                        {detail.validatedAt && (
+                          <span>Validé le {detail.validatedAt.slice(0, 10)}</span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-snug">
+                        Scannez ce QR code avec l’appareil photo d’un téléphone (sans application ni Internet) pour vérifier le résumé officiel.
+                      </p>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
@@ -1251,6 +1326,250 @@ function StaffReportCardsView() {
         onConfirm={() => deleteCardTarget && deleteCardMutation.mutate(deleteCardTarget.id)}
         onCancel={() => setDeleteCardTarget(null)}
       />
+
+      <VerifyReportCardModal
+        open={verifyModalOpen}
+        onClose={() => setVerifyModalOpen(false)}
+      />
     </AppLayout>
+  );
+}
+
+function VerifyReportCardModal({
+  open,
+  onClose,
+}: {
+  open: boolean;
+  onClose: () => void;
+}) {
+  const [codeInput, setCodeInput] = useState('');
+  const [result, setResult] = useState<ReportCardVerificationResult | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [isChecking, setIsChecking] = useState(false);
+
+  useEffect(() => {
+    if (!open) {
+      setCodeInput('');
+      setResult(null);
+      setErrorMessage(null);
+      setIsChecking(false);
+    }
+  }, [open]);
+
+  if (!open) return null;
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = codeInput.trim();
+    if (cleaned.length < 6) {
+      setErrorMessage('Saisissez un code de vérification complet (ex. : ACA-2026-XXXXXX-XXXX).');
+      setResult(null);
+      return;
+    }
+    setIsChecking(true);
+    setErrorMessage(null);
+    setResult(null);
+    try {
+      const data = await apiFetch<ReportCardVerificationResult>(
+        `/report-cards/verify?code=${encodeURIComponent(cleaned)}`
+      );
+      setResult(data);
+    } catch (err) {
+      setErrorMessage(
+        err instanceof ApiClientError
+          ? err.message
+          : 'Vérification impossible pour le moment.'
+      );
+    } finally {
+      setIsChecking(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-[1px]"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="verify-rc-modal-title"
+    >
+      <div className="w-full max-w-lg rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 shadow-xl overflow-hidden">
+        <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-slate-200 dark:border-slate-800">
+          <div className="flex items-center gap-2.5">
+            <QrCode className="w-5 h-5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+            <div>
+              <h2
+                id="verify-rc-modal-title"
+                className="text-sm font-bold text-slate-900 dark:text-slate-100"
+              >
+                Vérifier l’authenticité d’un bulletin
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Contrôle interne hors ligne par code officiel et sceau d’intégrité
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Fermer"
+            className="p-1.5 rounded-md text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="p-5 space-y-4">
+          <div>
+            <label
+              htmlFor="verify-rc-code-input"
+              className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5"
+            >
+              Code unique imprimé sur le bulletin
+            </label>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                id="verify-rc-code-input"
+                type="text"
+                autoFocus
+                value={codeInput}
+                onChange={(e) => setCodeInput(e.target.value.toUpperCase())}
+                placeholder="Ex. : ACA-2026-K7M4XP-9Q2B"
+                className="flex-1 px-3 py-2 text-sm font-mono uppercase bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+              <button
+                type="submit"
+                disabled={isChecking}
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md cursor-pointer disabled:opacity-60 shrink-0"
+              >
+                <Search className="w-3.5 h-3.5" />
+                {isChecking ? 'Vérification...' : 'Vérifier'}
+              </button>
+            </div>
+          </div>
+
+          {errorMessage && (
+            <div className="px-3.5 py-2.5 rounded-md bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800/70 text-xs text-red-800 dark:text-red-300">
+              {errorMessage}
+            </div>
+          )}
+
+          {result && result.status === 'VALID' && result.card && (
+            <div className="rounded-lg border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/70 dark:bg-emerald-950/35 p-4 space-y-3">
+              <div className="flex items-start gap-2.5">
+                <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-sm font-bold text-emerald-900 dark:text-emerald-200">
+                    Bulletin authentique et intact
+                  </p>
+                  <p className="text-xs text-emerald-800/90 dark:text-emerald-300">
+                    {result.message}
+                  </p>
+                </div>
+              </div>
+              <dl className="grid grid-cols-2 gap-x-4 gap-y-2 pt-3 border-t border-emerald-200/80 dark:border-emerald-800/60 text-xs">
+                <div>
+                  <dt className="text-slate-500 dark:text-slate-400">Élève</dt>
+                  <dd className="font-semibold text-slate-900 dark:text-slate-100">
+                    {result.card.studentFullName}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-slate-500 dark:text-slate-400">Matricule</dt>
+                  <dd className="font-mono text-slate-900 dark:text-slate-100">
+                    {result.card.studentMatricule}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-slate-500 dark:text-slate-400">Classe / Cohorte</dt>
+                  <dd className="text-slate-900 dark:text-slate-100">
+                    {result.card.className}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-slate-500 dark:text-slate-400">Période</dt>
+                  <dd className="text-slate-900 dark:text-slate-100">
+                    {result.card.termName} ({result.card.academicYearName})
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-slate-500 dark:text-slate-400">Moyenne / Rang</dt>
+                  <dd className="font-mono font-bold text-slate-900 dark:text-slate-100">
+                    {result.card.generalAverage !== null
+                      ? `${result.card.generalAverage.toFixed(2)} / 20`
+                      : '—'}{' '}
+                    {result.card.rank !== null
+                      ? `(${result.card.rank}e / ${result.card.totalStudents})`
+                      : ''}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-slate-500 dark:text-slate-400">Assiduité</dt>
+                  <dd className="font-mono text-slate-900 dark:text-slate-100">
+                    {result.card.absencesCount} abs. · {result.card.latesCount} ret.
+                  </dd>
+                </div>
+                <div className="col-span-2">
+                  <dt className="text-slate-500 dark:text-slate-400">Sceau vérifié</dt>
+                  <dd className="font-mono font-semibold text-emerald-800 dark:text-emerald-300">
+                    {result.card.verificationSeal} · Intégrité confirmée
+                  </dd>
+                </div>
+              </dl>
+            </div>
+          )}
+
+          {result && result.status === 'TAMPERED' && (
+            <div className="rounded-lg border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/45 p-4 flex items-start gap-2.5">
+              <ShieldAlert className="w-5 h-5 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
+              <div className="space-y-1 text-xs">
+                <p className="text-sm font-bold text-red-900 dark:text-red-200">
+                  Alerte d’intégrité : sceau invalide
+                </p>
+                <p className="text-red-800 dark:text-red-300">{result.message}</p>
+              </div>
+            </div>
+          )}
+
+          {result && result.status === 'REVOKED' && (
+            <div className="rounded-lg border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/45 p-4 flex items-start gap-2.5">
+              <ShieldAlert className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+              <div className="space-y-1 text-xs">
+                <p className="text-sm font-bold text-amber-900 dark:text-amber-200">
+                  Ancien code révoqué
+                </p>
+                <p className="text-amber-800 dark:text-amber-300">{result.message}</p>
+                {result.revokedAt && (
+                  <p className="text-amber-700/90 dark:text-amber-400 font-mono">
+                    Révoqué le {result.revokedAt.slice(0, 10)}
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+
+          {result && result.status === 'NOT_FOUND' && (
+            <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 p-4 flex items-start gap-2.5">
+              <ShieldAlert className="w-5 h-5 text-slate-500 dark:text-slate-400 shrink-0 mt-0.5" />
+              <div className="space-y-1 text-xs">
+                <p className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                  Code introuvable
+                </p>
+                <p className="text-slate-600 dark:text-slate-400">{result.message}</p>
+              </div>
+            </div>
+          )}
+
+          <div className="flex justify-end pt-1">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md cursor-pointer"
+            >
+              Fermer
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
   );
 }

@@ -16,6 +16,7 @@ import {
   WidthType,
 } from 'docx';
 import { renderProgressionChartPng } from './progression-chart.png.ts';
+import { renderQrCodePngBuffer } from './report-card.authenticity.ts';
 import type { SchoolHeaderInfo } from './report-card.pdf.ts';
 import type { ReportCardDetail } from './report-card.types.ts';
 
@@ -78,11 +79,100 @@ function buildSchoolLogoCell(
   });
 }
 
+function buildAuthenticityDocxTable(
+  qrPng: Buffer,
+  detail: ReportCardDetail,
+  halfWidthDxa: number,
+  heading: string
+): Table {
+  const qrColW = 980;
+  const validatedDate = detail.validatedAt ? detail.validatedAt.slice(0, 10) : '';
+  return new Table({
+    width: { size: halfWidthDxa, type: WidthType.DXA },
+    columnWidths: [qrColW, halfWidthDxa - qrColW],
+    rows: [
+      new TableRow({
+        cantSplit: true,
+        children: [
+          new TableCell({
+            shading: { type: ShadingType.CLEAR, color: 'auto', fill: 'FFFFFF' },
+            borders: {
+              top: THIN_SLATE_BORDER,
+              bottom: THIN_SLATE_BORDER,
+              left: THIN_SLATE_BORDER,
+              right: NO_BORDER,
+            },
+            margins: { top: 45, bottom: 45, left: 50, right: 30 },
+            verticalAlign: VerticalAlign.CENTER,
+            children: [
+              new Paragraph({
+                alignment: AlignmentType.CENTER,
+                children: [
+                  new ImageRun({
+                    type: 'png',
+                    data: qrPng,
+                    transformation: { width: 52, height: 52 },
+                  }),
+                ],
+              }),
+            ],
+          }),
+          new TableCell({
+            shading: { type: ShadingType.CLEAR, color: 'auto', fill: 'F8FAFC' },
+            borders: {
+              top: THIN_SLATE_BORDER,
+              bottom: THIN_SLATE_BORDER,
+              left: NO_BORDER,
+              right: THIN_SLATE_BORDER,
+            },
+            margins: { top: 45, bottom: 45, left: 50, right: 70 },
+            verticalAlign: VerticalAlign.CENTER,
+            children: [
+              new Paragraph({
+                children: [compactText(heading, 11, { bold: true, color: '047857' })],
+              }),
+              new Paragraph({
+                children: [
+                  new TextRun({
+                    text: `Code : ${detail.verificationCode ?? ''}`,
+                    size: 13,
+                    bold: true,
+                    color: '0F172A',
+                    font: 'Courier New',
+                  }),
+                ],
+              }),
+              new Paragraph({
+                children: [
+                  compactText(
+                    `Sceau : ${detail.verificationSeal ?? ''}${validatedDate ? ` · Validé le ${validatedDate}` : ''}`,
+                    10,
+                    { color: '475569' }
+                  ),
+                ],
+              }),
+              new Paragraph({
+                children: [
+                  compactText('Scannez ce QR sans appli ni Internet pour vérifier.', 10, {
+                    italics: true,
+                    color: '64748B',
+                  }),
+                ],
+              }),
+            ],
+          }),
+        ],
+      }),
+    ],
+  });
+}
+
 function buildHalfReportCardContent(
   detail: ReportCardDetail,
   school: SchoolHeaderInfo,
   halfWidthDxa: number,
-  includeMiniChart: boolean
+  includeMiniChart: boolean,
+  qrPng?: Buffer | null
 ): Array<Paragraph | Table> {
   const displaySchoolName = (school.schoolName?.trim() || 'Académia').toUpperCase();
   const cohortText = detail.cohortLabel || detail.levelName;
@@ -435,20 +525,40 @@ function buildHalfReportCardContent(
           ],
         }),
       ],
-    }),
-    new Paragraph({
-      spacing: { before: 80 },
-      children: [
-        compactText(
-          detail.status === 'VALIDATED' && detail.validatedAt
-            ? `Validé le ${detail.validatedAt.slice(0, 10)}${detail.honorMention ? ` · ${detail.honorMention}` : ''}`
-            : 'Document provisoire (brouillon)',
-          12,
-          { italics: true, color: '64748B' }
-        ),
-      ],
     })
   );
+
+  if (detail.status === 'VALIDATED' && detail.verificationCode && qrPng) {
+    children.push(
+      spacer(),
+      buildAuthenticityDocxTable(
+        qrPng,
+        detail,
+        halfWidthDxa,
+        'BULLETIN OFFICIEL · VÉRIFIABLE HORS LIGNE'
+      ),
+      new Paragraph({
+        alignment: AlignmentType.RIGHT,
+        spacing: { before: 40 },
+        children: [compactText('Le Chef d’établissement', 12, { bold: true })],
+      })
+    );
+  } else {
+    children.push(
+      new Paragraph({
+        spacing: { before: 80 },
+        children: [
+          compactText(
+            detail.status === 'VALIDATED' && detail.validatedAt
+              ? `Validé le ${detail.validatedAt.slice(0, 10)}${detail.honorMention ? ` · ${detail.honorMention}` : ''}`
+              : 'Document provisoire (brouillon)',
+            12,
+            { italics: true, color: '64748B' }
+          ),
+        ],
+      })
+    );
+  }
 
   return children;
 }
@@ -456,7 +566,8 @@ function buildHalfReportCardContent(
 function buildAnnualSummaryHalfContent(
   detail: ReportCardDetail,
   school: SchoolHeaderInfo,
-  halfWidthDxa: number
+  halfWidthDxa: number,
+  annualQrPng?: Buffer | null
 ): Array<Paragraph | Table> {
   const summary = detail.annualSummary!;
   const cohortText = detail.cohortLabel || detail.levelName;
@@ -811,9 +922,20 @@ function buildAnnualSummaryHalfContent(
         }),
       ],
     }),
+    ...(detail.status === 'VALIDATED' && detail.verificationCode && annualQrPng
+      ? [
+          spacer(),
+          buildAuthenticityDocxTable(
+            annualQrPng,
+            detail,
+            halfWidthDxa,
+            'BILAN ANNUEL OFFICIEL · VÉRIFIABLE HORS LIGNE'
+          ),
+        ]
+      : []),
     new Paragraph({
       alignment: AlignmentType.RIGHT,
-      spacing: { before: 100 },
+      spacing: { before: 60 },
       children: [compactText('Le Chef d’établissement', 13, { bold: true })],
     }),
   ];
@@ -830,10 +952,25 @@ export async function buildReportCardDocxBuffer(
   const innerHalfDxa = halfCellDxa - 120;
 
   const isFinal = Boolean(detail.isFinalTerm && detail.annualSummary);
+  let mainQrPng: Buffer | null = null;
+  let annualQrPng: Buffer | null = null;
+  if (detail.status === 'VALIDATED' && detail.verificationCode && detail.verificationQrText) {
+    mainQrPng = await renderQrCodePngBuffer(detail.verificationQrText, 220);
+    annualQrPng =
+      isFinal && detail.verificationAnnualQrText
+        ? await renderQrCodePngBuffer(detail.verificationAnnualQrText, 220)
+        : mainQrPng;
+  }
 
-  const leftChildren = buildHalfReportCardContent(detail, school, innerHalfDxa, !isFinal);
+  const leftChildren = buildHalfReportCardContent(
+    detail,
+    school,
+    innerHalfDxa,
+    !isFinal,
+    mainQrPng
+  );
   const rightChildren = isFinal
-    ? buildAnnualSummaryHalfContent(detail, school, innerHalfDxa)
+    ? buildAnnualSummaryHalfContent(detail, school, innerHalfDxa, annualQrPng)
     : [
         new Paragraph({
           alignment: AlignmentType.CENTER,

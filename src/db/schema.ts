@@ -109,6 +109,7 @@ export const schoolSettings = sqliteTable('school_settings', {
   address: text('address').notNull().default(''),
   phone: text('phone').notNull().default(''),
   email: text('email').notNull().default(''),
+  reportCardSigningSecret: text('report_card_signing_secret').notNull().default(''),
   updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
     .default(nowMsSql)
     .$defaultFn(() => new Date())
@@ -928,6 +929,9 @@ export const reportCards = sqliteTable(
       onDelete: 'set null',
     }),
     validatedAt: integer('validated_at', { mode: 'timestamp_ms' }),
+    verificationCode: text('verification_code'),
+    verificationSeal: text('verification_seal'),
+    verificationQrText: text('verification_qr_text'),
     createdAt: integer('created_at', { mode: 'timestamp_ms' })
       .default(nowMsSql)
       .$defaultFn(() => new Date())
@@ -940,6 +944,7 @@ export const reportCards = sqliteTable(
   },
   (table) => [
     uniqueIndex('report_cards_student_term_uidx').on(table.studentId, table.termId),
+    uniqueIndex('report_cards_verification_code_uidx').on(table.verificationCode),
     index('report_cards_class_term_idx').on(table.classId, table.termId),
   ]
 );

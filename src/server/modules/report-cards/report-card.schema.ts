@@ -24,6 +24,15 @@ export const updateReportCardSchema = z.object({
     .optional(),
 });
 
+export const verifyReportCardCodeSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .min(6, 'Veuillez saisir un code de vérification complet.')
+    .max(40, 'Code de vérification invalide.'),
+});
+
 export type ClassReportCardsQuery = z.infer<typeof classReportCardsQuerySchema>;
 export type GenerateReportCardsInput = z.infer<typeof generateReportCardsSchema>;
 export type UpdateReportCardInput = z.infer<typeof updateReportCardSchema>;
+export type VerifyReportCardCodeQuery = z.infer<typeof verifyReportCardCodeSchema>;

@@ -5,6 +5,7 @@ import {
   classReportCardsQuerySchema,
   generateReportCardsSchema,
   updateReportCardSchema,
+  verifyReportCardCodeSchema,
 } from './report-card.schema.ts';
 import * as service from './report-card.service.ts';
 
@@ -99,6 +100,27 @@ reportCardsRouter.post(
         throw new ValidationError('Paramètres invalides.', parsed.error.flatten());
       }
       const result = await service.validateAllClassCards(parsed.data, buildActor(req));
+      res.json(result);
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+reportCardsRouter.get(
+  '/verify',
+  requireAuth,
+  requirePermission('report_cards:read'),
+  async (req, res, next) => {
+    try {
+      const parsed = verifyReportCardCodeSchema.safeParse(req.query);
+      if (!parsed.success) {
+        throw new ValidationError(
+          'Veuillez fournir un code de vérification valide.',
+          parsed.error.flatten()
+        );
+      }
+      const result = await service.verifyReportCardByCode(parsed.data.code, buildActor(req));
       res.json(result);
     } catch (error) {
       next(error);
