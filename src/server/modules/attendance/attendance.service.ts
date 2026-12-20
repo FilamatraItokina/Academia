@@ -9,6 +9,7 @@ import { emitAttendanceChanged } from './attendance.events.ts';
 import * as repo from './attendance.repository.ts';
 import {
   getTodayIsoDate,
+  type AttendanceRecordsQuery,
   type BulkMarkAttendanceInput,
   type ClassAnalyticsQuery,
   type ClassRollQuery,
@@ -18,6 +19,7 @@ import {
 import type {
   AttendanceClassAnalyticsItem,
   AttendanceClassAnalyticsResponse,
+  AttendanceRecordItem,
   AttendanceTrendPoint,
   ClassRollStudentItem,
   DailyAttendanceSummary,
@@ -57,7 +59,6 @@ const STAFF_ANALYTICS_ROLES = new Set([
   'ADMIN',
   'PRINCIPAL',
   'SECRETARY',
-  'TEACHER',
   'SUPERVISOR',
 ]);
 
@@ -211,6 +212,31 @@ export async function getDailySummary(
 ): Promise<DailyAttendanceSummary> {
   const date = query.date ?? getTodayIsoDate();
   return repo.getDailyAttendanceSummary(date, query.classId);
+}
+
+export async function listAttendanceRecords(
+  query: AttendanceRecordsQuery
+): Promise<{ startDate: string; endDate: string; items: AttendanceRecordItem[] }> {
+  const today = getTodayIsoDate();
+  const endDate = query.endDate ?? today;
+  const startDate =
+    query.startDate ??
+    new Date(Date.parse(`${endDate}T00:00:00Z`) - 29 * 86_400_000).toISOString().slice(0, 10);
+
+  if (startDate > endDate) {
+    throw new ValidationError('La date de début doit être antérieure ou égale à la date de fin.');
+  }
+
+  const items = await repo.listAttendanceRecords({
+    startDate,
+    endDate,
+    classId: query.classId,
+    status: query.status,
+    search: query.search,
+    limit: query.limit,
+  });
+
+  return { startDate, endDate, items };
 }
 
 export async function getClassRoll(

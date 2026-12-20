@@ -322,34 +322,45 @@ function buildHalfReportCardContent(
     rows: subjectRows,
   });
 
-  const tW = Math.floor(halfWidthDxa / 3);
+  const k1 = Math.floor(halfWidthDxa * 0.25);
+  const k2 = Math.floor(halfWidthDxa * 0.24);
+  const k3 = Math.floor(halfWidthDxa * 0.23);
+  const k4 = halfWidthDxa - k1 - k2 - k3;
   const summaryTable = new Table({
     width: { size: halfWidthDxa, type: WidthType.DXA },
-    columnWidths: [tW, tW, halfWidthDxa - tW * 2],
+    columnWidths: [k1, k2, k3, k4],
     rows: [
       new TableRow({
         children: [
           {
             label: 'MOYENNE GÉNÉRALE',
             value: detail.generalAverage !== null ? `${detail.generalAverage.toFixed(2)} / 20` : '—',
+            color: '0F172A',
           },
           {
-            label: `MOYENNE ${cohortText.toUpperCase()}`.slice(0, 22),
+            label: `MOY. ${cohortText.toUpperCase()}`.slice(0, 18),
             value: cohortAvg !== null ? `${cohortAvg.toFixed(2)} / 20` : '—',
+            color: '0F172A',
           },
           {
             label: 'RANG NIVEAU',
             value: detail.rank !== null ? `${detail.rank}e / ${detail.totalStudents}` : 'Non classé',
+            color: '0F172A',
+          },
+          {
+            label: 'ABS. / RETARDS',
+            value: `${detail.absencesCount} abs. · ${detail.latesCount} ret.`,
+            color: detail.absencesCount > 0 || detail.latesCount > 0 ? '9A3412' : '0F172A',
           },
         ].map(
           (k) =>
             new TableCell({
               shading: { type: ShadingType.CLEAR, color: 'auto', fill: 'F8FAFC' },
               borders: { top: SUMMARY_BORDER, bottom: SUMMARY_BORDER, left: SUMMARY_BORDER, right: SUMMARY_BORDER },
-              margins: { top: 60, bottom: 60, left: 70, right: 70 },
+              margins: { top: 55, bottom: 55, left: 55, right: 55 },
               children: [
-                new Paragraph({ children: [compactText(k.label, 11, { color: '64748B' })] }),
-                new Paragraph({ children: [compactText(k.value, 18, { bold: true })] }),
+                new Paragraph({ children: [compactText(k.label, 10, { color: '64748B' })] }),
+                new Paragraph({ children: [compactText(k.value, 14, { bold: true, color: k.color })] }),
               ],
             })
         ),
@@ -515,12 +526,17 @@ function buildAnnualSummaryHalfContent(
   });
 
   const pW = [
-    Math.round(halfWidthDxa * 0.30),
-    Math.round(halfWidthDxa * 0.14),
-    Math.round(halfWidthDxa * 0.14),
-    Math.round(halfWidthDxa * 0.18),
-    halfWidthDxa - Math.round(halfWidthDxa * 0.76),
+    Math.round(halfWidthDxa * 0.24),
+    Math.round(halfWidthDxa * 0.11),
+    Math.round(halfWidthDxa * 0.11),
+    Math.round(halfWidthDxa * 0.15),
+    Math.round(halfWidthDxa * 0.09),
+    Math.round(halfWidthDxa * 0.09),
+    halfWidthDxa - Math.round(halfWidthDxa * 0.79),
   ];
+
+  const totalAbsences = summary.periods.reduce((acc, p) => acc + p.absencesCount, 0);
+  const totalLates = summary.periods.reduce((acc, p) => acc + p.latesCount, 0);
 
   const periodTable = new Table({
     width: { size: halfWidthDxa, type: WidthType.DXA },
@@ -528,16 +544,21 @@ function buildAnnualSummaryHalfContent(
     rows: [
       new TableRow({
         tableHeader: true,
-        children: ['Période', 'Élève', 'Niveau', 'Rang niv.', 'Mention'].map(
+        children: ['Période', 'Élève', 'Niveau', 'Rang niv.', 'Abs.', 'Ret.', 'Mention'].map(
           (lbl, i) =>
             new TableCell({
               shading: { type: ShadingType.CLEAR, color: 'auto', fill: 'F1F5F9' },
               borders: { top: THIN_SLATE_BORDER, bottom: THIN_SLATE_BORDER, left: SOFT_ROW_BORDER, right: SOFT_ROW_BORDER },
-              margins: { top: 45, bottom: 45, left: 55, right: 55 },
+              margins: { top: 45, bottom: 45, left: 45, right: 45 },
               children: [
                 new Paragraph({
-                  alignment: i === 1 || i === 2 ? AlignmentType.RIGHT : i === 3 ? AlignmentType.CENTER : AlignmentType.LEFT,
-                  children: [compactText(lbl, 13, { bold: true, color: '334155' })],
+                  alignment:
+                    i === 1 || i === 2
+                      ? AlignmentType.RIGHT
+                      : i === 3 || i === 4 || i === 5
+                        ? AlignmentType.CENTER
+                        : AlignmentType.LEFT,
+                  children: [compactText(lbl, 12, { bold: true, color: '334155' })],
                 }),
               ],
             })
@@ -546,14 +567,14 @@ function buildAnnualSummaryHalfContent(
       ...summary.periods.map((p, idx) => {
         const fill = idx % 2 === 1 ? 'F8FAFC' : 'FFFFFF';
         const borders = { top: SOFT_ROW_BORDER, bottom: SOFT_ROW_BORDER, left: SOFT_ROW_BORDER, right: SOFT_ROW_BORDER };
-        const margins = { top: 45, bottom: 45, left: 55, right: 55 };
+        const margins = { top: 40, bottom: 40, left: 45, right: 45 };
         return new TableRow({
           children: [
             new TableCell({
               shading: { type: ShadingType.CLEAR, color: 'auto', fill },
               borders,
               margins,
-              children: [new Paragraph({ children: [compactText(p.termName, 13, { bold: true })] })],
+              children: [new Paragraph({ children: [compactText(p.termName, 12, { bold: true })] })],
             }),
             new TableCell({
               shading: { type: ShadingType.CLEAR, color: 'auto', fill },
@@ -562,7 +583,7 @@ function buildAnnualSummaryHalfContent(
               children: [
                 new Paragraph({
                   alignment: AlignmentType.RIGHT,
-                  children: [compactText(p.studentAverage !== null ? p.studentAverage.toFixed(2) : '—', 13, { bold: true })],
+                  children: [compactText(p.studentAverage !== null ? p.studentAverage.toFixed(2) : '—', 12, { bold: true })],
                 }),
               ],
             }),
@@ -573,7 +594,7 @@ function buildAnnualSummaryHalfContent(
               children: [
                 new Paragraph({
                   alignment: AlignmentType.RIGHT,
-                  children: [compactText(p.cohortAverage !== null ? p.cohortAverage.toFixed(2) : '—', 13, { color: '64748B' })],
+                  children: [compactText(p.cohortAverage !== null ? p.cohortAverage.toFixed(2) : '—', 12, { color: '64748B' })],
                 }),
               ],
             }),
@@ -584,7 +605,7 @@ function buildAnnualSummaryHalfContent(
               children: [
                 new Paragraph({
                   alignment: AlignmentType.CENTER,
-                  children: [compactText(p.rank !== null ? `${p.rank}e / ${p.totalStudents}` : '—', 13)],
+                  children: [compactText(p.rank !== null ? `${p.rank}e / ${p.totalStudents}` : '—', 12)],
                 }),
               ],
             }),
@@ -592,10 +613,99 @@ function buildAnnualSummaryHalfContent(
               shading: { type: ShadingType.CLEAR, color: 'auto', fill },
               borders,
               margins,
-              children: [new Paragraph({ children: [compactText(p.honorMention || '—', 12, { color: '475569' })] })],
+              children: [
+                new Paragraph({
+                  alignment: AlignmentType.CENTER,
+                  children: [
+                    compactText(String(p.absencesCount), 12, {
+                      bold: p.absencesCount > 0,
+                      color: p.absencesCount > 0 ? '9A3412' : '475569',
+                    }),
+                  ],
+                }),
+              ],
+            }),
+            new TableCell({
+              shading: { type: ShadingType.CLEAR, color: 'auto', fill },
+              borders,
+              margins,
+              children: [
+                new Paragraph({
+                  alignment: AlignmentType.CENTER,
+                  children: [
+                    compactText(String(p.latesCount), 12, {
+                      bold: p.latesCount > 0,
+                      color: p.latesCount > 0 ? '92400E' : '475569',
+                    }),
+                  ],
+                }),
+              ],
+            }),
+            new TableCell({
+              shading: { type: ShadingType.CLEAR, color: 'auto', fill },
+              borders,
+              margins,
+              children: [new Paragraph({ children: [compactText(p.honorMention || '—', 11, { color: '475569' })] })],
             }),
           ],
         });
+      }),
+      new TableRow({
+        children: [
+          new TableCell({
+            columnSpan: 4,
+            shading: { type: ShadingType.CLEAR, color: 'auto', fill: 'F1F5F9' },
+            borders: { top: THIN_SLATE_BORDER, bottom: THIN_SLATE_BORDER, left: SOFT_ROW_BORDER, right: SOFT_ROW_BORDER },
+            margins: { top: 40, bottom: 40, left: 45, right: 45 },
+            children: [
+              new Paragraph({
+                children: [compactText('TOTAL ANNUEL ASSIDUITÉ', 11, { bold: true, color: '0F172A' })],
+              }),
+            ],
+          }),
+          new TableCell({
+            shading: { type: ShadingType.CLEAR, color: 'auto', fill: 'F1F5F9' },
+            borders: { top: THIN_SLATE_BORDER, bottom: THIN_SLATE_BORDER, left: SOFT_ROW_BORDER, right: SOFT_ROW_BORDER },
+            margins: { top: 40, bottom: 40, left: 45, right: 45 },
+            children: [
+              new Paragraph({
+                alignment: AlignmentType.CENTER,
+                children: [
+                  compactText(String(totalAbsences), 12, {
+                    bold: true,
+                    color: totalAbsences > 0 ? '9A3412' : '0F172A',
+                  }),
+                ],
+              }),
+            ],
+          }),
+          new TableCell({
+            shading: { type: ShadingType.CLEAR, color: 'auto', fill: 'F1F5F9' },
+            borders: { top: THIN_SLATE_BORDER, bottom: THIN_SLATE_BORDER, left: SOFT_ROW_BORDER, right: SOFT_ROW_BORDER },
+            margins: { top: 40, bottom: 40, left: 45, right: 45 },
+            children: [
+              new Paragraph({
+                alignment: AlignmentType.CENTER,
+                children: [
+                  compactText(String(totalLates), 12, {
+                    bold: true,
+                    color: totalLates > 0 ? '92400E' : '0F172A',
+                  }),
+                ],
+              }),
+            ],
+          }),
+          new TableCell({
+            shading: { type: ShadingType.CLEAR, color: 'auto', fill: 'F1F5F9' },
+            borders: { top: THIN_SLATE_BORDER, bottom: THIN_SLATE_BORDER, left: SOFT_ROW_BORDER, right: SOFT_ROW_BORDER },
+            margins: { top: 40, bottom: 40, left: 45, right: 45 },
+            children: [
+              new Paragraph({
+                children: [compactText(`${totalAbsences} abs. · ${totalLates} ret.`, 11, { color: '475569' })],
+              }),
+            ],
+          }),
+        ],
       }),
     ],
   });

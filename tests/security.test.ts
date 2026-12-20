@@ -108,14 +108,16 @@ describe('Security Hardening & Access Control', () => {
   });
 
   it('restricts cross-class attendance and grade analytics to school staff roles', () => {
-    expect(() => assertStaffAnalyticsRole(['TEACHER'])).not.toThrow();
     expect(() => assertStaffAnalyticsRole(['ADMIN'])).not.toThrow();
     expect(() => assertStaffAnalyticsRole(['SECRETARY'])).not.toThrow();
+    expect(() => assertStaffAnalyticsRole(['SUPERVISOR'])).not.toThrow();
+    expect(() => assertStaffAnalyticsRole(['TEACHER'])).toThrow(ForbiddenError);
     expect(() => assertStaffAnalyticsRole(['STUDENT'])).toThrow(ForbiddenError);
     expect(() => assertStaffAnalyticsRole(['PARENT'])).toThrow(ForbiddenError);
 
     expect(() => assertStaffGradesAnalyticsRole(['PRINCIPAL'])).not.toThrow();
     expect(() => assertStaffGradesAnalyticsRole(['SECRETARY'])).not.toThrow();
+    expect(() => assertStaffGradesAnalyticsRole(['TEACHER'])).toThrow(ForbiddenError);
     expect(() => assertStaffGradesAnalyticsRole(['STUDENT'])).toThrow(ForbiddenError);
     expect(() => assertStaffGradesAnalyticsRole(['PARENT'])).toThrow(ForbiddenError);
     expect(isPrivilegedGradeStaffRole(['SECRETARY'], true)).toBe(true);

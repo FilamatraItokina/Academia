@@ -3,7 +3,7 @@ import { z } from 'zod';
 export const updateSettingsSchema = z.object({
   schoolName: z.string().trim().min(2, 'Nom d’établissement requis.').max(140),
   schoolType: z.enum(['COLLEGE', 'LYCEE', 'LYCEE_COLLEGE']),
-  academicSystem: z.enum(['TRIMESTER', 'SEMESTER']),
+  academicSystem: z.enum(['TRIMESTER', 'SEMESTER', 'BIMESTER']),
   gradingScale: z.coerce.number().int().min(10).max(100),
   currency: z.string().trim().min(3).max(6).toUpperCase(),
   address: z.string().trim().max(250).default(''),

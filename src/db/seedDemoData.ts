@@ -162,7 +162,7 @@ export async function seedDemoData(): Promise<SeedSummary> {
     }
   }
 
-  // 2. Demo staff / teacher accounts (preserve existing accounts; no student/parent login accounts)
+  // 2. Demo staff accounts (no student, parent, or teacher login accounts)
   const allRoles = await db.select().from(roles);
   const roleIdByCode = new Map(allRoles.map((r) => [r.code, r.id]));
 
@@ -172,12 +172,6 @@ export async function seedDemoData(): Promise<SeedSummary> {
     { email: 'jean.randria@academia.edu', firstName: 'Jean-Luc', lastName: 'Randrianarisoa', phone: '034 11 204 03', role: 'ACCOUNTANT' },
     { email: 'marc.delacroix@academia.edu', firstName: 'Marc', lastName: 'Delacroix', phone: '034 11 204 04', role: 'SUPERVISOR' },
     { email: 'fanja.rasoa@academia.edu', firstName: 'Fanja', lastName: 'Rasolofo', phone: '034 11 204 05', role: 'SUPERVISOR' },
-    { email: 'sophie.laurent@academia.edu', firstName: 'Sophie', lastName: 'Laurent', phone: '034 22 301 01', role: 'TEACHER' },
-    { email: 'tiana.andriamanana@academia.edu', firstName: 'Tiana', lastName: 'Andriamanana', phone: '034 22 301 02', role: 'TEACHER' },
-    { email: 'lucas.bernard@academia.edu', firstName: 'Lucas', lastName: 'Bernard', phone: '034 22 301 03', role: 'TEACHER' },
-    { email: 'nadia.benali@academia.edu', firstName: 'Nadia', lastName: 'Benali', phone: '034 22 301 04', role: 'TEACHER' },
-    { email: 'tahina.razafindrakoto@academia.edu', firstName: 'Tahina', lastName: 'Razafindrakoto', phone: '034 22 301 05', role: 'TEACHER' },
-    { email: 'david.lefevre@academia.edu', firstName: 'David', lastName: 'Lefèvre', phone: '034 22 301 06', role: 'TEACHER' },
   ];
 
   const userIdByEmail = new Map<string, number>();

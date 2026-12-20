@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  attendanceRecordsQuerySchema,
   bulkMarkAttendanceSchema,
   classAnalyticsQuerySchema,
   dailySummaryQuerySchema,
@@ -29,9 +30,19 @@ describe('Module Temps Réel — Absentéisme & Absents du jour', () => {
     expect(classAnalyticsQuerySchema.safeParse({ days: 14 }).success).toBe(false);
   });
 
-  it('valide les requêtes de suivi journalier et de saisie d’appel en masse', () => {
+  it('valide les requêtes de suivi journalier, historique et saisie d’appel en masse (absences et retards)', () => {
     expect(dailySummaryQuerySchema.safeParse({ date: '2026-11-26' }).success).toBe(true);
     expect(dailySummaryQuerySchema.safeParse({ date: '26/11/2026' }).success).toBe(false);
+
+    expect(
+      attendanceRecordsQuerySchema.safeParse({
+        startDate: '2026-11-01',
+        endDate: '2026-11-30',
+        status: 'LATE',
+        classId: '2',
+      }).success
+    ).toBe(true);
+    expect(attendanceRecordsQuerySchema.safeParse({ status: 'INVALID' }).success).toBe(false);
 
     const bulkValid = bulkMarkAttendanceSchema.safeParse({
       classId: 2,
@@ -39,6 +50,7 @@ describe('Module Temps Réel — Absentéisme & Absents du jour', () => {
       entries: [
         { studentId: 10, status: 'PRESENT', reason: '', isJustified: false },
         { studentId: 11, status: 'ABSENT', reason: 'Non signalé', isJustified: false },
+        { studentId: 12, status: 'LATE', reason: 'Retard 15 min', isJustified: false },
       ],
     });
     expect(bulkValid.success).toBe(true);

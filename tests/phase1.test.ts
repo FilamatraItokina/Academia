@@ -15,15 +15,14 @@ import {
 import { buildPaginatedResult } from '../src/server/shared/pagination.ts';
 
 describe('Phase 1 — RBAC & Fondations techniques', () => {
-  it('définit exactement les 6 rôles du personnel attendus', () => {
-    expect(SYSTEM_ROLES).toHaveLength(6);
+  it('définit exactement les 5 rôles du personnel attendus (sans compte enseignant)', () => {
+    expect(SYSTEM_ROLES).toHaveLength(5);
     const codes = SYSTEM_ROLES.map((r) => r.code);
     expect(codes).toEqual(
       expect.arrayContaining([
         ROLE_CODES.ADMIN,
         ROLE_CODES.PRINCIPAL,
         ROLE_CODES.SECRETARY,
-        ROLE_CODES.TEACHER,
         ROLE_CODES.ACCOUNTANT,
         ROLE_CODES.SUPERVISOR,
       ])
@@ -50,15 +49,15 @@ describe('Phase 1 — RBAC & Fondations techniques', () => {
 
   it('valide les données de création d’utilisateur avec Zod', () => {
     const valid = createUserSchema.safeParse({
-      email: '  Prof.Dupont@Lycee.fr ',
+      email: '  Secretaire.Dupont@Lycee.fr ',
       firstName: 'Jean',
       lastName: 'Dupont',
-      roleCodes: ['TEACHER'],
+      roleCodes: ['SECRETARY'],
       isActive: true,
     });
     expect(valid.success).toBe(true);
     if (valid.success) {
-      expect(valid.data.email).toBe('prof.dupont@lycee.fr');
+      expect(valid.data.email).toBe('secretaire.dupont@lycee.fr');
     }
 
     const invalidNoRole = createUserSchema.safeParse({
@@ -109,7 +108,7 @@ describe('Phase 1 — RBAC & Fondations techniques', () => {
     expect(empty.pagination.totalPages).toBe(1);
   });
 
-  it('purge les rôles et comptes Élève/Parent tout en conservant les fiches élèves, parents et comptes mixtes du personnel', async () => {
+  it('purge les rôles et comptes Élève/Parent/Enseignant tout en conservant les fiches élèves, parents, enseignants et comptes mixtes du personnel', async () => {
     const fs = await import('node:fs');
     const os = await import('node:os');
     const path = await import('node:path');
@@ -133,31 +132,35 @@ describe('Phase 1 — RBAC & Fondations techniques', () => {
     try {
       await initializeSqliteDatabase();
 
-      // Seed obsolete STUDENT / PARENT roles and a staff TEACHER role
+      // Seed obsolete STUDENT / PARENT / TEACHER roles and keep SECRETARY staff role
       await db
         .insert(schema.roles)
         .values([
           { code: 'STUDENT', name: 'Élève', description: 'Obsolète', isSystem: true },
           { code: 'PARENT', name: 'Parent', description: 'Obsolète', isSystem: true },
-          { code: 'TEACHER', name: 'Enseignant', description: 'Personnel', isSystem: true },
+          { code: 'TEACHER', name: 'Enseignant', description: 'Obsolète', isSystem: true },
+          { code: 'SECRETARY', name: 'Secrétaire', description: 'Personnel', isSystem: true },
         ])
         .onConflictDoNothing({ target: schema.roles.code });
 
       const roleRows = await db.select().from(schema.roles);
       const roleByCode = new Map(roleRows.map((r) => [r.code, r.id]));
 
-      const [studentUser, parentUser, mixedUser] = await db
+      const [studentUser, parentUser, teacherUser, mixedUser] = await db
         .insert(schema.users)
         .values([
           { email: 'eleve.only@test.local', firstName: 'Lina', lastName: 'Solo' },
           { email: 'parent.only@test.local', firstName: 'Paul', lastName: 'Parent' },
-          { email: 'prof.parent@test.local', firstName: 'Marc', lastName: 'Mixte' },
+          { email: 'prof.only@test.local', firstName: 'Claire', lastName: 'Prof' },
+          { email: 'sec.parent@test.local', firstName: 'Marc', lastName: 'Mixte' },
         ])
         .returning();
 
       await db.insert(schema.userRoles).values([
         { userId: studentUser.id, roleId: roleByCode.get('STUDENT')! },
         { userId: parentUser.id, roleId: roleByCode.get('PARENT')! },
+        { userId: teacherUser.id, roleId: roleByCode.get('TEACHER')! },
+        { userId: mixedUser.id, roleId: roleByCode.get('SECRETARY')! },
         { userId: mixedUser.id, roleId: roleByCode.get('TEACHER')! },
         { userId: mixedUser.id, roleId: roleByCode.get('PARENT')! },
       ]);
@@ -184,9 +187,21 @@ describe('Phase 1 — RBAC & Fondations techniques', () => {
         })
         .returning();
 
+      const [trRecord] = await db
+        .insert(schema.teachers)
+        .values({
+          employeeCode: 'ENS-PURGE-01',
+          userId: teacherUser.id,
+          firstName: 'Claire',
+          lastName: 'Prof',
+          email: 'prof.only@test.local',
+          specialty: 'Mathématiques',
+        })
+        .returning();
+
       const summary = await purgeStudentAndParentAccountsAndRoles();
-      expect(summary.deletedUsersCount).toBe(2);
-      expect(summary.deletedRolesCount).toBe(2);
+      expect(summary.deletedUsersCount).toBe(3);
+      expect(summary.deletedRolesCount).toBe(3);
 
       // Administrative records preserved with userId set to null
       const [stAfter] = await db.select().from(schema.students).where(eq(schema.students.id, stRecord.id));
@@ -197,11 +212,15 @@ describe('Phase 1 — RBAC & Fondations techniques', () => {
       expect(gdAfter).toBeDefined();
       expect(gdAfter.userId).toBeNull();
 
-      // Only mixed staff account remains, with TEACHER role intact and PARENT stripped
+      const [trAfter] = await db.select().from(schema.teachers).where(eq(schema.teachers.id, trRecord.id));
+      expect(trAfter).toBeDefined();
+      expect(trAfter.userId).toBeNull();
+
+      // Only mixed staff account remains, with SECRETARY role intact and obsolete roles stripped
       const remainingUsers = await db
         .select()
         .from(schema.users)
-        .where(inArray(schema.users.id, [studentUser.id, parentUser.id, mixedUser.id]));
+        .where(inArray(schema.users.id, [studentUser.id, parentUser.id, teacherUser.id, mixedUser.id]));
       expect(remainingUsers.map((u) => u.id)).toEqual([mixedUser.id]);
 
       const mixedRoles = await db
@@ -209,13 +228,13 @@ describe('Phase 1 — RBAC & Fondations techniques', () => {
         .from(schema.userRoles)
         .innerJoin(schema.roles, eq(schema.userRoles.roleId, schema.roles.id))
         .where(eq(schema.userRoles.userId, mixedUser.id));
-      expect(mixedRoles.map((r) => r.code)).toEqual(['TEACHER']);
+      expect(mixedRoles.map((r) => r.code)).toEqual(['SECRETARY']);
 
       // Obsolete roles deleted
       const obsoleteLeft = await db
         .select()
         .from(schema.roles)
-        .where(inArray(schema.roles.code, ['STUDENT', 'PARENT']));
+        .where(inArray(schema.roles.code, ['STUDENT', 'PARENT', 'TEACHER']));
       expect(obsoleteLeft).toHaveLength(0);
     } finally {
       await closeDatabase();

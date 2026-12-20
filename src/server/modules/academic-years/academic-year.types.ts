@@ -1,5 +1,5 @@
 export type AcademicYearStatus = 'DRAFT' | 'ACTIVE' | 'CLOSED';
-export type TermType = 'TRIMESTER' | 'SEMESTER';
+export type TermType = 'TRIMESTER' | 'SEMESTER' | 'BIMESTER';
 
 export interface TermItem {
   id: number;

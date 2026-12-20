@@ -47,8 +47,8 @@ linux:
   executableName: academia
   maintainer: Académia <contact@academia.local>
   vendor: Académia
-  synopsis: Gestion scolaire multi-écoles synchronisée
-  description: Application de gestion scolaire multi-écoles synchronisée (web et bureau) avec support hors ligne et choix du port serveur.
+  synopsis: Gestion scolaire locale (100 % hors ligne)
+  description: Application de gestion scolaire bureau 100 % hors ligne avec base SQLite locale et choix du port serveur.
   category: Education
   artifactName: academia-${version}-linux-amd64.${ext}
   target:

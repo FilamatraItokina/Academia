@@ -56,7 +56,7 @@ describe('School Events & Dashboard Notifications', () => {
   it('scopes visible target audiences strictly by user roles', () => {
     expect(resolveAllowedAudiences(['STUDENT'])).toEqual(['ALL']);
     expect(resolveAllowedAudiences(['PARENT'])).toEqual(['ALL']);
-    expect(resolveAllowedAudiences(['TEACHER'])).toEqual(['ALL', 'STAFF', 'TEACHERS']);
+    expect(resolveAllowedAudiences(['TEACHER'])).toEqual(['ALL']);
     expect(resolveAllowedAudiences(['PRINCIPAL'])).toEqual([
       'ALL',
       'STAFF',

@@ -56,7 +56,7 @@ export interface RegisterSchoolInput {
   appName?: string;
   appIconUrl?: string;
   schoolType: 'COLLEGE' | 'LYCEE' | 'LYCEE_COLLEGE';
-  academicSystem: 'TRIMESTER' | 'SEMESTER';
+  academicSystem: 'TRIMESTER' | 'SEMESTER' | 'BIMESTER';
   gradingScale: number;
   currency: string;
   address: string;

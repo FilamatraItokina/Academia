@@ -7,6 +7,7 @@ import {
   roles,
   schoolSettings,
   students,
+  teachers,
   userRoles,
   users,
 } from '../../db/schema.ts';
@@ -15,12 +16,11 @@ export const ROLE_CODES = {
   ADMIN: 'ADMIN',
   PRINCIPAL: 'PRINCIPAL',
   SECRETARY: 'SECRETARY',
-  TEACHER: 'TEACHER',
   ACCOUNTANT: 'ACCOUNTANT',
   SUPERVISOR: 'SUPERVISOR',
 } as const;
 
-const REMOVED_ROLE_CODES = ['STUDENT', 'PARENT'] as const;
+const REMOVED_ROLE_CODES = ['STUDENT', 'PARENT', 'TEACHER'] as const;
 
 export type RoleCode = (typeof ROLE_CODES)[keyof typeof ROLE_CODES];
 
@@ -51,11 +51,6 @@ export const SYSTEM_ROLES: RoleDefinition[] = [
     code: ROLE_CODES.SECRETARY,
     name: 'Secrétaire',
     description: 'Gestion administrative des inscriptions, dossiers élèves, parents et certificats.',
-  },
-  {
-    code: ROLE_CODES.TEACHER,
-    name: 'Enseignant',
-    description: 'Saisie des notes, relevés de présences, appréciations et consultation des emplois du temps.',
   },
   {
     code: ROLE_CODES.ACCOUNTANT,
@@ -152,19 +147,6 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleCode, string[]> = {
     'announcements:read',
     'announcements:write',
   ],
-  TEACHER: [
-    'academic_years:read',
-    'classes:read',
-    'students:read',
-    'attendance:read',
-    'attendance:write',
-    'subjects:read',
-    'grades:read',
-    'grades:write',
-    'report_cards:read',
-    'timetables:read',
-    'announcements:read',
-  ],
   ACCOUNTANT: [
     'settings:read',
     'academic_years:read',
@@ -207,9 +189,10 @@ export async function purgeStudentAndParentAccountsAndRoles(): Promise<{
   deletedUsersCount: number;
   deletedRolesCount: number;
 }> {
-  // Always detach student/guardian account links so administrative records are never deleted
+  // Always detach student/guardian/teacher account links so administrative records are never deleted
   await db.update(students).set({ userId: null }).where(isNotNull(students.userId));
   await db.update(guardians).set({ userId: null }).where(isNotNull(guardians.userId));
+  await db.update(teachers).set({ userId: null }).where(isNotNull(teachers.userId));
 
   const obsoleteRoles = await db
     .select({ id: roles.id })

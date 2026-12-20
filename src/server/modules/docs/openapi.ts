@@ -38,7 +38,7 @@ export const openApiSpec = {
       delete: { summary: 'Supprimer un utilisateur (interdit sur soi-même ou le dernier administrateur actif)', tags: ['Utilisateurs'] },
     },
     '/roles': {
-      get: { summary: 'Lister les 6 rôles système et leurs permissions', tags: ['Rôles & Permissions'] },
+      get: { summary: 'Lister les 5 rôles système et leurs permissions', tags: ['Rôles & Permissions'] },
     },
     '/roles/permissions': {
       get: { summary: 'Lister toutes les permissions par module', tags: ['Rôles & Permissions'] },
@@ -172,6 +172,15 @@ export const openApiSpec = {
     },
     '/attendance/class-analytics': {
       get: { summary: 'Statistiques de présence par classe et tendance quotidienne sur 1, 7 ou 30 jours', tags: ['Vie scolaire & Absences'] },
+    },
+    '/attendance/roll': {
+      get: { summary: 'Feuille d’appel d’une classe pour une date donnée (présents, absents, retards, excusés)', tags: ['Vie scolaire & Absences'] },
+    },
+    '/attendance/bulk': {
+      post: { summary: 'Enregistrer en masse l’appel (absences et retards) d’une classe', tags: ['Vie scolaire & Absences'] },
+    },
+    '/attendance/records': {
+      get: { summary: 'Consulter et filtrer l’historique des absences et retards sur une période', tags: ['Vie scolaire & Absences'] },
     },
     '/attendance/{id}': {
       patch: { summary: 'Modifier le statut ou justifier une absence', tags: ['Vie scolaire & Absences'] },

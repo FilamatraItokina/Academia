@@ -257,7 +257,7 @@ describe('Multi-School Isolation, Exact-Name Login & Idempotent Sync', () => {
     expect(currentB.school.appName).toBe('Collège Beta');
     expect(currentB.school.appIconUrl).toBe('');
 
-    // 4c. Roll-call ("faire l'appel") endpoints are removed
+    // 4c. Absences & retards bulk roll-call route is active and validates payloads strictly
     const rollGetRes = await fetch(`${baseUrl}/api/v1/attendance/class-roll?classId=1&date=2026-10-01`, {
       headers: { Authorization: `Bearer ${loginOkBody.token}` },
     });
@@ -269,9 +269,9 @@ describe('Multi-School Isolation, Exact-Name Login & Idempotent Sync', () => {
         Authorization: `Bearer ${loginOkBody.token}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ classId: 1, date: '2026-10-01', records: [] }),
+      body: JSON.stringify({ classId: 1, date: '2026-10-01', entries: [] }),
     });
-    expect(rollPostRes.status).toBe(404);
+    expect(rollPostRes.status).toBe(400);
 
     const badPass = await fetch(`${baseUrl}/api/v1/schools/login`, {
       method: 'POST',

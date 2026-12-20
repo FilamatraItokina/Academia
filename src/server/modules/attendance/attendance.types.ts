@@ -17,6 +17,24 @@ export interface DailyAbsenteeItem {
   updatedAt: string;
 }
 
+export interface AttendanceRecordItem {
+  attendanceId: number;
+  studentId: number;
+  matricule: string;
+  firstName: string;
+  lastName: string;
+  classId: number;
+  className: string;
+  levelName: string;
+  attendanceDate: string;
+  status: AttendanceStatus;
+  isJustified: boolean;
+  reason: string;
+  primaryGuardianName: string | null;
+  primaryGuardianPhone: string | null;
+  updatedAt: string;
+}
+
 export interface DailyAttendanceSummary {
   date: string;
   academicYearId: number | null;
@@ -30,6 +48,7 @@ export interface DailyAttendanceSummary {
   lateCount: number;
   absenteeismRate: number;
   absentees: DailyAbsenteeItem[];
+  lateRecords: AttendanceRecordItem[];
   lastUpdatedAt: string;
 }
 

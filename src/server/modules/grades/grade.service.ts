@@ -40,7 +40,6 @@ const STAFF_ANALYTICS_ROLES = new Set([
   'ADMIN',
   'PRINCIPAL',
   'SECRETARY',
-  'TEACHER',
   'SUPERVISOR',
 ]);
 
@@ -152,16 +151,7 @@ async function resolveTeacherRestriction(actor: ActorContext): Promise<{
     return { isStaffPrivileged: true, teacherId: null };
   }
 
-  if (!actor.roleCodes.includes('TEACHER')) {
-    throw new ForbiddenError('Accès réservé au corps enseignant et à la direction.');
-  }
-
-  const teacher = await repo.findTeacherByUserId(actor.id);
-  if (!teacher) {
-    throw new ForbiddenError('Votre compte enseignant n’est pas encore rattaché à une fiche professeur.');
-  }
-
-  return { isStaffPrivileged: false, teacherId: teacher.id };
+  throw new ForbiddenError('Accès réservé à la direction et au personnel habilité.');
 }
 
 export async function listAssessments(

@@ -132,7 +132,7 @@ export function TimetablePage() {
   const { profile } = useAuth();
   const roleCodes = profile?.roles.map((r) => r.code) ?? [];
   const isStaffOrTeacher = roleCodes.some((c) =>
-    ['ADMIN', 'PRINCIPAL', 'SECRETARY', 'TEACHER', 'SUPERVISOR'].includes(c)
+    ['ADMIN', 'PRINCIPAL', 'SECRETARY', 'SUPERVISOR'].includes(c)
   );
 
   if (!isStaffOrTeacher) {
@@ -444,21 +444,19 @@ function WeeklyScheduleGrid({
 }
 
 function StaffTimetableView() {
-  const { profile, hasPermission } = useAuth();
+  const { hasPermission } = useAuth();
   const toast = useToast();
   const queryClient = useQueryClient();
 
-  const roleCodes = profile?.roles.map((r) => r.code) ?? [];
   const canManage = hasPermission('timetables:manage');
-  const isTeacherRole = roleCodes.includes('TEACHER');
   const canReadClasses = hasPermission('classes:read');
   const canReadTeachers = hasPermission('teachers:read');
   const canReadYears = hasPermission('academic_years:read');
 
   const [mode, setMode] = useState<'class' | 'teacher' | 'classroom' | 'mine'>(() => {
-    if (isTeacherRole && !canManage) return 'mine';
     if (canReadClasses) return 'class';
-    return 'mine';
+    if (canReadTeachers) return 'teacher';
+    return 'classroom';
   });
 
   const [selectedYearId, setSelectedYearId] = useState<number>(0);
@@ -837,20 +835,6 @@ function StaffTimetableView() {
               >
                 <Building2 className="w-3.5 h-3.5" />
                 Par salle
-              </button>
-            )}
-            {isTeacherRole && (
-              <button
-                type="button"
-                onClick={() => setMode('mine')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                  mode === 'mine'
-                    ? 'bg-indigo-600 text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                }`}
-              >
-                <CalendarClock className="w-3.5 h-3.5" />
-                Mon planning
               </button>
             )}
           </div>

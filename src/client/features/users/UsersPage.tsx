@@ -82,7 +82,7 @@ export function UsersPage() {
       lastName: '',
       phone: '',
       isActive: true,
-      roleCodes: ['TEACHER'],
+      roleCodes: ['SECRETARY'],
     },
   });
 
@@ -95,7 +95,7 @@ export function UsersPage() {
       lastName: '',
       phone: '',
       isActive: true,
-      roleCodes: ['TEACHER'],
+      roleCodes: ['SECRETARY'],
       localPassword: '',
     });
     setModalOpen(true);

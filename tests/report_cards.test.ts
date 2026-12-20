@@ -273,6 +273,57 @@ describe('Bulletins scolaires — Cohortes niveau/série, Demi-A4 paysage & Bila
     expect(mediaMatches.length).toBeGreaterThanOrEqual(2);
   });
 
+  it('supports BIMESTER (2-month) periods and renders 6-bimester annual report cards cleanly', async () => {
+    const { generatePeriodsForYear } = await import(
+      '../src/server/modules/academic-years/academic-year.service.ts'
+    );
+    const periods = generatePeriodsForYear('2026-09-01', '2027-06-30', 'BIMESTER');
+    expect(periods.length).toBeGreaterThanOrEqual(5);
+    expect(periods[0].termType).toBe('BIMESTER');
+    expect(periods[0].name).toBe('Bimestre 1');
+
+    const bimesterFinal: ReportCardDetail = {
+      ...MOCK_FINAL_DETAIL,
+      termName: 'Bimestre 5',
+      termOrderIndex: 5,
+      absencesCount: 3,
+      latesCount: 2,
+      progressionSeries: periods.map((p, idx) => ({
+        termId: idx + 1,
+        termName: p.name,
+        orderIndex: p.orderIndex,
+        studentAverage: 12 + idx * 0.6,
+        cohortAverage: 11.5,
+        rank: 5 - Math.min(idx, 3),
+        totalStudents: 54,
+        isCurrent: idx === periods.length - 1,
+      })),
+      annualSummary: {
+        ...MOCK_FINAL_DETAIL.annualSummary!,
+        periods: periods.map((p, idx) => ({
+          termId: idx + 1,
+          termName: p.name,
+          orderIndex: p.orderIndex,
+          studentAverage: 12 + idx * 0.6,
+          cohortAverage: 11.5,
+          rank: 5 - Math.min(idx, 3),
+          totalStudents: 54,
+          absencesCount: idx === 1 ? 2 : 1,
+          latesCount: idx === 2 ? 2 : 0,
+          honorMention: 'Encouragements',
+        })),
+      },
+    };
+
+    const bimPdf = await buildReportCardPdfBuffer(bimesterFinal, MOCK_SCHOOL);
+    expect(bimPdf.subarray(0, 5).toString('ascii')).toBe('%PDF-');
+    expect(bimPdf.toString('latin1')).toContain('841.89 595.28');
+
+    const bimDocx = await buildReportCardDocxBuffer(bimesterFinal, MOCK_SCHOOL);
+    expect(bimDocx.subarray(0, 2).toString('ascii')).toBe('PK');
+    expect(bimDocx.includes('word/document.xml')).toBe(true);
+  });
+
   it('ranks students across multiple classes of the same level+series and builds final annual summary', async () => {
     const { vi } = await import('vitest');
     const prevDb = process.env.SQLITE_DB_PATH;

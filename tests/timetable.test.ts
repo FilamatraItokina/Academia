@@ -275,9 +275,10 @@ describe('Emplois du temps — Validation, Conflits & Quotas', () => {
     });
   });
 
-  it('distinguishes staff/teacher roles from student/parent roles', () => {
-    expect(isStaffOrTeacherRole(['TEACHER'])).toBe(true);
+  it('distinguishes active staff roles from removed login roles', () => {
     expect(isStaffOrTeacherRole(['ADMIN'])).toBe(true);
+    expect(isStaffOrTeacherRole(['PRINCIPAL'])).toBe(true);
+    expect(isStaffOrTeacherRole(['TEACHER'])).toBe(false);
     expect(isStaffOrTeacherRole(['STUDENT'])).toBe(false);
     expect(isStaffOrTeacherRole(['PARENT'])).toBe(false);
   });

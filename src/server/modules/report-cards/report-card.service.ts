@@ -95,7 +95,7 @@ export function computeHonorMention(generalAverage: number | null): string {
 
 function isStaffReader(actor: ActorContext): boolean {
   return actor.roleCodes.some((c) =>
-    ['ADMIN', 'PRINCIPAL', 'SECRETARY', 'TEACHER', 'SUPERVISOR'].includes(c)
+    ['ADMIN', 'PRINCIPAL', 'SECRETARY', 'SUPERVISOR'].includes(c)
   );
 }
 
@@ -490,7 +490,7 @@ export async function listClassReportCards(
   actor: ActorContext
 ): Promise<ClassReportCardsResponse> {
   if (!isStaffReader(actor)) {
-    throw new ForbiddenError('Accès réservé au personnel et aux enseignants.');
+    throw new ForbiddenError('Accès réservé au personnel de l’établissement.');
   }
 
   const [cls, term] = await Promise.all([
@@ -664,7 +664,7 @@ function assertCanAccessReportCard(
   actor: ActorContext
 ): void {
   if (!isStaffReader(actor)) {
-    throw new ForbiddenError('Accès réservé au personnel et aux enseignants.');
+    throw new ForbiddenError('Accès réservé au personnel de l’établissement.');
   }
 }
 
@@ -706,34 +706,7 @@ export async function updateReportCard(
 
   const canManageAll = actor.permissions.includes('report_cards:manage');
   if (!canManageAll) {
-    if (!actor.roleCodes.includes('TEACHER')) {
-      throw new ForbiddenError('Modification non autorisée.');
-    }
-    if (input.honorMention !== undefined || input.councilRemark !== undefined) {
-      throw new ForbiddenError(
-        'Seule la direction peut modifier la mention ou l’appréciation générale du conseil.'
-      );
-    }
-    if (input.subjectRemarks && input.subjectRemarks.length > 0) {
-      const teacher = await gradeRepo.findTeacherByUserId(actor.id);
-      if (!teacher) {
-        throw new ForbiddenError('Compte enseignant non rattaché à une fiche professeur.');
-      }
-      const allowedSubjectIds = new Set<number>();
-      for (const s of detail.subjects) {
-        const ctx = await gradeRepo.findClassSubjectContext(s.classSubjectId);
-        if (ctx?.teacherId === teacher.id) {
-          allowedSubjectIds.add(s.classSubjectId);
-        }
-      }
-      for (const rem of input.subjectRemarks) {
-        if (!allowedSubjectIds.has(rem.classSubjectId)) {
-          throw new ForbiddenError(
-            'Vous ne pouvez rédiger une appréciation que dans vos matières affectées.'
-          );
-        }
-      }
-    }
+    throw new ForbiddenError('Modification non autorisée.');
   }
 
   await repo.updateReportCardFieldsAndRemarks(id, input);
@@ -910,7 +883,7 @@ export async function generateClassReportCardsPdf(
   actor: ActorContext
 ): Promise<{ buffer: Buffer; filename: string }> {
   if (!isStaffReader(actor)) {
-    throw new ForbiddenError('Accès réservé au personnel et aux enseignants.');
+    throw new ForbiddenError('Accès réservé au personnel de l’établissement.');
   }
 
   const [cls, term] = await Promise.all([

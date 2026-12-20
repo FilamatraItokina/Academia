@@ -11,6 +11,7 @@ import {
   students,
 } from '../../../db/schema.ts';
 import type {
+  AttendanceRecordItem,
   AttendanceStatus,
   ClassRollStudentItem,
   DailyAbsenteeItem,
@@ -89,10 +90,13 @@ export async function getDailyAttendanceSummary(
     let excusedCount = 0;
     let lateCount = 0;
 
+    const lateRows: typeof attendanceRows = [];
     const absentRows = attendanceRows.filter((row) => {
       if (row.status === 'PRESENT') presentCount++;
-      else if (row.status === 'LATE') lateCount++;
-      else if (row.status === 'ABSENT') {
+      else if (row.status === 'LATE') {
+        lateCount++;
+        lateRows.push(row);
+      } else if (row.status === 'ABSENT') {
         unjustifiedAbsentCount++;
         return true;
       } else if (row.status === 'EXCUSED') {
@@ -108,10 +112,12 @@ export async function getDailyAttendanceSummary(
         ? Math.round((absentCount / totalEnrolledStudents) * 1000) / 10
         : 0;
 
-    const absentStudentIds = absentRows.map((r) => r.studentId);
+    const impactedStudentIds = Array.from(
+      new Set([...absentRows.map((r) => r.studentId), ...lateRows.map((r) => r.studentId)])
+    );
     const guardianMap = new Map<number, { name: string; phone: string }>();
 
-    if (absentStudentIds.length > 0) {
+    if (impactedStudentIds.length > 0) {
       const guardianRows = await db
         .select({
           studentId: studentGuardians.studentId,
@@ -122,7 +128,7 @@ export async function getDailyAttendanceSummary(
         })
         .from(studentGuardians)
         .innerJoin(guardians, eq(studentGuardians.guardianId, guardians.id))
-        .where(inArray(studentGuardians.studentId, absentStudentIds))
+        .where(inArray(studentGuardians.studentId, impactedStudentIds))
         .orderBy(desc(studentGuardians.isPrimaryContact));
 
       for (const g of guardianRows) {
@@ -155,6 +161,27 @@ export async function getDailyAttendanceSummary(
       };
     });
 
+    const lateRecords: AttendanceRecordItem[] = lateRows.map((row) => {
+      const guardian = guardianMap.get(row.studentId);
+      return {
+        attendanceId: row.attendanceId,
+        studentId: row.studentId,
+        matricule: row.matricule,
+        firstName: row.firstName,
+        lastName: row.lastName,
+        classId: row.classId,
+        className: row.className,
+        levelName: row.levelName,
+        attendanceDate: date,
+        status: 'LATE',
+        isJustified: row.isJustified,
+        reason: row.reason,
+        primaryGuardianName: guardian?.name ?? null,
+        primaryGuardianPhone: guardian?.phone ?? null,
+        updatedAt: row.updatedAt.toISOString(),
+      };
+    });
+
     return {
       date,
       academicYearId: activeYear?.id ?? null,
@@ -168,11 +195,129 @@ export async function getDailyAttendanceSummary(
       lateCount,
       absenteeismRate,
       absentees,
+      lateRecords,
       lastUpdatedAt: new Date().toISOString(),
     };
   } catch (error) {
     console.error('Database query failed in getDailyAttendanceSummary:', error);
     throw new Error('Impossible de calculer le suivi des présences du jour.', { cause: error });
+  }
+}
+
+export async function listAttendanceRecords(params: {
+  startDate: string;
+  endDate: string;
+  classId?: number;
+  status: 'ALL' | 'INCIDENTS' | 'ABSENT' | 'EXCUSED' | 'LATE' | 'PRESENT';
+  search?: string;
+  limit: number;
+}): Promise<AttendanceRecordItem[]> {
+  try {
+    const conditions = [
+      gte(studentAttendances.attendanceDate, params.startDate),
+      lte(studentAttendances.attendanceDate, params.endDate),
+      eq(students.isArchived, false),
+    ];
+    if (params.classId) {
+      conditions.push(eq(studentAttendances.classId, params.classId));
+    }
+    if (params.status === 'INCIDENTS') {
+      conditions.push(inArray(studentAttendances.status, ['ABSENT', 'EXCUSED', 'LATE']));
+    } else if (params.status !== 'ALL') {
+      conditions.push(eq(studentAttendances.status, params.status));
+    }
+
+    const rows = await db
+      .select({
+        attendanceId: studentAttendances.id,
+        studentId: students.id,
+        matricule: students.matricule,
+        firstName: students.firstName,
+        lastName: students.lastName,
+        classId: classes.id,
+        className: classes.name,
+        levelName: levels.name,
+        attendanceDate: studentAttendances.attendanceDate,
+        status: studentAttendances.status,
+        isJustified: studentAttendances.isJustified,
+        reason: studentAttendances.reason,
+        updatedAt: studentAttendances.updatedAt,
+      })
+      .from(studentAttendances)
+      .innerJoin(students, eq(studentAttendances.studentId, students.id))
+      .innerJoin(classes, eq(studentAttendances.classId, classes.id))
+      .innerJoin(levels, eq(classes.levelId, levels.id))
+      .where(and(...conditions))
+      .orderBy(
+        desc(studentAttendances.attendanceDate),
+        asc(levels.orderIndex),
+        asc(classes.name),
+        asc(students.lastName),
+        asc(students.firstName)
+      )
+      .limit(params.limit * 2);
+
+    const searchTerm = params.search?.trim().toLowerCase() ?? '';
+    const filtered = searchTerm
+      ? rows.filter(
+          (r) =>
+            `${r.firstName} ${r.lastName}`.toLowerCase().includes(searchTerm) ||
+            `${r.lastName} ${r.firstName}`.toLowerCase().includes(searchTerm) ||
+            r.matricule.toLowerCase().includes(searchTerm) ||
+            r.className.toLowerCase().includes(searchTerm) ||
+            r.reason.toLowerCase().includes(searchTerm)
+        )
+      : rows;
+    const capped = filtered.slice(0, params.limit);
+
+    const studentIds = Array.from(new Set(capped.map((r) => r.studentId)));
+    const guardianMap = new Map<number, { name: string; phone: string }>();
+    if (studentIds.length > 0) {
+      const guardianRows = await db
+        .select({
+          studentId: studentGuardians.studentId,
+          firstName: guardians.firstName,
+          lastName: guardians.lastName,
+          phone: guardians.phone,
+          isPrimaryContact: studentGuardians.isPrimaryContact,
+        })
+        .from(studentGuardians)
+        .innerJoin(guardians, eq(studentGuardians.guardianId, guardians.id))
+        .where(inArray(studentGuardians.studentId, studentIds))
+        .orderBy(desc(studentGuardians.isPrimaryContact));
+      for (const g of guardianRows) {
+        if (!guardianMap.has(g.studentId)) {
+          guardianMap.set(g.studentId, {
+            name: `${g.firstName} ${g.lastName}`,
+            phone: g.phone,
+          });
+        }
+      }
+    }
+
+    return capped.map((row) => {
+      const guardian = guardianMap.get(row.studentId);
+      return {
+        attendanceId: row.attendanceId,
+        studentId: row.studentId,
+        matricule: row.matricule,
+        firstName: row.firstName,
+        lastName: row.lastName,
+        classId: row.classId,
+        className: row.className,
+        levelName: row.levelName,
+        attendanceDate: row.attendanceDate,
+        status: row.status as AttendanceStatus,
+        isJustified: row.isJustified,
+        reason: row.reason,
+        primaryGuardianName: guardian?.name ?? null,
+        primaryGuardianPhone: guardian?.phone ?? null,
+        updatedAt: row.updatedAt.toISOString(),
+      };
+    });
+  } catch (error) {
+    console.error('Database query failed in listAttendanceRecords:', error);
+    throw new Error('Impossible de charger l’historique des absences et retards.', { cause: error });
   }
 }
 

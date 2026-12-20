@@ -15,6 +15,7 @@ import {
 } from './client/services/offlineCache.ts';
 import { auth } from './lib/firebase.ts';
 import { AcademicYearsPage } from './client/features/academic-years/AcademicYearsPage.tsx';
+import { AttendancePage } from './client/features/attendance/AttendancePage.tsx';
 import { AuditLogsPage } from './client/features/audit/AuditLogsPage.tsx';
 import { LoginPage } from './client/features/auth/LoginPage.tsx';
 import { ClassesPage } from './client/features/classes/ClassesPage.tsx';
@@ -124,6 +125,14 @@ function AppRoutes() {
         element={
           <ProtectedRoute permission="students:read">
             <StudentsPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/attendance"
+        element={
+          <ProtectedRoute permission="attendance:read">
+            <AttendancePage />
           </ProtectedRoute>
         }
       />

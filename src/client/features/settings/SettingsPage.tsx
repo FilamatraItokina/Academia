@@ -37,7 +37,7 @@ import { fileToResizedIconDataUrl } from '../../utils/imageUpload.ts';
 const settingsFormSchema = z.object({
   schoolName: z.string().trim().min(2, 'Nom de l’établissement requis.').max(140),
   schoolType: z.enum(['COLLEGE', 'LYCEE', 'LYCEE_COLLEGE']),
-  academicSystem: z.enum(['TRIMESTER', 'SEMESTER']),
+  academicSystem: z.enum(['TRIMESTER', 'SEMESTER', 'BIMESTER']),
   gradingScale: z.number().int().min(10).max(100),
   currency: z.string().trim().min(3).max(6),
   address: z.string().trim().max(250),
@@ -279,6 +279,7 @@ export function SettingsPage() {
                   >
                     <option value="TRIMESTER">Trimestres (3 périodes / an)</option>
                     <option value="SEMESTER">Semestres (2 périodes / an)</option>
+                    <option value="BIMESTER">Bimestres (périodes de 2 mois)</option>
                   </select>
                 </div>
 

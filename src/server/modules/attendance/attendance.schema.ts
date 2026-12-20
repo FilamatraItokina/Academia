@@ -49,9 +49,21 @@ export const classAnalyticsQuerySchema = z.object({
   academicYearId: z.coerce.number().int().positive().optional(),
 });
 
+export const attendanceRecordsQuerySchema = z.object({
+  startDate: z.string().regex(isoDateRegex, 'Date de début invalide (AAAA-MM-JJ).').optional(),
+  endDate: z.string().regex(isoDateRegex, 'Date de fin invalide (AAAA-MM-JJ).').optional(),
+  classId: z.coerce.number().int().positive().optional(),
+  status: z
+    .enum(['ALL', 'INCIDENTS', 'ABSENT', 'EXCUSED', 'LATE', 'PRESENT'])
+    .default('INCIDENTS'),
+  search: z.string().trim().max(120).optional(),
+  limit: z.coerce.number().int().min(1).max(300).default(150),
+});
+
 export type DailySummaryQuery = z.infer<typeof dailySummaryQuerySchema>;
 export type ClassRollQuery = z.infer<typeof classRollQuerySchema>;
 export type BulkMarkAttendanceInput = z.infer<typeof bulkMarkAttendanceSchema>;
 export type UpdateAttendanceInput = z.infer<typeof updateAttendanceSchema>;
 export type ClassAnalyticsQuery = z.infer<typeof classAnalyticsQuerySchema>;
+export type AttendanceRecordsQuery = z.infer<typeof attendanceRecordsQuerySchema>;
 

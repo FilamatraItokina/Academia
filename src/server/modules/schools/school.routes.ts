@@ -89,7 +89,7 @@ const registerSchoolSchema = z.object({
   appName: z.string().trim().max(60, 'Le nom de l’application doit faire au maximum 60 caractères.').default(''),
   appIconUrl: appIconUrlSchema,
   schoolType: z.enum(['COLLEGE', 'LYCEE', 'LYCEE_COLLEGE']).default('LYCEE_COLLEGE'),
-  academicSystem: z.enum(['TRIMESTER', 'SEMESTER']).default('TRIMESTER'),
+  academicSystem: z.enum(['TRIMESTER', 'SEMESTER', 'BIMESTER']).default('TRIMESTER'),
   gradingScale: z.coerce.number().int().min(10).max(100).default(20),
   currency: z.string().trim().min(3).max(6).default('EUR'),
   address: z.string().trim().max(250).default(''),

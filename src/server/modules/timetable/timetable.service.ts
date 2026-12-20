@@ -39,7 +39,7 @@ interface ActorContext {
   ipAddress?: string;
 }
 
-const STAFF_ROLES = new Set(['ADMIN', 'PRINCIPAL', 'SECRETARY', 'TEACHER', 'SUPERVISOR']);
+const STAFF_ROLES = new Set(['ADMIN', 'PRINCIPAL', 'SECRETARY', 'SUPERVISOR']);
 
 export function isStaffOrTeacherRole(roleCodes: string[]): boolean {
   return roleCodes.some((code) => STAFF_ROLES.has(code));
@@ -320,46 +320,12 @@ export async function getClassroomTimetable(
 }
 
 export async function getMyTimetable(
-  query: MyTimetableQuery,
-  actor: ActorContext
+  _query: MyTimetableQuery,
+  _actor: ActorContext
 ): Promise<MyTimetableResponse> {
-  // Check teacher profile first if user is a TEACHER and not explicitly querying a student
-  if (actor.roleCodes.includes('TEACHER') && !query.studentId) {
-    const teacherRef = await gradeRepo.findTeacherByUserId(actor.id);
-    if (teacherRef) {
-      const teacher = await teacherRepo.findTeacherById(teacherRef.id);
-      if (teacher) {
-        const selectedYear = await resolveSelectedAcademicYear(query.academicYearId);
-        const slots = selectedYear
-          ? await repo.findTimetableSlotsByTeacherId(teacher.id, selectedYear.id)
-          : [];
-        return {
-          mode: 'TEACHER',
-          students: [],
-          selectedStudentId: null,
-          teacherInfo: {
-            id: teacher.id,
-            employeeCode: teacher.employeeCode,
-            fullName: `${teacher.lastName} ${teacher.firstName}`,
-            specialty: teacher.specialty,
-          },
-          classInfo: null,
-          academicYear: selectedYear
-            ? {
-                id: selectedYear.id,
-                name: selectedYear.name,
-                status: selectedYear.status,
-              }
-            : null,
-          slots,
-          allocations: [],
-          totalPlannedHours: sumPlannedHours(slots),
-        };
-      }
-    }
-  }
-
-  throw new ForbiddenError('L’emploi du temps personnel est réservé aux enseignants.');
+  throw new ForbiddenError(
+    'L’emploi du temps personnel n’est plus disponible. Utilisez la vue par classe, enseignant ou salle.'
+  );
 }
 
 export async function createTimetableSlot(

@@ -45,7 +45,7 @@ export function suggestNextAcademicYearName(currentName: string): string {
 export function generatePeriodsForYear(
   startDate: string,
   endDate: string,
-  mode: 'TRIMESTER' | 'SEMESTER' | 'NONE'
+  mode: 'TRIMESTER' | 'SEMESTER' | 'BIMESTER' | 'NONE'
 ): Array<{
   name: string;
   termType: TermType;
@@ -55,12 +55,25 @@ export function generatePeriodsForYear(
   isCurrent: boolean;
 }> {
   if (mode === 'NONE') return [];
-  const count = mode === 'TRIMESTER' ? 3 : 2;
-  const label = mode === 'TRIMESTER' ? 'Trimestre' : 'Semestre';
 
   const startMs = Date.parse(`${startDate}T00:00:00Z`);
   const endMs = Date.parse(`${endDate}T00:00:00Z`);
-  const totalDays = Math.max(count, Math.round((endMs - startMs) / 86400000));
+  const rawDays = Math.max(1, Math.round((endMs - startMs) / 86400000));
+  const count =
+    mode === 'TRIMESTER'
+      ? 3
+      : mode === 'SEMESTER'
+        ? 2
+        : rawDays >= 330
+          ? 6
+          : 5;
+  const label =
+    mode === 'TRIMESTER'
+      ? 'Trimestre'
+      : mode === 'SEMESTER'
+        ? 'Semestre'
+        : 'Bimestre';
+  const totalDays = Math.max(count, rawDays);
   const sliceDays = Math.floor(totalDays / count);
 
   const periods: Array<{
@@ -350,7 +363,7 @@ export async function duplicateAcademicYear(
         const clampedEnd = shiftedEnd > input.endDate ? input.endDate : shiftedEnd;
         if (clampedStart >= clampedEnd) {
           throw new ValidationError(
-            `Impossible de transposer automatiquement la période « ${t.name} » dans les dates choisies. Choisissez une génération en trimestres ou semestres.`
+            `Impossible de transposer automatiquement la période « ${t.name} » dans les dates choisies. Choisissez une génération en trimestres, semestres ou bimestres.`
           );
         }
         return {

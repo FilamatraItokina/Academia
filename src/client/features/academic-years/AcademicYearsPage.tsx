@@ -36,7 +36,7 @@ const yearFormSchema = z
     name: z.string().trim().min(4, 'Libellé requis (ex: 2026-2027).').max(40),
     startDate: z.string().min(10, 'Date de début requise.'),
     endDate: z.string().min(10, 'Date de fin requise.'),
-    autoGeneratePeriods: z.enum(['TRIMESTER', 'SEMESTER', 'NONE']),
+    autoGeneratePeriods: z.enum(['TRIMESTER', 'SEMESTER', 'BIMESTER', 'NONE']),
   })
   .refine((d) => d.startDate < d.endDate, {
     message: 'La date de fin doit être postérieure à la date de début.',
@@ -48,7 +48,7 @@ type YearFormValues = z.infer<typeof yearFormSchema>;
 const termFormSchema = z
   .object({
     name: z.string().trim().min(2, 'Nom requis.').max(60),
-    termType: z.enum(['TRIMESTER', 'SEMESTER']),
+    termType: z.enum(['TRIMESTER', 'SEMESTER', 'BIMESTER']),
     orderIndex: z.number().int().min(1).max(6),
     startDate: z.string().min(10, 'Date de début requise.'),
     endDate: z.string().min(10, 'Date de fin requise.'),
@@ -65,7 +65,7 @@ const duplicateFormSchema = z
     name: z.string().trim().min(4, 'Libellé requis (ex: 2027-2028).').max(40),
     startDate: z.string().min(10, 'Date de rentrée requise.'),
     endDate: z.string().min(10, 'Date de fin requise.'),
-    periodMode: z.enum(['COPY_SHIFTED', 'TRIMESTER', 'SEMESTER', 'NONE']),
+    periodMode: z.enum(['COPY_SHIFTED', 'TRIMESTER', 'SEMESTER', 'BIMESTER', 'NONE']),
     copyClasses: z.boolean(),
     copyCurriculum: z.boolean(),
   })
@@ -247,7 +247,7 @@ export function AcademicYearsPage() {
   const [duplicateSourceYear, setDuplicateSourceYear] = useState<AcademicYearItem | null>(null);
 
   const [generateTermsYear, setGenerateTermsYear] = useState<AcademicYearItem | null>(null);
-  const [generateMode, setGenerateMode] = useState<'TRIMESTER' | 'SEMESTER'>('TRIMESTER');
+  const [generateMode, setGenerateMode] = useState<'TRIMESTER' | 'SEMESTER' | 'BIMESTER'>('TRIMESTER');
   const [generateReplaceExisting, setGenerateReplaceExisting] = useState(false);
 
   const [confirmAction, setConfirmAction] = useState<{
@@ -337,7 +337,7 @@ export function AcademicYearsPage() {
     const inferredType = year.terms[0]?.termType ?? 'TRIMESTER';
     const lastTermEnd = year.terms[year.terms.length - 1]?.endDate;
     termForm.reset({
-      name: `${inferredType === 'SEMESTER' ? 'Semestre' : 'Trimestre'} ${nextOrder}`,
+      name: `${inferredType === 'SEMESTER' ? 'Semestre' : inferredType === 'BIMESTER' ? 'Bimestre' : 'Trimestre'} ${nextOrder}`,
       termType: inferredType,
       orderIndex: nextOrder,
       startDate: lastTermEnd && lastTermEnd < year.endDate ? lastTermEnd : year.startDate,
@@ -899,7 +899,7 @@ export function AcademicYearsPage() {
                                     {term.name}
                                   </span>
                                   <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                                    ({term.termType === 'SEMESTER' ? 'Semestre' : 'Trimestre'})
+                                    ({term.termType === 'SEMESTER' ? 'Semestre' : term.termType === 'BIMESTER' ? 'Bimestre' : 'Trimestre'})
                                   </span>
                                 </div>
                                 <p className="mt-0.5 text-xs font-mono text-slate-600 dark:text-slate-400 tabular-nums">
@@ -983,7 +983,7 @@ export function AcademicYearsPage() {
                                   {term.name}
                                 </td>
                                 <td className="py-2.5 px-5 text-xs text-slate-600 dark:text-slate-400">
-                                  {term.termType === 'SEMESTER' ? 'Semestre' : 'Trimestre'}
+                                  {term.termType === 'SEMESTER' ? 'Semestre' : term.termType === 'BIMESTER' ? 'Bimestre' : 'Trimestre'}
                                 </td>
                                 <td className="py-2.5 px-5 text-xs font-mono text-slate-600 dark:text-slate-400 tabular-nums">
                                   {formatDisplayDate(term.startDate)} → {formatDisplayDate(term.endDate)}
@@ -1140,6 +1140,7 @@ export function AcademicYearsPage() {
                   >
                     <option value="TRIMESTER">3 Trimestres automatiques</option>
                     <option value="SEMESTER">2 Semestres automatiques</option>
+                    <option value="BIMESTER">Bimestres automatiques (2 mois)</option>
                     <option value="NONE">Aucune (configurer manuellement)</option>
                   </select>
                 </div>
@@ -1228,6 +1229,7 @@ export function AcademicYearsPage() {
                 >
                   <option value="TRIMESTER">Trimestre</option>
                   <option value="SEMESTER">Semestre</option>
+                  <option value="BIMESTER">Bimestre (2 mois)</option>
                 </select>
               </div>
 
@@ -1559,6 +1561,7 @@ export function AcademicYearsPage() {
                   </option>
                   <option value="TRIMESTER">Générer 3 Trimestres équilibrés</option>
                   <option value="SEMESTER">Générer 2 Semestres équilibrés</option>
+                  <option value="BIMESTER">Générer des Bimestres (2 mois)</option>
                   <option value="NONE">Aucune période</option>
                 </select>
               </div>
@@ -1645,11 +1648,12 @@ export function AcademicYearsPage() {
                 </label>
                 <select
                   value={generateMode}
-                  onChange={(e) => setGenerateMode(e.target.value as 'TRIMESTER' | 'SEMESTER')}
+                  onChange={(e) => setGenerateMode(e.target.value as 'TRIMESTER' | 'SEMESTER' | 'BIMESTER')}
                   className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-[#161D29] text-slate-900 dark:text-slate-100 border border-[#DFDBD0] dark:border-[#252E3F] rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 >
                   <option value="TRIMESTER">3 Trimestres (Trimestre 1, 2 et 3)</option>
                   <option value="SEMESTER">2 Semestres (Semestre 1 et 2)</option>
+                  <option value="BIMESTER">Bimestres (périodes de 2 mois)</option>
                 </select>
               </div>
 

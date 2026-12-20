@@ -38,6 +38,10 @@ function shortenTermLabel(termName: string, index: number): string {
     const m = termName.match(/\d+/);
     return m ? `S${m[0]}` : `S${index + 1}`;
   }
+  if (lower.includes('bimestre')) {
+    const m = termName.match(/\d+/);
+    return m ? `B${m[0]}` : `B${index + 1}`;
+  }
   return termName.length > 10 ? `${termName.slice(0, 9)}.` : termName;
 }
 
@@ -535,37 +539,85 @@ function drawReportCardHalf(
     .lineWidth(0.6)
     .stroke();
 
-  const third = innerW / 3;
-  doc.fillColor('#64748B').font('Helvetica').fontSize(5.6);
-  doc.text('MOYENNE GÉNÉRALE', leftX + 8, y + 6);
-  doc.text(`MOYENNE ${cohortText.toUpperCase()}`.slice(0, 26), leftX + third + 8, y + 6);
-  doc.text('RANG NIVEAU', leftX + third * 2 + 8, y + 6);
+  const kW1 = 98;
+  const kW2 = 96;
+  const kW3 = 92;
+  const kW4 = innerW - kW1 - kW2 - kW3;
+  const kX1 = leftX;
+  const kX2 = kX1 + kW1;
+  const kX3 = kX2 + kW2;
+  const kX4 = kX3 + kW3;
+
+  // Vertical subtle dividers between KPI cells
+  for (const dx of [kX2, kX3, kX4]) {
+    doc
+      .moveTo(dx, y + 4)
+      .lineTo(dx, y + kpiH - 4)
+      .strokeColor('#CBD5E1')
+      .lineWidth(0.4)
+      .stroke();
+  }
+
+  doc.fillColor('#64748B').font('Helvetica').fontSize(5.4);
+  doc.text('MOYENNE GÉNÉRALE', kX1 + 6, y + 6, { width: kW1 - 10, lineBreak: false });
+  doc.text(`MOY. ${cohortText.toUpperCase()}`.slice(0, 22), kX2 + 6, y + 6, {
+    width: kW2 - 10,
+    lineBreak: false,
+  });
+  doc.text('RANG NIVEAU', kX3 + 6, y + 6, { width: kW3 - 10, lineBreak: false });
+  doc.text('ABS. / RETARDS', kX4 + 6, y + 6, { width: kW4 - 10, lineBreak: false });
 
   const cohortAvg = detail.cohortAverage ?? detail.classAverage;
-  doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(10.5);
+  doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(9.5);
   doc.text(
     detail.generalAverage !== null ? `${detail.generalAverage.toFixed(2)} / 20` : '—',
-    leftX + 8,
-    y + 16
-  );
-  doc.text(cohortAvg !== null ? `${cohortAvg.toFixed(2)} / 20` : '—', leftX + third + 8, y + 16);
-  doc.fontSize(9).text(
-    detail.rank !== null ? `${detail.rank}e / ${detail.totalStudents}` : 'Non classé',
-    leftX + third * 2 + 8,
+    kX1 + 6,
     y + 16,
-    { width: third - 12, lineBreak: false }
+    { width: kW1 - 10, lineBreak: false }
   );
+  doc.text(
+    cohortAvg !== null ? `${cohortAvg.toFixed(2)} / 20` : '—',
+    kX2 + 6,
+    y + 16,
+    { width: kW2 - 10, lineBreak: false }
+  );
+  doc.fontSize(8.8).text(
+    detail.rank !== null ? `${detail.rank}e / ${detail.totalStudents}` : 'Non classé',
+    kX3 + 6,
+    y + 16.5,
+    { width: kW3 - 10, lineBreak: false }
+  );
+  doc
+    .fillColor(detail.absencesCount > 0 || detail.latesCount > 0 ? '#9A3412' : '#0F172A')
+    .font('Helvetica-Bold')
+    .fontSize(8)
+    .text(
+      `${detail.absencesCount} abs. · ${detail.latesCount} ret.`,
+      kX4 + 6,
+      y + 17,
+      { width: kW4 - 10, lineBreak: false }
+    );
   if (detail.honorMention) {
     doc
       .fillColor('#4338CA')
       .font('Helvetica-Bold')
-      .fontSize(5.8)
-      .text(detail.honorMention, leftX + third * 2 + 8, y + 28, {
-        width: third - 12,
+      .fontSize(5.4)
+      .text(detail.honorMention, kX3 + 6, y + 28, {
+        width: kW3 - 10,
         ellipsis: true,
         lineBreak: false,
       });
   }
+  doc
+    .fillColor('#64748B')
+    .font('Helvetica')
+    .fontSize(5.2)
+    .text(
+      `${detail.absencesCount === 0 && detail.latesCount === 0 ? 'Assidu(e)' : 'Période en cours'}`,
+      kX4 + 6,
+      y + 28,
+      { width: kW4 - 10, lineBreak: false }
+    );
 
   y += kpiH + 7;
 
@@ -737,7 +789,15 @@ function drawAnnualSummaryHalf(
     .text('SYNTHÈSE DES PÉRIODES DE L’ANNÉE', leftX, y);
   y += 11;
 
-  const pCols = { period: 112, stu: 52, coh: 52, rank: 64, abs: 48, mention: innerW - 112 - 52 - 52 - 64 - 48 };
+  const pCols = {
+    period: 98,
+    stu: 43,
+    coh: 43,
+    rank: 54,
+    abs: 34,
+    late: 34,
+    mention: innerW - 98 - 43 - 43 - 54 - 34 - 34,
+  };
   doc
     .rect(leftX, y, innerW, 17)
     .fillColor('#F1F5F9')
@@ -745,7 +805,7 @@ function drawAnnualSummaryHalf(
     .strokeColor('#CBD5E1')
     .lineWidth(0.5)
     .stroke();
-  doc.fillColor('#334155').font('Helvetica-Bold').fontSize(6.2);
+  doc.fillColor('#334155').font('Helvetica-Bold').fontSize(6);
   doc.text('Période', leftX + 6, y + 5, { width: pCols.period - 8 });
   doc.text('Élève', leftX + pCols.period, y + 5, { width: pCols.stu - 4, align: 'right' });
   doc.text('Niveau', leftX + pCols.period + pCols.stu, y + 5, {
@@ -760,16 +820,24 @@ function drawAnnualSummaryHalf(
     width: pCols.abs,
     align: 'center',
   });
+  doc.text('Ret.', leftX + pCols.period + pCols.stu + pCols.coh + pCols.rank + pCols.abs, y + 5, {
+    width: pCols.late,
+    align: 'center',
+  });
   doc.text(
     'Mention',
-    leftX + pCols.period + pCols.stu + pCols.coh + pCols.rank + pCols.abs + 4,
+    leftX + pCols.period + pCols.stu + pCols.coh + pCols.rank + pCols.abs + pCols.late + 4,
     y + 5,
     { width: pCols.mention - 6 }
   );
   y += 17;
 
+  const totalAbsences = summary.periods.reduce((acc, p) => acc + p.absencesCount, 0);
+  const totalLates = summary.periods.reduce((acc, p) => acc + p.latesCount, 0);
+  const rowH = summary.periods.length > 4 ? 14 : 16.5;
+  const rowTextOffset = (rowH - 6.2) / 2 - 0.5;
+
   summary.periods.forEach((p, idx) => {
-    const rowH = 18;
     if (idx % 2 === 1) {
       doc.rect(leftX, y, innerW, rowH).fillColor('#F8FAFC').fill();
     }
@@ -778,59 +846,114 @@ function drawAnnualSummaryHalf(
     doc
       .fillColor('#0F172A')
       .font('Helvetica-Bold')
-      .fontSize(6.5)
-      .text(p.termName, leftX + 6, y + 5.5, { width: pCols.period - 8, ellipsis: true, lineBreak: false });
+      .fontSize(6.2)
+      .text(p.termName, leftX + 6, y + rowTextOffset, {
+        width: pCols.period - 8,
+        ellipsis: true,
+        lineBreak: false,
+      });
     doc
       .fillColor(p.studentAverage !== null && p.studentAverage < 10 ? '#B91C1C' : '#0F172A')
       .font('Helvetica-Bold')
-      .fontSize(6.7)
-      .text(p.studentAverage !== null ? p.studentAverage.toFixed(2) : '—', leftX + pCols.period, y + 5.5, {
+      .fontSize(6.3)
+      .text(p.studentAverage !== null ? p.studentAverage.toFixed(2) : '—', leftX + pCols.period, y + rowTextOffset, {
         width: pCols.stu - 4,
         align: 'right',
       });
     doc
       .fillColor('#64748B')
       .font('Helvetica')
-      .fontSize(6.5)
+      .fontSize(6.1)
       .text(
         p.cohortAverage !== null ? p.cohortAverage.toFixed(2) : '—',
         leftX + pCols.period + pCols.stu,
-        y + 5.5,
+        y + rowTextOffset,
         { width: pCols.coh - 4, align: 'right' }
       );
     doc
       .fillColor('#334155')
       .font('Helvetica')
-      .fontSize(6.5)
+      .fontSize(6.1)
       .text(
         p.rank !== null ? `${p.rank}e / ${p.totalStudents}` : '—',
         leftX + pCols.period + pCols.stu + pCols.coh,
-        y + 5.5,
+        y + rowTextOffset,
         { width: pCols.rank, align: 'center' }
       );
     doc
-      .fillColor('#475569')
-      .font('Helvetica')
-      .fontSize(6.5)
-      .text(String(p.absencesCount), leftX + pCols.period + pCols.stu + pCols.coh + pCols.rank, y + 5.5, {
+      .fillColor(p.absencesCount > 0 ? '#9A3412' : '#475569')
+      .font(p.absencesCount > 0 ? 'Helvetica-Bold' : 'Helvetica')
+      .fontSize(6.1)
+      .text(String(p.absencesCount), leftX + pCols.period + pCols.stu + pCols.coh + pCols.rank, y + rowTextOffset, {
         width: pCols.abs,
         align: 'center',
       });
     doc
+      .fillColor(p.latesCount > 0 ? '#92400E' : '#475569')
+      .font(p.latesCount > 0 ? 'Helvetica-Bold' : 'Helvetica')
+      .fontSize(6.1)
+      .text(
+        String(p.latesCount),
+        leftX + pCols.period + pCols.stu + pCols.coh + pCols.rank + pCols.abs,
+        y + rowTextOffset,
+        { width: pCols.late, align: 'center' }
+      );
+    doc
       .fillColor('#334155')
       .font('Helvetica')
-      .fontSize(5.8)
+      .fontSize(5.5)
       .text(
         p.honorMention || '—',
-        leftX + pCols.period + pCols.stu + pCols.coh + pCols.rank + pCols.abs + 4,
-        y + 5.8,
+        leftX + pCols.period + pCols.stu + pCols.coh + pCols.rank + pCols.abs + pCols.late + 4,
+        y + rowTextOffset + 0.3,
         { width: pCols.mention - 6, ellipsis: true, lineBreak: false }
       );
     y += rowH;
   });
 
+  // Total annuel assiduité row
+  const totH = 15;
+  doc.rect(leftX, y, innerW, totH).fillColor('#F1F5F9').fill().strokeColor('#CBD5E1').lineWidth(0.5).stroke();
+  doc
+    .fillColor('#0F172A')
+    .font('Helvetica-Bold')
+    .fontSize(6)
+    .text('TOTAL ANNUEL ASSIDUITÉ', leftX + 6, y + 4.3, {
+      width: pCols.period + pCols.stu + pCols.coh + pCols.rank - 8,
+      lineBreak: false,
+    });
+  doc
+    .fillColor(totalAbsences > 0 ? '#9A3412' : '#0F172A')
+    .font('Helvetica-Bold')
+    .fontSize(6.2)
+    .text(String(totalAbsences), leftX + pCols.period + pCols.stu + pCols.coh + pCols.rank, y + 4.3, {
+      width: pCols.abs,
+      align: 'center',
+    });
+  doc
+    .fillColor(totalLates > 0 ? '#92400E' : '#0F172A')
+    .font('Helvetica-Bold')
+    .fontSize(6.2)
+    .text(
+      String(totalLates),
+      leftX + pCols.period + pCols.stu + pCols.coh + pCols.rank + pCols.abs,
+      y + 4.3,
+      { width: pCols.late, align: 'center' }
+    );
+  doc
+    .fillColor('#475569')
+    .font('Helvetica')
+    .fontSize(5.5)
+    .text(
+      `${totalAbsences} abs. · ${totalLates} ret.`,
+      leftX + pCols.period + pCols.stu + pCols.coh + pCols.rank + pCols.abs + pCols.late + 4,
+      y + 4.6,
+      { width: pCols.mention - 6, ellipsis: true, lineBreak: false }
+    );
+  y += totH;
+
   // 3. Annual KPI Banner
-  y += 10;
+  y += 8;
   const kpiH = 44;
   doc
     .rect(leftX, y, innerW, kpiH)
@@ -871,7 +994,7 @@ function drawAnnualSummaryHalf(
       .text(summary.annualHonorMention, leftX + 8, y + 33, { width: innerW - 16 });
   }
 
-  y += kpiH + 10;
+  y += kpiH + 8;
 
   // 4. Large Progression Vector Chart
   const chartPts =
@@ -893,10 +1016,10 @@ function drawAnnualSummaryHalf(
     leftX,
     y,
     innerW,
-    94,
+    88,
     'ÉVOLUTION DE LA MOYENNE SUR L’ANNÉE'
   );
-  y += 104;
+  y += 96;
 
   // 5. Subject-by-subject Annual Summary Table
   doc

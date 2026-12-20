@@ -81,7 +81,7 @@ export function LoginPage() {
   const [schoolType, setSchoolType] = useState<'COLLEGE' | 'LYCEE' | 'LYCEE_COLLEGE'>(
     'LYCEE_COLLEGE'
   );
-  const [academicSystem, setAcademicSystem] = useState<'TRIMESTER' | 'SEMESTER'>('TRIMESTER');
+  const [academicSystem, setAcademicSystem] = useState<'TRIMESTER' | 'SEMESTER' | 'BIMESTER'>('TRIMESTER');
   const [gradingScale, setGradingScale] = useState(20);
   const [currency, setCurrency] = useState('EUR');
   const [schoolEmail, setSchoolEmail] = useState('');
@@ -589,12 +589,13 @@ export function LoginPage() {
                       <select
                         value={academicSystem}
                         onChange={(e) =>
-                          setAcademicSystem(e.target.value as 'TRIMESTER' | 'SEMESTER')
+                          setAcademicSystem(e.target.value as 'TRIMESTER' | 'SEMESTER' | 'BIMESTER')
                         }
                         className={INPUT_CLASS}
                       >
                         <option value="TRIMESTER">Trimestres (3)</option>
                         <option value="SEMESTER">Semestres (2)</option>
+                        <option value="BIMESTER">Bimestres (2 mois)</option>
                       </select>
                     </div>
                   </div>

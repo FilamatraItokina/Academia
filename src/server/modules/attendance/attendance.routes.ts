@@ -3,7 +3,10 @@ import { requireAuth, requirePermission } from '../../middleware/auth.ts';
 import { ValidationError } from '../../shared/errors.ts';
 import { onAttendanceChanged } from './attendance.events.ts';
 import {
+  attendanceRecordsQuerySchema,
+  bulkMarkAttendanceSchema,
   classAnalyticsQuerySchema,
+  classRollQuerySchema,
   dailySummaryQuerySchema,
   updateAttendanceSchema,
 } from './attendance.schema.ts';
@@ -113,6 +116,67 @@ attendanceRouter.get(
         req.currentUser!.roles.map((r) => r.code)
       );
       res.json(analytics);
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+attendanceRouter.get(
+  '/roll',
+  requireAuth,
+  requirePermission('attendance:read'),
+  requirePermission('students:read'),
+  async (req, res, next) => {
+    try {
+      const parsed = classRollQuerySchema.safeParse(req.query);
+      if (!parsed.success) {
+        throw new ValidationError('Paramètres de feuille d’appel invalides.', parsed.error.flatten());
+      }
+      const roll = await service.getClassRoll(parsed.data);
+      res.json(roll);
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+attendanceRouter.post(
+  '/bulk',
+  requireAuth,
+  requirePermission('attendance:write'),
+  requirePermission('students:read'),
+  async (req, res, next) => {
+    try {
+      const parsed = bulkMarkAttendanceSchema.safeParse(req.body);
+      if (!parsed.success) {
+        throw new ValidationError('Données d’appel invalides.', parsed.error.flatten());
+      }
+      const result = await service.saveBulkAttendance(parsed.data, {
+        id: req.currentUser!.id,
+        email: req.currentUser!.email,
+        ipAddress: req.ip,
+      });
+      res.status(200).json(result);
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+attendanceRouter.get(
+  '/records',
+  requireAuth,
+  requirePermission('attendance:read'),
+  requirePermission('students:read'),
+  async (req, res, next) => {
+    try {
+      const parsed = attendanceRecordsQuerySchema.safeParse(req.query);
+      if (!parsed.success) {
+        throw new ValidationError('Filtres d’historique invalides.', parsed.error.flatten());
+      }
+      const records = await service.listAttendanceRecords(parsed.data);
+      res.json(records);
     } catch (error) {
       next(error);
     }

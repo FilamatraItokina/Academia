@@ -12,7 +12,7 @@ export interface SchoolSummary {
   appName: string;
   appIconUrl: string;
   schoolType: 'COLLEGE' | 'LYCEE' | 'LYCEE_COLLEGE' | string;
-  academicSystem: 'TRIMESTER' | 'SEMESTER' | string;
+  academicSystem: 'TRIMESTER' | 'SEMESTER' | 'BIMESTER' | string;
   gradingScale: number;
   currency: string;
   address: string;
@@ -55,7 +55,7 @@ export interface SchoolSettings {
   id: number;
   schoolName: string;
   schoolType: 'COLLEGE' | 'LYCEE' | 'LYCEE_COLLEGE';
-  academicSystem: 'TRIMESTER' | 'SEMESTER';
+  academicSystem: 'TRIMESTER' | 'SEMESTER' | 'BIMESTER';
   gradingScale: number;
   currency: string;
   address: string;
@@ -87,7 +87,7 @@ export interface PaginatedResponse<T> {
 }
 
 export type AcademicYearStatus = 'DRAFT' | 'ACTIVE' | 'CLOSED';
-export type TermType = 'TRIMESTER' | 'SEMESTER';
+export type TermType = 'TRIMESTER' | 'SEMESTER' | 'BIMESTER';
 
 export interface TermItem {
   id: number;
@@ -312,6 +312,24 @@ export interface DailyAbsenteeItem {
   updatedAt: string;
 }
 
+export interface AttendanceRecordItem {
+  attendanceId: number;
+  studentId: number;
+  matricule: string;
+  firstName: string;
+  lastName: string;
+  classId: number;
+  className: string;
+  levelName: string;
+  attendanceDate: string;
+  status: AttendanceStatus;
+  isJustified: boolean;
+  reason: string;
+  primaryGuardianName: string | null;
+  primaryGuardianPhone: string | null;
+  updatedAt: string;
+}
+
 export interface DailyAttendanceSummary {
   date: string;
   academicYearId: number | null;
@@ -325,6 +343,7 @@ export interface DailyAttendanceSummary {
   lateCount: number;
   absenteeismRate: number;
   absentees: DailyAbsenteeItem[];
+  lateRecords: AttendanceRecordItem[];
   lastUpdatedAt: string;
 }
 

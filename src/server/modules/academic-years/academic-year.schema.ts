@@ -7,7 +7,7 @@ export const createAcademicYearSchema = z
     name: z.string().trim().min(4, 'Libellé requis (ex: 2026-2027).').max(40),
     startDate: z.string().regex(isoDateRegex, 'Date de début invalide (AAAA-MM-JJ).'),
     endDate: z.string().regex(isoDateRegex, 'Date de fin invalide (AAAA-MM-JJ).'),
-    autoGeneratePeriods: z.enum(['TRIMESTER', 'SEMESTER', 'NONE']).default('TRIMESTER'),
+    autoGeneratePeriods: z.enum(['TRIMESTER', 'SEMESTER', 'BIMESTER', 'NONE']).default('TRIMESTER'),
   })
   .refine((data) => data.startDate < data.endDate, {
     message: 'La date de fin doit être postérieure à la date de début.',
@@ -42,7 +42,7 @@ export const duplicateAcademicYearSchema = z
     name: z.string().trim().min(4, 'Libellé requis (ex: 2027-2028).').max(40),
     startDate: z.string().regex(isoDateRegex, 'Date de début invalide (AAAA-MM-JJ).'),
     endDate: z.string().regex(isoDateRegex, 'Date de fin invalide (AAAA-MM-JJ).'),
-    periodMode: z.enum(['COPY_SHIFTED', 'TRIMESTER', 'SEMESTER', 'NONE']).default('COPY_SHIFTED'),
+    periodMode: z.enum(['COPY_SHIFTED', 'TRIMESTER', 'SEMESTER', 'BIMESTER', 'NONE']).default('COPY_SHIFTED'),
     copyClasses: z.boolean().default(true),
     copyCurriculum: z.boolean().default(true),
   })
@@ -52,14 +52,14 @@ export const duplicateAcademicYearSchema = z
   });
 
 export const generateTermsSchema = z.object({
-  mode: z.enum(['TRIMESTER', 'SEMESTER']),
+  mode: z.enum(['TRIMESTER', 'SEMESTER', 'BIMESTER']),
   replaceExisting: z.boolean().default(false),
 });
 
 export const createTermSchema = z
   .object({
     name: z.string().trim().min(2, 'Nom de période requis.').max(60),
-    termType: z.enum(['TRIMESTER', 'SEMESTER']).default('TRIMESTER'),
+    termType: z.enum(['TRIMESTER', 'SEMESTER', 'BIMESTER']).default('TRIMESTER'),
     orderIndex: z.number().int().min(1).max(6),
     startDate: z.string().regex(isoDateRegex, 'Date de début invalide.'),
     endDate: z.string().regex(isoDateRegex, 'Date de fin invalide.'),
@@ -72,7 +72,7 @@ export const createTermSchema = z
 export const updateTermSchema = z
   .object({
     name: z.string().trim().min(2).max(60).optional(),
-    termType: z.enum(['TRIMESTER', 'SEMESTER']).optional(),
+    termType: z.enum(['TRIMESTER', 'SEMESTER', 'BIMESTER']).optional(),
     orderIndex: z.number().int().min(1).max(6).optional(),
     startDate: z.string().regex(isoDateRegex).optional(),
     endDate: z.string().regex(isoDateRegex).optional(),

@@ -79,7 +79,7 @@ export function GradesPage() {
   const { profile } = useAuth();
   const roleCodes = profile?.roles.map((r) => r.code) ?? [];
   const isStaffOrTeacher =
-    roleCodes.some((c) => ['ADMIN', 'PRINCIPAL', 'TEACHER'].includes(c)) ||
+    roleCodes.some((c) => ['ADMIN', 'PRINCIPAL'].includes(c)) ||
     (roleCodes.includes('SECRETARY') && Boolean(profile?.permissions.includes('grades:read')));
 
   if (!isStaffOrTeacher) {
@@ -102,7 +102,7 @@ function StaffGradesView() {
 
   const roleCodes = profile?.roles.map((r) => r.code) ?? [];
   const isStaffOrTeacher =
-    roleCodes.some((c) => ['ADMIN', 'PRINCIPAL', 'TEACHER'].includes(c)) ||
+    roleCodes.some((c) => ['ADMIN', 'PRINCIPAL'].includes(c)) ||
     (roleCodes.includes('SECRETARY') && Boolean(profile?.permissions.includes('grades:read')));
   const canWrite = hasPermission('grades:write') && isStaffOrTeacher;
 

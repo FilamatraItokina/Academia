@@ -175,7 +175,7 @@ export const terms = sqliteTable(
       .references(() => academicYears.id, { onDelete: 'cascade' })
       .notNull(),
     name: text('name').notNull(),
-    termType: text('term_type').notNull().default('TRIMESTER'), // TRIMESTER | SEMESTER
+    termType: text('term_type').notNull().default('TRIMESTER'), // TRIMESTER | SEMESTER | BIMESTER
     orderIndex: integer('order_index').notNull(),
     startDate: text('start_date').notNull(),
     endDate: text('end_date').notNull(),

@@ -304,14 +304,18 @@ export function renderProgressionChartPng(
   // Points & labels
   safePoints.forEach((pt, idx) => {
     const x = xFor(idx);
-    const shortLabel = pt.termName
-      .replace(/1er\s*/i, 'T1 ')
-      .replace(/2e\s*/i, 'T2 ')
-      .replace(/3e\s*/i, 'T3 ')
-      .replace(/trimestre/i, '')
-      .replace(/semestre/i, 'S')
-      .trim()
-      .slice(0, 10);
+    const bimMatch = pt.termName.match(/bimestre\s*(\d+)/i);
+    const shortLabel = bimMatch
+      ? `B${bimMatch[1]}`
+      : pt.termName
+          .replace(/1er\s*/i, 'T1 ')
+          .replace(/2e\s*/i, 'T2 ')
+          .replace(/3e\s*/i, 'T3 ')
+          .replace(/trimestre/i, '')
+          .replace(/semestre/i, 'S')
+          .replace(/bimestre/i, 'B')
+          .trim()
+          .slice(0, 10);
     c.drawText(shortLabel || `P${idx + 1}`, x, padTop + plotH + 10, 2, 71, 85, 105, 'center');
 
     if (pt.cohortAverage !== null) {

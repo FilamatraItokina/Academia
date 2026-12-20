@@ -92,7 +92,7 @@ export function ReportCardsPage() {
   const { profile } = useAuth();
   const roleCodes = profile?.roles.map((r) => r.code) ?? [];
   const isStaff = roleCodes.some((c) =>
-    ['ADMIN', 'PRINCIPAL', 'SECRETARY', 'TEACHER', 'SUPERVISOR'].includes(c)
+    ['ADMIN', 'PRINCIPAL', 'SECRETARY', 'SUPERVISOR'].includes(c)
   );
 
   if (!isStaff) {
@@ -988,6 +988,9 @@ function StaffReportCardsView() {
                 <p className="text-[10px] text-slate-300">Année {detail.academicYearName}</p>
               </div>
             </div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 -mt-3">
+              Format demi-A4 (148,5 × 210 mm — 2 bulletins par feuille A4 paysage)
+            </p>
 
             {detail.status === 'VALIDATED' && (
               <div className="px-4 py-3 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/70 rounded-md text-xs text-emerald-900 dark:text-emerald-200">
@@ -995,8 +998,8 @@ function StaffReportCardsView() {
               </div>
             )}
 
-            {/* Synthèse cohorte niveau + série */}
-            <div className="grid grid-cols-3 divide-x divide-slate-200 dark:divide-slate-700/80 border border-slate-200 dark:border-slate-700/80 rounded-lg bg-slate-50/50 dark:bg-slate-800/30">
+            {/* Synthèse cohorte niveau + série + assiduité */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 dark:divide-slate-700/80 border border-slate-200 dark:border-slate-700/80 rounded-lg bg-slate-50/50 dark:bg-slate-800/30">
               <div className="p-3">
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">Moyenne élève</p>
                 <p className="mt-0.5 text-sm sm:text-base font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
@@ -1017,6 +1020,18 @@ function StaffReportCardsView() {
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">Rang niveau</p>
                 <p className="mt-0.5 text-sm sm:text-base font-bold font-mono tabular-nums text-indigo-700 dark:text-indigo-300">
                   {detail.rank !== null ? `${detail.rank}e / ${detail.totalStudents}` : '—'}
+                </p>
+              </div>
+              <div className="p-3">
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">Assiduité</p>
+                <p
+                  className={`mt-0.5 text-xs sm:text-sm font-bold font-mono tabular-nums ${
+                    detail.absencesCount > 0 || detail.latesCount > 0
+                      ? 'text-amber-700 dark:text-amber-400'
+                      : 'text-slate-900 dark:text-slate-100'
+                  }`}
+                >
+                  {detail.absencesCount} abs. · {detail.latesCount} ret.
                 </p>
               </div>
             </div>
@@ -1077,7 +1092,9 @@ function StaffReportCardsView() {
                         <th className="py-2 px-3">Période</th>
                         <th className="py-2 px-2 text-right">Élève</th>
                         <th className="py-2 px-2 text-right">Niveau</th>
-                        <th className="py-2 px-3 text-center">Rang niv.</th>
+                        <th className="py-2 px-2 text-center">Rang niv.</th>
+                        <th className="py-2 px-2 text-center">Abs.</th>
+                        <th className="py-2 px-2 text-center">Ret.</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-mono tabular-nums">
@@ -1092,12 +1109,43 @@ function StaffReportCardsView() {
                           <td className="py-2 px-2 text-right text-slate-500 dark:text-slate-400">
                             {p.cohortAverage !== null ? p.cohortAverage.toFixed(2) : '—'}
                           </td>
-                          <td className="py-2 px-3 text-center text-slate-700 dark:text-slate-300">
+                          <td className="py-2 px-2 text-center text-slate-700 dark:text-slate-300">
                             {p.rank !== null ? `${p.rank}e / ${p.totalStudents}` : '—'}
+                          </td>
+                          <td
+                            className={`py-2 px-2 text-center ${
+                              p.absencesCount > 0
+                                ? 'font-semibold text-amber-700 dark:text-amber-400'
+                                : 'text-slate-500 dark:text-slate-400'
+                            }`}
+                          >
+                            {p.absencesCount}
+                          </td>
+                          <td
+                            className={`py-2 px-2 text-center ${
+                              p.latesCount > 0
+                                ? 'font-semibold text-orange-700 dark:text-orange-400'
+                                : 'text-slate-500 dark:text-slate-400'
+                            }`}
+                          >
+                            {p.latesCount}
                           </td>
                         </tr>
                       ))}
                     </tbody>
+                    <tfoot>
+                      <tr className="border-t border-slate-200 dark:border-slate-700/80 bg-slate-50/80 dark:bg-slate-800/50 font-mono tabular-nums text-[11px] font-semibold">
+                        <td colSpan={4} className="py-2 px-3 font-sans text-slate-700 dark:text-slate-200">
+                          Total annuel assiduité
+                        </td>
+                        <td className="py-2 px-2 text-center text-amber-800 dark:text-amber-300">
+                          {detail.annualSummary.periods.reduce((acc, p) => acc + p.absencesCount, 0)}
+                        </td>
+                        <td className="py-2 px-2 text-center text-orange-800 dark:text-orange-300">
+                          {detail.annualSummary.periods.reduce((acc, p) => acc + p.latesCount, 0)}
+                        </td>
+                      </tr>
+                    </tfoot>
                   </table>
                 </div>
               </div>
