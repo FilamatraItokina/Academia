@@ -107,9 +107,11 @@ async function loadConfig() {
         ? parsed.askPortOnStartup
         : DEFAULT_CONFIG.askPortOnStartup;
     const centralServerUrl =
-      typeof parsed.centralServerUrl === 'string'
-        ? normalizeServerUrl(parsed.centralServerUrl) || DEFAULT_CENTRAL_SERVER_URL
-        : DEFAULT_CENTRAL_SERVER_URL;
+      typeof parsed.centralServerUrl !== 'string'
+        ? DEFAULT_CENTRAL_SERVER_URL
+        : parsed.centralServerUrl.trim() === ''
+          ? ''
+          : normalizeServerUrl(parsed.centralServerUrl) || DEFAULT_CENTRAL_SERVER_URL;
     currentConfig = { port, askPortOnStartup, centralServerUrl };
   } catch {
     currentConfig = { ...DEFAULT_CONFIG };
@@ -199,6 +201,7 @@ async function startEmbeddedBackend(requestedPort) {
   process.env.PORT = String(requestedPort);
   process.env.ACADEMIA_DESKTOP_ELECTRON = 'true';
   process.env.ACADEMIA_ELECTRON_EMBEDDED = 'true';
+  process.env.LOCAL_SINGLE_PC_MODE = 'true';
   process.env.SQLITE_DB_PATH = resolvedDbPath;
   process.env.ACADEMIA_MIGRATIONS_DIR = path.join(process.resourcesPath, 'drizzle');
 
