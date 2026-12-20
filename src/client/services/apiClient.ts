@@ -165,6 +165,10 @@ function isQueueableMutation(method: string, path: string, body: unknown): boole
     return false;
   }
   const normalized = path.startsWith('/') ? path : `/${path}`;
+  // Never persist passwords in the offline outbox.
+  if (normalized.endsWith('/local-password') || (body ?? '').includes('"localPassword"')) {
+    return false;
+  }
   return !NON_QUEUEABLE_PREFIXES.some((prefix) => normalized.startsWith(prefix));
 }
 
