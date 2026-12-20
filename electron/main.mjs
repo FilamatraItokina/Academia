@@ -1,13 +1,18 @@
 import { app, BrowserWindow, dialog, ipcMain, nativeImage, safeStorage, shell } from 'electron';
 import fs from 'node:fs/promises';
 import net from 'node:net';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const MAX_SAVE_FILE_BYTES = 50 * 1024 * 1024;
+const REMOTE_HEALTH_TIMEOUT_MS = 4500;
 const DEFAULT_CONFIG = {
+  mode: 'local', // 'local' (embedded SQLite server) | 'lan' (connect to school server)
   port: 3000,
+  shareOnLan: false,
+  remoteUrl: '',
   askPortOnStartup: true,
 };
 
@@ -52,7 +57,109 @@ function validatePort(rawPort) {
   return port;
 }
 
-function checkPortAvailable(port) {
+function normalizeRemoteServerUrl(rawUrl) {
+  const trimmed = String(rawUrl || '').trim();
+  if (!trimmed) {
+    throw new Error('Veuillez saisir l’adresse du serveur de l’école (ex. : http://192.168.1.25:3000).');
+  }
+  const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `http://${trimmed}`;
+  let parsed;
+  try {
+    parsed = new URL(withScheme);
+  } catch {
+    throw new Error('Adresse du serveur invalide. Exemple : http://192.168.1.25:3000');
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error('Seuls les protocoles http:// et https:// sont autorisés.');
+  }
+  if (parsed.username || parsed.password) {
+    throw new Error('L’adresse du serveur ne doit pas contenir d’identifiants.');
+  }
+  if (!parsed.hostname) {
+    throw new Error('Nom d’hôte ou adresse IP manquant.');
+  }
+  return parsed.origin;
+}
+
+function getLocalLanUrls(port) {
+  const safePort = Number.isInteger(Number(port)) && Number(port) > 0 ? Number(port) : 3000;
+  const interfaces = os.networkInterfaces();
+  const urls = [];
+  const seen = new Set();
+  for (const entries of Object.values(interfaces)) {
+    if (!Array.isArray(entries)) continue;
+    for (const info of entries) {
+      if (!info || info.internal || info.family !== 'IPv4') continue;
+      if (seen.has(info.address)) continue;
+      seen.add(info.address);
+      urls.push(`http://${info.address}:${safePort}`);
+    }
+  }
+  return urls;
+}
+
+async function testRemoteServer(rawUrl) {
+  let origin;
+  try {
+    origin = normalizeRemoteServerUrl(rawUrl);
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Adresse du serveur invalide.',
+    };
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REMOTE_HEALTH_TIMEOUT_MS);
+  try {
+    const res = await fetch(`${origin}/healthz`, {
+      method: 'GET',
+      redirect: 'manual',
+      signal: controller.signal,
+      headers: { Accept: 'application/json' },
+    });
+    if (res.status >= 300 && res.status < 400) {
+      return { ok: false, url: origin, error: 'Le serveur a renvoyé une redirection inattendue.' };
+    }
+    if (!res.ok) {
+      return { ok: false, url: origin, error: `Le serveur a répondu avec le code HTTP ${res.status}.` };
+    }
+    let data = null;
+    try {
+      data = await res.json();
+    } catch {
+      return { ok: false, url: origin, error: 'Cette adresse ne semble pas correspondre à un serveur Académia.' };
+    }
+    if (!data || data.status !== 'ok' || data.engine !== 'sqlite') {
+      return { ok: false, url: origin, error: 'Cette adresse ne correspond pas à un serveur Académia valide.' };
+    }
+    return { ok: true, url: origin };
+  } catch (err) {
+    const isAbort = err && err.name === 'AbortError';
+    return {
+      ok: false,
+      url: origin,
+      error: isAbort
+        ? 'Délai dépassé : vérifiez que le serveur de l’école est allumé et sur le même réseau.'
+        : 'Impossible de joindre le serveur. Vérifiez l’adresse IP, le port et le pare-feu du serveur.',
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function buildConfigPayload(cfg = currentConfig) {
+  const effectivePort = cfg.mode === 'local' ? resolvedActivePort : cfg.port;
+  return {
+    ...cfg,
+    activePort: effectivePort,
+    backendUrl: resolvedBackendUrl,
+    lanUrls: cfg.mode === 'local' ? getLocalLanUrls(effectivePort) : [],
+    isPackaged: app.isPackaged,
+  };
+}
+
+function checkPortAvailable(port, host = '127.0.0.1') {
   return new Promise((resolve) => {
     if (port === 0) {
       resolve({ available: true });
@@ -69,7 +176,7 @@ function checkPortAvailable(port) {
     tester.once('listening', () => {
       tester.close(() => resolve({ available: true }));
     });
-    tester.listen(port, '127.0.0.1');
+    tester.listen(port, host);
   });
 }
 
@@ -77,17 +184,27 @@ async function loadConfig() {
   try {
     const raw = await fs.readFile(getConfigPath(), 'utf8');
     const parsed = JSON.parse(raw);
+    const mode = parsed.mode === 'lan' ? 'lan' : 'local';
     const port =
       typeof parsed.port === 'number' &&
       Number.isInteger(parsed.port) &&
       (parsed.port === 0 || (parsed.port >= 1024 && parsed.port <= 65535))
         ? parsed.port
         : DEFAULT_CONFIG.port;
+    const shareOnLan = typeof parsed.shareOnLan === 'boolean' ? parsed.shareOnLan : false;
+    let remoteUrl = '';
+    if (typeof parsed.remoteUrl === 'string' && parsed.remoteUrl.trim()) {
+      try {
+        remoteUrl = normalizeRemoteServerUrl(parsed.remoteUrl);
+      } catch {
+        remoteUrl = '';
+      }
+    }
     const askPortOnStartup =
       typeof parsed.askPortOnStartup === 'boolean'
         ? parsed.askPortOnStartup
         : DEFAULT_CONFIG.askPortOnStartup;
-    currentConfig = { port, askPortOnStartup };
+    currentConfig = { mode, port, shareOnLan, remoteUrl, askPortOnStartup };
   } catch {
     currentConfig = { ...DEFAULT_CONFIG };
   }
@@ -96,11 +213,24 @@ async function loadConfig() {
 
 async function saveConfig(patch) {
   const next = { ...currentConfig };
+  if (patch.mode !== undefined) {
+    next.mode = patch.mode === 'lan' ? 'lan' : 'local';
+  }
   if (patch.port !== undefined) {
     next.port = validatePort(patch.port);
   }
+  if (patch.shareOnLan !== undefined) {
+    next.shareOnLan = Boolean(patch.shareOnLan);
+  }
+  if (patch.remoteUrl !== undefined) {
+    const raw = String(patch.remoteUrl || '').trim();
+    next.remoteUrl = raw ? normalizeRemoteServerUrl(raw) : '';
+  }
   if (patch.askPortOnStartup !== undefined) {
     next.askPortOnStartup = Boolean(patch.askPortOnStartup);
+  }
+  if (next.mode === 'lan' && !next.remoteUrl) {
+    throw new Error('Veuillez indiquer l’adresse du serveur de l’école.');
   }
   currentConfig = next;
   await fs.mkdir(resolvedDataDir, { recursive: true });
@@ -138,7 +268,38 @@ function resolveWindowIcon() {
     : path.join(__dirname, 'icons', 'icon.png');
 }
 
-async function startEmbeddedBackend(requestedPort) {
+async function stopEmbeddedBackend() {
+  if (serverHandle) {
+    await serverHandle.close();
+    serverHandle = null;
+  }
+}
+
+async function connectToConfiguredBackend(cfg) {
+  resolvedDataDir = app.getPath('userData');
+  await fs.mkdir(resolvedDataDir, { recursive: true });
+  resolvedDbPath = path.join(resolvedDataDir, 'academia.db');
+
+  if (cfg.mode === 'lan') {
+    const check = await testRemoteServer(cfg.remoteUrl);
+    if (!check.ok || !check.url) {
+      throw new Error(check.error || 'Serveur de l’école inaccessible.');
+    }
+    await stopEmbeddedBackend();
+    resolvedBackendUrl = check.url;
+    try {
+      const parsed = new URL(check.url);
+      resolvedActivePort = Number(parsed.port || (parsed.protocol === 'https:' ? 443 : 80));
+    } catch {
+      resolvedActivePort = cfg.port;
+    }
+    return resolvedBackendUrl;
+  }
+
+  return startEmbeddedBackend(cfg.port, Boolean(cfg.shareOnLan));
+}
+
+async function startEmbeddedBackend(requestedPort, shareOnLan = false) {
   resolvedDataDir = app.getPath('userData');
   await fs.mkdir(resolvedDataDir, { recursive: true });
   resolvedDbPath = path.join(resolvedDataDir, 'academia.db');
@@ -158,16 +319,14 @@ async function startEmbeddedBackend(requestedPort) {
     return resolvedBackendUrl;
   }
 
-  if (serverHandle) {
-    await serverHandle.close();
-    serverHandle = null;
-  }
+  await stopEmbeddedBackend();
 
+  const bindHost = shareOnLan ? '0.0.0.0' : '127.0.0.1';
   process.env.NODE_ENV = 'production';
   process.env.PORT = String(requestedPort);
   process.env.ACADEMIA_DESKTOP_ELECTRON = 'true';
   process.env.ACADEMIA_ELECTRON_EMBEDDED = 'true';
-  process.env.LOCAL_SINGLE_PC_MODE = 'true';
+  process.env.LOCAL_SINGLE_PC_MODE = shareOnLan ? 'false' : 'true';
   process.env.SQLITE_DB_PATH = resolvedDbPath;
   process.env.ACADEMIA_MIGRATIONS_DIR = path.join(process.resourcesPath, 'drizzle');
 
@@ -179,36 +338,70 @@ async function startEmbeddedBackend(requestedPort) {
   const distDir = path.join(process.resourcesPath, 'dist');
   serverHandle = await serverModuleCache.startServer({
     port: requestedPort,
-    host: '127.0.0.1',
+    host: bindHost,
     embeddedDesktop: true,
     distDir,
     attachSignalHandlers: false,
   });
 
-  resolvedBackendUrl = serverHandle.url;
+  // Always connect the host window via loopback (connecting to 0.0.0.0 fails on Windows)
   resolvedActivePort = serverHandle.port;
+  resolvedBackendUrl = `http://127.0.0.1:${serverHandle.port}`;
   return resolvedBackendUrl;
 }
 
 function registerIpcHandlers() {
-  ipcMain.handle('startup:get-config', () => ({ ...currentConfig }));
-  ipcMain.handle('startup:check-port', (_event, port) => checkPortAvailable(Number(port)));
+  ipcMain.handle('startup:get-config', () => buildConfigPayload());
+  ipcMain.handle('startup:check-port', (_event, port, shareOnLan) =>
+    checkPortAvailable(Number(port), shareOnLan ? '0.0.0.0' : '127.0.0.1')
+  );
+  ipcMain.handle('startup:get-lan-addresses', (_event, port) => getLocalLanUrls(Number(port)));
+  ipcMain.handle('startup:test-remote', (_event, url) => testRemoteServer(url));
   ipcMain.handle('startup:confirm-start', async (_event, payload) => {
     try {
-      const nextCfg = await saveConfig(payload || {});
-      if (app.isPackaged) {
-        const availability = await checkPortAvailable(nextCfg.port);
+      const prevMode = currentConfig.mode;
+      const prevRemote = currentConfig.remoteUrl;
+      const candidateMode = payload?.mode === 'lan' ? 'lan' : 'local';
+      const candidatePort =
+        payload?.port !== undefined ? validatePort(payload.port) : currentConfig.port;
+      const candidateShare = Boolean(payload?.shareOnLan);
+      const candidateRemote =
+        candidateMode === 'lan' ? normalizeRemoteServerUrl(payload?.remoteUrl) : currentConfig.remoteUrl;
+
+      if (candidateMode === 'lan') {
+        const check = await testRemoteServer(candidateRemote);
+        if (!check.ok) {
+          return { ok: false, error: check.error || 'Serveur de l’école inaccessible.' };
+        }
+      } else if (app.isPackaged) {
+        const availability = await checkPortAvailable(
+          candidatePort,
+          candidateShare ? '0.0.0.0' : '127.0.0.1'
+        );
         if (!availability.available) {
           return { ok: false, error: availability.reason || 'Port déjà utilisé.' };
         }
       }
-      await startEmbeddedBackend(nextCfg.port);
+
+      const nextCfg = await saveConfig({
+        mode: candidateMode,
+        port: candidatePort,
+        shareOnLan: candidateShare,
+        remoteUrl: candidateRemote,
+        askPortOnStartup: payload?.askPortOnStartup,
+      });
+
+      if (prevMode !== nextCfg.mode || (nextCfg.mode === 'lan' && prevRemote !== nextCfg.remoteUrl)) {
+        await fs.unlink(getTokenPath()).catch(() => undefined);
+      }
+
+      await connectToConfiguredBackend(nextCfg);
       await createMainWindow();
       if (startupWindow) {
         startupWindow.close();
         startupWindow = null;
       }
-      return { ok: true, url: resolvedBackendUrl, port: resolvedActivePort };
+      return { ok: true, url: resolvedBackendUrl, port: resolvedActivePort, mode: nextCfg.mode };
     } catch (error) {
       return {
         ok: false,
@@ -234,29 +427,128 @@ function registerIpcHandlers() {
     activePort: resolvedActivePort,
   }));
 
-  ipcMain.handle('desktop:get-config', () => ({
-    ...currentConfig,
-    activePort: resolvedActivePort,
-    backendUrl: resolvedBackendUrl,
-    isPackaged: app.isPackaged,
-  }));
+  ipcMain.handle('desktop:get-config', () => buildConfigPayload());
 
   ipcMain.handle('desktop:save-config', async (_event, patch) => {
     const saved = await saveConfig(patch || {});
-    return {
-      ...saved,
-      activePort: resolvedActivePort,
-      backendUrl: resolvedBackendUrl,
-      isPackaged: app.isPackaged,
-    };
+    return buildConfigPayload(saved);
   });
 
-  ipcMain.handle('desktop:check-port', (_event, port) => checkPortAvailable(Number(port)));
+  ipcMain.handle('desktop:check-port', (_event, port, shareOnLan) =>
+    checkPortAvailable(Number(port), shareOnLan ? '0.0.0.0' : '127.0.0.1')
+  );
+
+  ipcMain.handle('desktop:test-remote', (_event, url) => testRemoteServer(url));
+
+  ipcMain.handle('desktop:apply-server-config', async (_event, payload) => {
+    try {
+      const prevMode = currentConfig.mode;
+      const prevRemote = currentConfig.remoteUrl;
+      const prevShare = currentConfig.shareOnLan;
+      const candidateMode = payload?.mode === 'lan' ? 'lan' : 'local';
+      const candidatePort =
+        payload?.port !== undefined ? validatePort(payload.port) : currentConfig.port;
+      const candidateShare = Boolean(payload?.shareOnLan);
+      const candidateRemote =
+        candidateMode === 'lan' ? normalizeRemoteServerUrl(payload?.remoteUrl) : currentConfig.remoteUrl;
+
+      if (candidateMode === 'lan') {
+        const check = await testRemoteServer(candidateRemote);
+        if (!check.ok) {
+          return { ok: false, error: check.error || 'Serveur de l’école inaccessible.' };
+        }
+        const nextCfg = await saveConfig({
+          mode: 'lan',
+          port: candidatePort,
+          shareOnLan: false,
+          remoteUrl: check.url || candidateRemote,
+          askPortOnStartup: payload?.askPortOnStartup,
+        });
+        if (prevMode !== 'lan' || prevRemote !== nextCfg.remoteUrl) {
+          await fs.unlink(getTokenPath()).catch(() => undefined);
+        }
+        await connectToConfiguredBackend(nextCfg);
+        if (mainWindow) {
+          await mainWindow.loadURL(resolvedBackendUrl);
+        }
+        return {
+          ok: true,
+          requiresManualRestart: false,
+          mode: 'lan',
+          port: resolvedActivePort,
+          url: resolvedBackendUrl,
+          lanUrls: [],
+        };
+      }
+
+      if (!app.isPackaged) {
+        const nextCfg = await saveConfig({
+          mode: 'local',
+          port: candidatePort,
+          shareOnLan: candidateShare,
+          remoteUrl: candidateRemote,
+          askPortOnStartup: payload?.askPortOnStartup,
+        });
+        if (prevMode !== 'local') {
+          await fs.unlink(getTokenPath()).catch(() => undefined);
+        }
+        return {
+          ok: true,
+          requiresManualRestart: true,
+          mode: 'local',
+          port: nextCfg.port,
+          url: resolvedBackendUrl,
+          lanUrls: getLocalLanUrls(nextCfg.port),
+          message: 'Configuration enregistrée. Elle sera appliquée dans la version installée ou au prochain démarrage.',
+        };
+      }
+
+      if (prevMode === 'local' && (candidatePort !== resolvedActivePort || candidateShare !== prevShare)) {
+        const check = await checkPortAvailable(
+          candidatePort,
+          candidateShare ? '0.0.0.0' : '127.0.0.1'
+        );
+        if (!check.available && candidatePort !== resolvedActivePort) {
+          return { ok: false, error: check.reason || `Le port ${candidatePort} est déjà utilisé.` };
+        }
+      }
+
+      const nextCfg = await saveConfig({
+        mode: 'local',
+        port: candidatePort,
+        shareOnLan: candidateShare,
+        remoteUrl: candidateRemote,
+        askPortOnStartup: payload?.askPortOnStartup,
+      });
+
+      if (prevMode !== 'local') {
+        await fs.unlink(getTokenPath()).catch(() => undefined);
+      }
+
+      await connectToConfiguredBackend(nextCfg);
+      if (mainWindow) {
+        await mainWindow.loadURL(resolvedBackendUrl);
+      }
+      return {
+        ok: true,
+        requiresManualRestart: false,
+        mode: 'local',
+        port: resolvedActivePort,
+        url: resolvedBackendUrl,
+        lanUrls: getLocalLanUrls(resolvedActivePort),
+      };
+    } catch (error) {
+      return {
+        ok: false,
+        error: error instanceof Error ? error.message : String(error),
+      };
+    }
+  });
 
   ipcMain.handle('desktop:restart-server', async (_event, rawPort) => {
     const port = validatePort(rawPort);
     if (!app.isPackaged) {
-      await saveConfig({ port });
+      await saveConfig({ mode: 'local', port });
       return {
         ok: true,
         requiresManualRestart: true,
@@ -266,13 +558,13 @@ function registerIpcHandlers() {
       };
     }
     if (port !== resolvedActivePort) {
-      const check = await checkPortAvailable(port);
+      const check = await checkPortAvailable(port, currentConfig.shareOnLan ? '0.0.0.0' : '127.0.0.1');
       if (!check.available) {
         return { ok: false, error: check.reason || `Le port ${port} est déjà utilisé.` };
       }
     }
-    await saveConfig({ port });
-    await startEmbeddedBackend(port);
+    await saveConfig({ mode: 'local', port });
+    await startEmbeddedBackend(port, currentConfig.shareOnLan);
     if (mainWindow) {
       await mainWindow.loadURL(resolvedBackendUrl);
     }
@@ -425,8 +717,8 @@ function registerIpcHandlers() {
 async function createStartupWindow() {
   startupWindow = new BrowserWindow({
     title: 'Académia — Configuration du démarrage',
-    width: 480,
-    height: 520,
+    width: 520,
+    height: 610,
     resizable: false,
     autoHideMenuBar: true,
     icon: resolveWindowIcon(),
@@ -516,7 +808,7 @@ if (!hasSingleInstanceLock) {
       if (currentConfig.askPortOnStartup) {
         await createStartupWindow();
       } else {
-        await startEmbeddedBackend(currentConfig.port);
+        await connectToConfiguredBackend(currentConfig);
         await createMainWindow();
       }
     } catch (error) {

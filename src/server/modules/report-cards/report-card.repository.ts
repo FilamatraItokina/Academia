@@ -719,6 +719,60 @@ export async function upsertGeneratedReportCards(params: {
   return { createdCount, updatedCount, skippedValidatedCount };
 }
 
+export async function syncDraftCohortRankings(params: {
+  siblingClassIds: number[];
+  termId: number;
+  cohortLabel: string;
+  cohortAverage: number | null;
+  cohortClassCount: number;
+  totalStudents: number;
+  byStudentId: Map<number, { generalAverageOn20: number | null; rank: number | null }>;
+}): Promise<number> {
+  if (params.siblingClassIds.length === 0) return 0;
+
+  const draftCards = await db
+    .select({
+      id: reportCards.id,
+      studentId: reportCards.studentId,
+    })
+    .from(reportCards)
+    .where(
+      and(
+        inArray(reportCards.classId, params.siblingClassIds),
+        eq(reportCards.termId, params.termId),
+        eq(reportCards.status, 'DRAFT')
+      )
+    );
+
+  if (draftCards.length === 0) return 0;
+
+  const cohortAvgStr =
+    params.cohortAverage !== null ? params.cohortAverage.toFixed(2) : null;
+
+  await db.transaction(async (tx) => {
+    for (const row of draftCards) {
+      const stats = params.byStudentId.get(row.studentId);
+      if (!stats) continue;
+      await tx
+        .update(reportCards)
+        .set({
+          generalAverage:
+            stats.generalAverageOn20 !== null ? stats.generalAverageOn20.toFixed(2) : null,
+          classAverage: cohortAvgStr,
+          cohortLabel: params.cohortLabel,
+          cohortAverage: cohortAvgStr,
+          cohortClassCount: params.cohortClassCount,
+          rank: stats.rank,
+          totalStudents: params.totalStudents,
+          updatedAt: new Date(),
+        })
+        .where(eq(reportCards.id, row.id));
+    }
+  });
+
+  return draftCards.length;
+}
+
 export async function updateReportCardFieldsAndRemarks(
   id: number,
   updates: {

@@ -8,8 +8,14 @@ export interface DesktopInfo {
   activePort?: number;
 }
 
+export type DesktopMode = 'local' | 'lan';
+
 export interface DesktopConfig {
+  mode: DesktopMode;
   port: number;
+  shareOnLan: boolean;
+  remoteUrl: string;
+  lanUrls: string[];
   askPortOnStartup: boolean;
   activePort: number;
   backendUrl: string;
@@ -21,11 +27,19 @@ export interface PortCheckResult {
   reason?: string;
 }
 
+export interface RemoteServerTestResult {
+  ok: boolean;
+  url?: string;
+  error?: string;
+}
+
 export interface RestartServerResult {
   ok: boolean;
   requiresManualRestart?: boolean;
+  mode?: DesktopMode;
   port?: number;
   url?: string;
+  lanUrls?: string[];
   message?: string;
   error?: string;
 }
@@ -52,9 +66,13 @@ interface AcademiaDesktopBridge {
   getDesktopInfo: () => Promise<DesktopInfo>;
   getDesktopConfig: () => Promise<DesktopConfig>;
   saveDesktopConfig: (
-    patch: Partial<Pick<DesktopConfig, 'port' | 'askPortOnStartup'>>
+    patch: Partial<Pick<DesktopConfig, 'mode' | 'port' | 'shareOnLan' | 'remoteUrl' | 'askPortOnStartup'>>
   ) => Promise<DesktopConfig>;
-  checkPortAvailable: (port: number) => Promise<PortCheckResult>;
+  checkPortAvailable: (port: number, shareOnLan?: boolean) => Promise<PortCheckResult>;
+  testRemoteServer: (url: string) => Promise<RemoteServerTestResult>;
+  applyServerConfig: (
+    payload: Partial<Pick<DesktopConfig, 'mode' | 'port' | 'shareOnLan' | 'remoteUrl' | 'askPortOnStartup'>>
+  ) => Promise<RestartServerResult>;
   restartLocalServer: (port: number) => Promise<RestartServerResult>;
   getSecureToken: () => Promise<string | null>;
   setSecureToken: (token: string | null) => Promise<boolean>;
@@ -145,7 +163,7 @@ export async function getDesktopConfig(): Promise<DesktopConfig | null> {
 }
 
 export async function saveDesktopConfig(
-  patch: Partial<Pick<DesktopConfig, 'port' | 'askPortOnStartup'>>
+  patch: Partial<Pick<DesktopConfig, 'mode' | 'port' | 'shareOnLan' | 'remoteUrl' | 'askPortOnStartup'>>
 ): Promise<DesktopConfig | null> {
   const bridge = getBridge();
   if (!bridge) return null;
@@ -154,10 +172,31 @@ export async function saveDesktopConfig(
   return saved;
 }
 
-export async function checkPortAvailable(port: number): Promise<PortCheckResult> {
+export async function checkPortAvailable(
+  port: number,
+  shareOnLan = false
+): Promise<PortCheckResult> {
   const bridge = getBridge();
   if (!bridge) return { available: true };
-  return bridge.checkPortAvailable(port);
+  return bridge.checkPortAvailable(port, shareOnLan);
+}
+
+export async function testRemoteServer(url: string): Promise<RemoteServerTestResult> {
+  const bridge = getBridge();
+  if (!bridge) return { ok: false, error: 'Disponible uniquement dans la version bureau.' };
+  return bridge.testRemoteServer(url);
+}
+
+export async function applyDesktopServerConfig(
+  payload: Partial<Pick<DesktopConfig, 'mode' | 'port' | 'shareOnLan' | 'remoteUrl' | 'askPortOnStartup'>>
+): Promise<RestartServerResult> {
+  const bridge = getBridge();
+  if (!bridge) return { ok: false, error: 'Disponible uniquement dans la version bureau.' };
+  const result = await bridge.applyServerConfig(payload);
+  if (result.ok && result.url) {
+    cachedLocalBackendUrl = normalizeUrl(result.url);
+  }
+  return result;
 }
 
 export async function restartLocalServer(port: number): Promise<RestartServerResult> {

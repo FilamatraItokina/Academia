@@ -7,7 +7,10 @@ contextBridge.exposeInMainWorld('academiaDesktop', {
   getDesktopInfo: () => ipcRenderer.invoke('desktop:get-info'),
   getDesktopConfig: () => ipcRenderer.invoke('desktop:get-config'),
   saveDesktopConfig: (patch) => ipcRenderer.invoke('desktop:save-config', patch),
-  checkPortAvailable: (port) => ipcRenderer.invoke('desktop:check-port', port),
+  checkPortAvailable: (port, shareOnLan) =>
+    ipcRenderer.invoke('desktop:check-port', port, shareOnLan),
+  testRemoteServer: (url) => ipcRenderer.invoke('desktop:test-remote', url),
+  applyServerConfig: (payload) => ipcRenderer.invoke('desktop:apply-server-config', payload),
   restartLocalServer: (port) => ipcRenderer.invoke('desktop:restart-server', port),
   getSecureToken: () => ipcRenderer.invoke('desktop:get-token'),
   setSecureToken: (token) => ipcRenderer.invoke('desktop:set-token', token),

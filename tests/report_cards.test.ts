@@ -473,6 +473,23 @@ describe('Bulletins scolaires — Cohortes niveau/série, Demi-A4 paysage & Bila
       expect(detail.annualSummary?.cohortTotalStudents).toBe(3);
       // Both Alice and Bob have annual average 16.0 => tied for rank 1!
       expect(detail.annualSummary?.annualRank).toBe(1);
+
+      // Update Bob's T2 grade in S2 (14 -> 19) and regenerate S2 ONLY:
+      // Alice's DRAFT T2 card in sibling class S1 MUST auto-sync to rank 2 / 3!
+      const { and, eq } = await import('drizzle-orm');
+      await db
+        .update(schema.grades)
+        .set({ score: '19' })
+        .where(
+          and(
+            eq(schema.grades.assessmentId, assessments[4].id),
+            eq(schema.grades.studentId, stB.id)
+          )
+        );
+      await rcService.generateClassReportCards({ classId: clsS2.id, termId: t2.id }, actor);
+      const listT2S1After = await rcService.listClassReportCards({ classId: clsS1.id, termId: t2.id }, actor);
+      expect(listT2S1After.items[0].rank).toBe(2);
+      expect(listT2S1After.items[0].totalStudents).toBe(3);
     } finally {
       await closeDatabase();
       globalThis._sqliteClient = prevClient;

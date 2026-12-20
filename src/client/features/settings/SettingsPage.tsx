@@ -1,12 +1,14 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  Copy,
   Database,
   Download,
   FileCode2,
   HardDrive,
   ImagePlus,
   KeyRound,
+  Network,
   RefreshCw,
   Save,
   Server,
@@ -20,15 +22,16 @@ import { AppLayout } from '../../components/layout/AppLayout.tsx';
 import { ErrorBanner, TableSkeleton } from '../../components/ui/States.tsx';
 import { useAuth } from '../../context/AuthContext.tsx';
 import {
+  applyDesktopServerConfig,
   checkPortAvailable,
   getDesktopConfig,
   getDesktopInfo,
   isDesktop,
-  restartLocalServer,
   saveBinaryFile,
-  saveDesktopConfig,
+  testRemoteServer,
   type DesktopConfig,
   type DesktopInfo,
+  type DesktopMode,
 } from '../../lib/desktop.ts';
 import { apiFetch, apiFetchBlob, ApiClientError } from '../../services/apiClient.ts';
 import type { SchoolSettings } from '../../types/api.ts';
@@ -74,9 +77,13 @@ export function SettingsPage() {
     setBrandingIconUrl(school?.appIconUrl || '');
   }, [school?.appIconUrl, school?.appName, school?.name]);
 
-  // Desktop server & port config
+  // Desktop server & LAN config
   const [desktopCfg, setDesktopCfg] = useState<DesktopConfig | null>(null);
+  const [serverMode, setServerMode] = useState<DesktopMode>('local');
   const [portInput, setPortInput] = useState('3000');
+  const [shareOnLan, setShareOnLan] = useState(false);
+  const [remoteUrlInput, setRemoteUrlInput] = useState('');
+  const [remoteStatus, setRemoteStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const [askOnStartup, setAskOnStartup] = useState(true);
   const [portStatus, setPortStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const [serverBusy, setServerBusy] = useState(false);
@@ -110,7 +117,10 @@ export function SettingsPage() {
       void getDesktopConfig().then((cfg) => {
         if (cfg) {
           setDesktopCfg(cfg);
+          setServerMode(cfg.mode === 'lan' ? 'lan' : 'local');
           setPortInput(String(cfg.port));
+          setShareOnLan(Boolean(cfg.shareOnLan));
+          setRemoteUrlInput(cfg.remoteUrl || '');
           setAskOnStartup(cfg.askPortOnStartup);
         }
       });
@@ -568,14 +578,27 @@ export function SettingsPage() {
               </div>
               <div className="space-y-1">
                 <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                  Serveur &amp; Port (Version Bureau)
+                  Serveur &amp; Réseau local (Version Bureau)
                 </h2>
                 <p className="text-xs text-slate-600 dark:text-slate-400">
-                  Port local actif :{' '}
-                  <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">
-                    {desktopCfg?.activePort ?? desktopInfo?.activePort ?? 3000}
-                  </span>
-                  . Mode 100 % hors ligne : configurez uniquement le port du serveur local embarqué.
+                  {desktopCfg?.mode === 'lan' ? (
+                    <>
+                      Connecté au serveur de l’école :{' '}
+                      <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">
+                        {desktopCfg.remoteUrl}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      Port local actif :{' '}
+                      <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">
+                        {desktopCfg?.activePort ?? desktopInfo?.activePort ?? 3000}
+                      </span>
+                      {desktopCfg?.shareOnLan
+                        ? ' · Partagé sur le réseau local (LAN)'
+                        : ' · Mode local hors ligne (ce PC uniquement)'}
+                    </>
+                  )}
                 </p>
               </div>
             </div>
@@ -592,57 +615,183 @@ export function SettingsPage() {
               </div>
             )}
 
-            <div className="max-w-md">
-              <div>
-                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  Port du serveur local (0 = automatique, ou 1024–65535)
-                </label>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="number"
-                    min={0}
-                    max={65535}
-                    value={portInput}
-                    onChange={(e) => {
-                      setPortInput(e.target.value);
-                      setPortStatus(null);
-                    }}
-                    className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  />
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const numeric = Number(portInput);
-                      if (!Number.isInteger(numeric) || (numeric !== 0 && (numeric < 1024 || numeric > 65535))) {
-                        setPortStatus({ ok: false, text: 'Choisissez 0 ou un entier entre 1024 et 65535.' });
-                        return;
-                      }
-                      if (desktopCfg && numeric === desktopCfg.activePort) {
-                        setPortStatus({ ok: true, text: `Déjà utilisé par Académia (port ${numeric}).` });
-                        return;
-                      }
-                      const res = await checkPortAvailable(numeric);
-                      setPortStatus({
-                        ok: res.available,
-                        text: res.available
-                          ? numeric === 0
-                            ? 'Attribution automatique disponible.'
-                            : `Le port ${numeric} est libre.`
-                          : res.reason || 'Port indisponible.',
-                      });
-                    }}
-                    className="px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-md whitespace-nowrap cursor-pointer"
-                  >
-                    Vérifier
-                  </button>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700/80 max-w-lg">
+              <button
+                type="button"
+                onClick={() => {
+                  setServerMode('local');
+                  setServerFeedback(null);
+                }}
+                className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                  serverMode === 'local'
+                    ? 'bg-white dark:bg-slate-900 text-indigo-700 dark:text-indigo-300 shadow-xs border border-slate-200 dark:border-slate-700'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                }`}
+              >
+                <Server className="w-3.5 h-3.5" />
+                Serveur local (ce PC)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setServerMode('lan');
+                  setServerFeedback(null);
+                }}
+                className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                  serverMode === 'lan'
+                    ? 'bg-white dark:bg-slate-900 text-indigo-700 dark:text-indigo-300 shadow-xs border border-slate-200 dark:border-slate-700'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                }`}
+              >
+                <Network className="w-3.5 h-3.5" />
+                Serveur de l’école (LAN)
+              </button>
+            </div>
+
+            {serverMode === 'local' ? (
+              <div className="space-y-4 max-w-lg">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Port du serveur local (0 = automatique, ou 1024–65535)
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      min={0}
+                      max={65535}
+                      value={portInput}
+                      onChange={(e) => {
+                        setPortInput(e.target.value);
+                        setPortStatus(null);
+                      }}
+                      className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const numeric = Number(portInput);
+                        if (!Number.isInteger(numeric) || (numeric !== 0 && (numeric < 1024 || numeric > 65535))) {
+                          setPortStatus({ ok: false, text: 'Choisissez 0 ou un entier entre 1024 et 65535.' });
+                          return;
+                        }
+                        if (desktopCfg && desktopCfg.mode === 'local' && numeric === desktopCfg.activePort) {
+                          setPortStatus({ ok: true, text: `Déjà utilisé par Académia (port ${numeric}).` });
+                          return;
+                        }
+                        const res = await checkPortAvailable(numeric, shareOnLan);
+                        setPortStatus({
+                          ok: res.available,
+                          text: res.available
+                            ? numeric === 0
+                              ? 'Attribution automatique disponible.'
+                              : `Le port ${numeric} est libre.`
+                            : res.reason || 'Port indisponible.',
+                        });
+                      }}
+                      className="px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-md whitespace-nowrap cursor-pointer"
+                    >
+                      Vérifier
+                    </button>
+                  </div>
+                  {portStatus && (
+                    <p className={`mt-1 text-xs ${portStatus.ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
+                      {portStatus.text}
+                    </p>
+                  )}
                 </div>
-                {portStatus && (
-                  <p className={`mt-1 text-xs ${portStatus.ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
-                    {portStatus.text}
-                  </p>
+
+                <label className="flex items-start gap-2.5 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={shareOnLan}
+                    onChange={(e) => setShareOnLan(e.target.checked)}
+                    className="mt-0.5 rounded border-slate-300 dark:border-slate-600 text-indigo-600 focus:ring-indigo-500"
+                  />
+                  <span>
+                    <strong className="text-slate-900 dark:text-slate-100">
+                      Partager cette base sur le réseau local (LAN)
+                    </strong>
+                    <span className="block text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      Permet aux autres ordinateurs de l’école (Desktop ou navigateur) de travailler en temps réel sur les mêmes données.
+                    </span>
+                  </span>
+                </label>
+
+                {shareOnLan && (desktopCfg?.lanUrls?.length ?? 0) > 0 && (
+                  <div className="rounded-md bg-indigo-50/70 dark:bg-indigo-950/35 border border-indigo-200 dark:border-indigo-800/70 p-3 space-y-1.5">
+                    <p className="text-[11px] font-semibold text-indigo-900 dark:text-indigo-200">
+                      Adresse à saisir sur les autres PC de l’école :
+                    </p>
+                    {desktopCfg!.lanUrls.map((url) => (
+                      <div key={url} className="flex items-center justify-between gap-2">
+                        <code className="text-xs font-mono font-bold text-slate-900 dark:text-slate-100">
+                          {url}
+                        </code>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await navigator.clipboard.writeText(url);
+                              setServerFeedback({ type: 'success', text: `Adresse copiée : ${url}` });
+                            } catch {
+                              setServerFeedback({ type: 'error', text: 'Impossible de copier l’adresse.' });
+                            }
+                          }}
+                          className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-indigo-800 dark:text-indigo-200 bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800 rounded cursor-pointer"
+                        >
+                          <Copy className="w-3 h-3" />
+                          Copier
+                        </button>
+                      </div>
+                    ))}
+                  </div>
                 )}
               </div>
-            </div>
+            ) : (
+              <div className="space-y-3 max-w-lg">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Adresse du serveur Académia de l’école
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={remoteUrlInput}
+                      onChange={(e) => {
+                        setRemoteUrlInput(e.target.value);
+                        setRemoteStatus(null);
+                      }}
+                      placeholder="http://192.168.1.25:3000"
+                      className="w-full px-3 py-2 text-sm font-mono bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        setRemoteStatus(null);
+                        const res = await testRemoteServer(remoteUrlInput);
+                        if (res.ok && res.url) {
+                          setRemoteUrlInput(res.url);
+                          setRemoteStatus({ ok: true, text: `Serveur Académia joignable : ${res.url}` });
+                        } else {
+                          setRemoteStatus({ ok: false, text: res.error || 'Serveur inaccessible.' });
+                        }
+                      }}
+                      className="px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 rounded-md whitespace-nowrap cursor-pointer"
+                    >
+                      Tester
+                    </button>
+                  </div>
+                  {remoteStatus && (
+                    <p className={`mt-1 text-xs ${remoteStatus.ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
+                      {remoteStatus.text}
+                    </p>
+                  )}
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  En mode client LAN, ce PC partage instantanément la base centrale du serveur de l’école sans créer de doublon local. Vous devrez vous reconnecter après changement de serveur.
+                </p>
+              </div>
+            )}
 
             <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
               <input
@@ -651,7 +800,7 @@ export function SettingsPage() {
                 onChange={(e) => setAskOnStartup(e.target.checked)}
                 className="rounded border-slate-300 dark:border-slate-600 text-indigo-600 focus:ring-indigo-500"
               />
-              <span>Afficher le sélecteur de port avant chaque démarrage d’Académia</span>
+              <span>Afficher le choix du mode et du port avant chaque démarrage d’Académia</span>
             </label>
 
             <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex justify-end">
@@ -661,35 +810,47 @@ export function SettingsPage() {
                 onClick={async () => {
                   setServerFeedback(null);
                   const numeric = Number(portInput);
-                  if (!Number.isInteger(numeric) || (numeric !== 0 && (numeric < 1024 || numeric > 65535))) {
+                  if (
+                    serverMode === 'local' &&
+                    (!Number.isInteger(numeric) || (numeric !== 0 && (numeric < 1024 || numeric > 65535)))
+                  ) {
                     setServerFeedback({
                       type: 'error',
                       text: 'Port invalide : choisissez 0 (automatique) ou un entier entre 1024 et 65535.',
                     });
                     return;
                   }
+                  if (serverMode === 'lan' && !remoteUrlInput.trim()) {
+                    setServerFeedback({
+                      type: 'error',
+                      text: 'Veuillez saisir l’adresse du serveur de l’école.',
+                    });
+                    return;
+                  }
                   setServerBusy(true);
                   try {
-                    const saved = await saveDesktopConfig({
+                    const result = await applyDesktopServerConfig({
+                      mode: serverMode,
                       port: numeric,
+                      shareOnLan: serverMode === 'local' ? shareOnLan : false,
+                      remoteUrl: serverMode === 'lan' ? remoteUrlInput.trim() : desktopCfg?.remoteUrl ?? '',
                       askPortOnStartup: askOnStartup,
                     });
-                    if (saved) setDesktopCfg(saved);
-                    const restarted = await restartLocalServer(numeric);
-                    if (!restarted.ok) {
+                    if (!result.ok) {
                       setServerFeedback({
                         type: 'error',
-                        text: restarted.error || 'Impossible de redémarrer le serveur local.',
-                      });
-                    } else if (restarted.requiresManualRestart) {
-                      setServerFeedback({
-                        type: 'success',
-                        text: restarted.message || 'Configuration enregistrée.',
+                        text: result.error || 'Impossible d’appliquer la configuration réseau.',
                       });
                     } else {
+                      const refreshed = await getDesktopConfig();
+                      if (refreshed) setDesktopCfg(refreshed);
                       setServerFeedback({
                         type: 'success',
-                        text: `Serveur redémarré sur le port ${restarted.port}.`,
+                        text:
+                          result.message ||
+                          (result.mode === 'lan'
+                            ? `Connecté au serveur de l’école (${result.url}).`
+                            : `Serveur local actif sur le port ${result.port}${shareOnLan ? ' (partagé sur le LAN)' : ''}.`),
                       });
                     }
                   } catch (err) {
@@ -704,7 +865,11 @@ export function SettingsPage() {
                 className="inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-md cursor-pointer disabled:opacity-60"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${serverBusy ? 'animate-spin' : ''}`} />
-                {serverBusy ? 'Application en cours...' : 'Enregistrer et redémarrer le serveur'}
+                {serverBusy
+                  ? 'Application en cours...'
+                  : serverMode === 'lan'
+                  ? 'Enregistrer et se connecter'
+                  : 'Enregistrer et redémarrer le serveur'}
               </button>
             </div>
           </div>

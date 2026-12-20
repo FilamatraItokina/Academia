@@ -7,7 +7,7 @@
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline';"
     />
-    <title>Académia — Démarrage du serveur</title>
+    <title>Académia — Démarrage</title>
     <style>
       * {
         box-sizing: border-box;
@@ -21,7 +21,7 @@
         align-items: center;
         justify-content: center;
         min-height: 100vh;
-        padding: 20px;
+        padding: 18px;
       }
       @media (prefers-color-scheme: dark) {
         body {
@@ -36,8 +36,18 @@
         .muted {
           color: #94a3b8;
         }
+        .mode-tabs {
+          background: #0f172a;
+          border-color: #1e293b;
+        }
+        .mode-tab.active {
+          background: #1e293b;
+          color: #f8fafc;
+          border-color: #334155;
+        }
         input[type='number'],
-        input[type='url'] {
+        input[type='url'],
+        input[type='text'] {
           background: #0f172a;
           color: #f1f5f9;
           border-color: #334155;
@@ -46,14 +56,19 @@
           background: #0f172a;
           border-color: #1e293b;
         }
+        .lan-box {
+          background: rgba(79, 70, 229, 0.12);
+          border-color: rgba(99, 102, 241, 0.35);
+          color: #e0e7ff;
+        }
       }
       .card {
         width: 100%;
-        max-width: 440px;
+        max-width: 472px;
         background: #ffffff;
         border: 1px solid #e2e8f0;
         border-radius: 16px;
-        padding: 28px;
+        padding: 26px;
         box-shadow: 0 12px 36px rgba(15, 23, 42, 0.08);
       }
       .brand {
@@ -81,8 +96,35 @@
       }
       .muted {
         color: #64748b;
-        font-size: 13px;
+        font-size: 12.5px;
         margin: 2px 0 0;
+      }
+      .mode-tabs {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 4px;
+        padding: 4px;
+        background: #f1f5f9;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        margin-bottom: 16px;
+      }
+      .mode-tab {
+        padding: 8px 10px;
+        border: 1px solid transparent;
+        border-radius: 7px;
+        background: transparent;
+        color: inherit;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.15s;
+      }
+      .mode-tab.active {
+        background: #ffffff;
+        border-color: #cbd5e1;
+        color: #3730a3;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
       }
       label {
         display: block;
@@ -91,25 +133,27 @@
         margin-bottom: 6px;
       }
       .field {
-        margin-bottom: 16px;
+        margin-bottom: 14px;
       }
-      .port-row {
+      .row {
         display: flex;
         gap: 8px;
       }
       input[type='number'],
-      input[type='url'] {
+      input[type='url'],
+      input[type='text'] {
         width: 100%;
-        padding: 10px 12px;
+        padding: 9px 12px;
         border: 1px solid #cbd5e1;
         border-radius: 8px;
-        font-size: 14px;
+        font-size: 13.5px;
         font-family: inherit;
         outline: none;
         transition: border-color 0.15s, box-shadow 0.15s;
       }
       input[type='number']:focus,
-      input[type='url']:focus {
+      input[type='url']:focus,
+      input[type='text']:focus {
         border-color: #4f46e5;
         box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.18);
       }
@@ -141,15 +185,36 @@
       }
       .checkbox-row {
         display: flex;
-        align-items: center;
+        align-items: flex-start;
         gap: 8px;
-        font-size: 13px;
-        margin-bottom: 20px;
+        font-size: 12.5px;
+        font-weight: 400;
+        margin-bottom: 12px;
         cursor: pointer;
+      }
+      .checkbox-row input {
+        margin-top: 2px;
+      }
+      .lan-box {
+        display: none;
+        margin-bottom: 14px;
+        padding: 10px 12px;
+        border-radius: 8px;
+        background: #eef2ff;
+        border: 1px solid #c7d2fe;
+        font-size: 11.5px;
+        color: #1e1b4b;
+      }
+      .lan-box code {
+        display: block;
+        margin-top: 4px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-weight: 700;
+        font-size: 12px;
       }
       .btn-primary {
         width: 100%;
-        padding: 12px 16px;
+        padding: 11px 16px;
         background: #4f46e5;
         color: #ffffff;
         border: none;
@@ -167,12 +232,12 @@
         cursor: not-allowed;
       }
       .hint-box {
-        margin-top: 14px;
-        padding: 10px 12px;
+        margin-top: 12px;
+        padding: 9px 11px;
         border-radius: 8px;
         background: #f8fafc;
         border: 1px solid #e2e8f0;
-        font-size: 12px;
+        font-size: 11.5px;
       }
       .error-banner {
         display: none;
@@ -184,6 +249,9 @@
         color: #dc2626;
         font-size: 12px;
       }
+      .hidden {
+        display: none !important;
+      }
     </style>
   </head>
   <body>
@@ -192,20 +260,63 @@
         <div class="logo">A</div>
         <div>
           <h1>Académia — Démarrage</h1>
-          <p class="muted">Configurez le port du serveur local (100 % hors ligne)</p>
+          <p class="muted">Mode local hors ligne ou connexion au serveur de l’école (LAN)</p>
         </div>
       </div>
 
       <div id="errorBanner" class="error-banner" role="alert"></div>
 
+      <div class="mode-tabs" role="tablist" aria-label="Mode de démarrage">
+        <button id="tabLocal" type="button" class="mode-tab active" role="tab" aria-selected="true">
+          Serveur local (ce PC)
+        </button>
+        <button id="tabLan" type="button" class="mode-tab" role="tab" aria-selected="false">
+          Serveur de l’école (LAN)
+        </button>
+      </div>
+
       <form id="startupForm">
-        <div class="field">
-          <label for="portInput">Port du serveur local (0 = automatique)</label>
-          <div class="port-row">
-            <input id="portInput" type="number" min="0" max="65535" step="1" required />
-            <button id="checkPortBtn" type="button" class="btn-secondary">Vérifier</button>
+        <div id="localSection">
+          <div class="field">
+            <label for="portInput">Port du serveur local (0 = automatique)</label>
+            <div class="row">
+              <input id="portInput" type="number" min="0" max="65535" step="1" />
+              <button id="checkPortBtn" type="button" class="btn-secondary">Vérifier</button>
+            </div>
+            <div id="portStatus" class="status"></div>
           </div>
-          <div id="portStatus" class="status"></div>
+
+          <label class="checkbox-row">
+            <input id="shareOnLan" type="checkbox" />
+            <span>
+              <strong>Partager sur le réseau local (LAN)</strong><br />
+              <span class="muted">Permet aux autres PC de l’école de partager cette base de données.</span>
+            </span>
+          </label>
+
+          <div id="lanBox" class="lan-box">
+            Adresse à saisir sur les autres postes de l’école :
+            <div id="lanUrlsList"></div>
+          </div>
+        </div>
+
+        <div id="lanSection" class="hidden">
+          <div class="field">
+            <label for="remoteUrlInput">Adresse du serveur Académia de l’école</label>
+            <div class="row">
+              <input
+                id="remoteUrlInput"
+                type="text"
+                placeholder="http://192.168.1.25:3000"
+                autocomplete="off"
+              />
+              <button id="testRemoteBtn" type="button" class="btn-secondary">Tester</button>
+            </div>
+            <div id="remoteStatus" class="status"></div>
+          </div>
+          <p class="muted" style="margin-bottom: 14px;">
+            Les données seront partagées en temps réel avec le serveur central de l’école, sans créer de base locale séparée sur ce PC.
+          </p>
         </div>
 
         <label class="checkbox-row">
@@ -217,23 +328,69 @@
       </form>
 
       <div class="hint-box muted">
-        Vous pourrez modifier le port du serveur local à tout moment dans
-        <strong>Paramètres → Serveur &amp; Port</strong>.
+        Modifiable à tout moment dans <strong>Paramètres → Serveur &amp; Port</strong>.
       </div>
     </main>
 
     <script>
+      const tabLocal = document.getElementById('tabLocal');
+      const tabLan = document.getElementById('tabLan');
+      const localSection = document.getElementById('localSection');
+      const lanSection = document.getElementById('lanSection');
       const portInput = document.getElementById('portInput');
+      const shareOnLan = document.getElementById('shareOnLan');
+      const lanBox = document.getElementById('lanBox');
+      const lanUrlsList = document.getElementById('lanUrlsList');
+      const remoteUrlInput = document.getElementById('remoteUrlInput');
       const askOnStart = document.getElementById('askOnStart');
       const portStatus = document.getElementById('portStatus');
+      const remoteStatus = document.getElementById('remoteStatus');
       const checkPortBtn = document.getElementById('checkPortBtn');
+      const testRemoteBtn = document.getElementById('testRemoteBtn');
       const startBtn = document.getElementById('startBtn');
       const errorBanner = document.getElementById('errorBanner');
       const form = document.getElementById('startupForm');
 
+      let activeMode = 'local';
+
       function showError(msg) {
         errorBanner.textContent = msg;
         errorBanner.style.display = msg ? 'block' : 'none';
+      }
+
+      function setMode(mode) {
+        activeMode = mode === 'lan' ? 'lan' : 'local';
+        const isLan = activeMode === 'lan';
+        tabLocal.classList.toggle('active', !isLan);
+        tabLocal.setAttribute('aria-selected', String(!isLan));
+        tabLan.classList.toggle('active', isLan);
+        tabLan.setAttribute('aria-selected', String(isLan));
+        localSection.classList.toggle('hidden', isLan);
+        lanSection.classList.toggle('hidden', !isLan);
+        startBtn.textContent = isLan ? 'Se connecter au serveur' : 'Démarrer Académia';
+        showError('');
+      }
+
+      async function refreshLanAddresses() {
+        if (!shareOnLan.checked) {
+          lanBox.style.display = 'none';
+          return;
+        }
+        const port = Number(portInput.value) || 3000;
+        const urls = await window.academiaStartup.getLanAddresses(port);
+        lanUrlsList.textContent = '';
+        if (!Array.isArray(urls) || urls.length === 0) {
+          const line = document.createElement('code');
+          line.textContent = 'Aucune adresse IP réseau détectée pour le moment.';
+          lanUrlsList.appendChild(line);
+        } else {
+          for (const url of urls) {
+            const line = document.createElement('code');
+            line.textContent = url;
+            lanUrlsList.appendChild(line);
+          }
+        }
+        lanBox.style.display = 'block';
       }
 
       async function verifyPort() {
@@ -250,50 +407,92 @@
         }
         portStatus.className = 'status';
         portStatus.textContent = 'Vérification...';
-        const res = await window.academiaStartup.checkPort(port);
+        const res = await window.academiaStartup.checkPort(port, shareOnLan.checked);
         if (res.available) {
           portStatus.className = 'status ok';
           portStatus.textContent = `Le port ${port} est disponible.`;
           return true;
-        } else {
-          portStatus.className = 'status err';
-          portStatus.textContent = res.reason || `Le port ${port} est déjà utilisé.`;
-          return false;
         }
+        portStatus.className = 'status err';
+        portStatus.textContent = res.reason || `Le port ${port} est déjà utilisé.`;
+        return false;
       }
 
-      checkPortBtn.addEventListener('click', () => {
+      async function verifyRemote() {
+        const raw = remoteUrlInput.value.trim();
+        if (!raw) {
+          remoteStatus.className = 'status err';
+          remoteStatus.textContent = 'Saisissez l’adresse IP et le port du serveur de l’école.';
+          return false;
+        }
+        remoteStatus.className = 'status';
+        remoteStatus.textContent = 'Test de connexion...';
+        const res = await window.academiaStartup.testRemote(raw);
+        if (res.ok) {
+          remoteUrlInput.value = res.url;
+          remoteStatus.className = 'status ok';
+          remoteStatus.textContent = `Serveur Académia détecté : ${res.url}`;
+          return true;
+        }
+        remoteStatus.className = 'status err';
+        remoteStatus.textContent = res.error || 'Serveur inaccessible.';
+        return false;
+      }
+
+      tabLocal.addEventListener('click', () => setMode('local'));
+      tabLan.addEventListener('click', () => setMode('lan'));
+      checkPortBtn.addEventListener('click', () => void verifyPort());
+      testRemoteBtn.addEventListener('click', () => void verifyRemote());
+      shareOnLan.addEventListener('change', () => {
+        void refreshLanAddresses();
         void verifyPort();
       });
+      portInput.addEventListener('change', () => void refreshLanAddresses());
 
       window.academiaStartup.getInitialConfig().then((cfg) => {
-        portInput.value = String(cfg.port);
+        portInput.value = String(cfg.port ?? 3000);
+        shareOnLan.checked = Boolean(cfg.shareOnLan);
+        remoteUrlInput.value = cfg.remoteUrl || '';
         askOnStart.checked = Boolean(cfg.askPortOnStartup);
-        void verifyPort();
+        setMode(cfg.mode === 'lan' ? 'lan' : 'local');
+        void refreshLanAddresses();
+        if (cfg.mode !== 'lan') {
+          void verifyPort();
+        }
       });
 
       form.addEventListener('submit', async (e) => {
         e.preventDefault();
         showError('');
-        const ok = await verifyPort();
-        if (!ok) return;
+        if (activeMode === 'lan') {
+          const ok = await verifyRemote();
+          if (!ok) return;
+        } else {
+          const ok = await verifyPort();
+          if (!ok) return;
+        }
 
         startBtn.disabled = true;
-        startBtn.textContent = 'Démarrage en cours...';
+        startBtn.textContent =
+          activeMode === 'lan' ? 'Connexion en cours...' : 'Démarrage en cours...';
         try {
           const result = await window.academiaStartup.confirmStart({
+            mode: activeMode,
             port: Number(portInput.value),
+            shareOnLan: shareOnLan.checked,
+            remoteUrl: remoteUrlInput.value.trim(),
             askPortOnStartup: askOnStart.checked,
           });
           if (!result.ok) {
-            showError(result.error || 'Impossible de démarrer le serveur local.');
             startBtn.disabled = false;
-            startBtn.textContent = 'Démarrer Académia';
+            setMode(activeMode);
+            showError(result.error || 'Impossible de démarrer Académia.');
           }
         } catch (err) {
-          showError(err?.message || 'Erreur inattendue lors du démarrage.');
+          const msg = err?.message || 'Erreur inattendue lors du démarrage.';
           startBtn.disabled = false;
-          startBtn.textContent = 'Démarrer Académia';
+          setMode(activeMode);
+          showError(msg);
         }
       });
     </script>

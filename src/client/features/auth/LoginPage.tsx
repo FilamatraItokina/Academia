@@ -93,15 +93,20 @@ export function LoginPage() {
   const [regPassword, setRegPassword] = useState('');
   const [regConfirmPassword, setRegConfirmPassword] = useState('');
 
-  // Read-only Electron local port display
+  // Read-only Electron server mode display
   const inDesktop = isDesktop();
-  const [activePort, setActivePort] = useState<number | null>(null);
+  const [desktopStatusLabel, setDesktopStatusLabel] = useState<string>('Mode local hors ligne');
 
   useEffect(() => {
     if (!inDesktop) return;
     void getDesktopConfig().then((cfg) => {
-      if (cfg) {
-        setActivePort(cfg.activePort);
+      if (!cfg) return;
+      if (cfg.mode === 'lan' && cfg.remoteUrl) {
+        setDesktopStatusLabel(`Serveur de l’école (LAN) · ${cfg.remoteUrl}`);
+      } else if (cfg.shareOnLan) {
+        setDesktopStatusLabel(`Serveur local partagé (LAN) · Port ${cfg.activePort}`);
+      } else {
+        setDesktopStatusLabel(`Mode local hors ligne · Port ${cfg.activePort}`);
       }
     });
   }, [inDesktop]);
@@ -795,13 +800,13 @@ export function LoginPage() {
               )}
             </div>
 
-            {/* Read-only Electron local port indicator */}
+            {/* Read-only Electron server mode indicator */}
             {inDesktop && (
               <div className="bg-white/80 dark:bg-[#121721]/80 border border-[#E5E2D9] dark:border-[#232B3B] rounded-xl px-4 py-2.5 text-xs flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
                   <Server className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
                   <span className="truncate text-slate-600 dark:text-slate-400 font-mono">
-                    Mode local hors ligne · Port {activePort ?? 3000}
+                    {desktopStatusLabel}
                   </span>
                 </div>
               </div>

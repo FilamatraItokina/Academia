@@ -775,6 +775,27 @@ export async function generateClassReportCards(
     cards: cardsPayload,
   });
 
+  // Keep DRAFT report cards in sibling classes of the same cohort (level + series) in sync
+  const cohortClasses = await repo.findCohortClasses(
+    cls.academicYearId,
+    cls.levelId,
+    cls.seriesId ?? null
+  );
+  const siblingClassIds = cohortClasses
+    .map((c) => c.id)
+    .filter((id) => id !== cls.id);
+  if (siblingClassIds.length > 0) {
+    await repo.syncDraftCohortRankings({
+      siblingClassIds,
+      termId: term.id,
+      cohortLabel: cohortResult.cohortLabel,
+      cohortAverage: cohortResult.cohortAverage,
+      cohortClassCount: cohortResult.cohortClassCount,
+      totalStudents: cohortResult.totalStudents,
+      byStudentId: cohortResult.byStudentId,
+    });
+  }
+
   await recordAuditEvent({
     actorUserId: actor.id,
     actorEmail: actor.email,

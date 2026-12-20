@@ -312,6 +312,7 @@ function StaffReportCardsView() {
         method: 'POST',
       }),
     onSuccess: (updated) => {
+      queryClient.setQueryData(['report-card-detail', updated.id], updated);
       queryClient.invalidateQueries({ queryKey: ['report-cards-class'] });
       queryClient.invalidateQueries({ queryKey: ['report-card-detail', updated.id] });
       toast.success(
@@ -1006,6 +1007,16 @@ function StaffReportCardsView() {
             <p className="text-[11px] text-slate-500 dark:text-slate-400 -mt-3">
               Format demi-A4 (148,5 × 210 mm — 2 bulletins par feuille A4 paysage)
             </p>
+
+            {detail.status === 'DRAFT' && (
+              <div className="rounded-lg border border-amber-200 dark:border-amber-800/70 bg-amber-50/70 dark:bg-amber-950/30 p-3 flex items-start gap-2.5 text-xs text-amber-900 dark:text-amber-200">
+                <Lock className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                <p>
+                  Document provisoire (brouillon) — cliquez sur{' '}
+                  <strong>Valider le bulletin</strong> pour générer et afficher le code unique, le sceau et le QR code officiel (aperçu, PDF et Word).
+                </p>
+              </div>
+            )}
 
             {detail.status === 'VALIDATED' && (
               <div className="rounded-lg border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/70 dark:bg-emerald-950/35 p-3.5 space-y-3">
