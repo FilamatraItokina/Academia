@@ -180,5 +180,19 @@ describe('School device binding & role login', () => {
       password: 'TeacherPass!2026',
     });
     expect(afterRelink.status).toBe(200);
+
+    // The founding administrator's password follows the school password rotation
+    const adminOldPassword = await post('/schools/role-login', {
+      deviceToken: relinked.deviceToken,
+      email: 'gina@gamma.test',
+      password: 'GammaPassword!2026',
+    });
+    expect(adminOldPassword.status).toBe(401);
+    const adminNewPassword = await post('/schools/role-login', {
+      deviceToken: relinked.deviceToken,
+      email: 'gina@gamma.test',
+      password: 'GammaPassword!2027',
+    });
+    expect(adminNewPassword.status).toBe(200);
   });
 });

@@ -503,6 +503,15 @@ schoolsRouter.post(
         .set({ passwordHash: nextHash, updatedAt: new Date() })
         .where(eq(schools.id, schoolRow.id));
 
+      // Accounts still using the school password (e.g. the founding administrator) follow the rotation.
+      await runWithSchoolDatabase(schoolRow.id, async () => {
+        for (const credential of await userRepo.listLocalCredentials()) {
+          if (verifyLocalPassword(parsed.data.currentPassword, credential.passwordHash)) {
+            await userRepo.upsertLocalCredential(credential.userId, nextHash);
+          }
+        }
+      });
+
       await recordAuditEvent({
         actorUserId: req.currentUser!.id,
         actorEmail: req.currentUser!.email,

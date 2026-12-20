@@ -597,6 +597,12 @@ export async function recordUserLoginTimestamp(userId: number): Promise<void> {
     .where(eq(users.id, userId));
 }
 
+export async function listLocalCredentials(): Promise<Array<{ userId: number; passwordHash: string }>> {
+  return db
+    .select({ userId: localCredentials.userId, passwordHash: localCredentials.passwordHash })
+    .from(localCredentials);
+}
+
 export async function upsertLocalCredential(userId: number, passwordHash: string): Promise<void> {
   await db
     .insert(localCredentials)
