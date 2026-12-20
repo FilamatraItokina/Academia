@@ -219,65 +219,114 @@ function drawReportCardHalf(
   const padX = 16;
   const leftX = originX + padX;
   const innerW = HALF_WIDTH - padX * 2; // ~388.9 pt
-  const displaySchoolName = (school.appName?.trim() || school.schoolName || 'Académia').toUpperCase();
+  const displaySchoolName = (school.schoolName?.trim() || 'Académia').toUpperCase();
   const logoBuf = decodeRasterIconBuffer(school.appIconUrl);
+  const contactLine1 = school.address?.trim() || '';
+  const contactLine2 = [
+    school.phone?.trim() ? `Tél. : ${school.phone.trim()}` : '',
+    school.email?.trim() || '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   // 1. Header Banner
-  const headerH = 44;
+  const headerH = 52;
   doc.rect(leftX, 16, innerW, headerH).fillColor('#0F172A').fill();
 
   let titleOffsetX = leftX + 10;
   if (logoBuf) {
     try {
-      doc.image(logoBuf, leftX + 9, 24, { fit: [26, 26], align: 'center', valign: 'center' });
-      titleOffsetX = leftX + 41;
+      doc.roundedRect(leftX + 8, 25, 34, 34, 4).fillColor('#FFFFFF').fill();
+      doc.image(logoBuf, leftX + 10, 27, { fit: [30, 30], align: 'center', valign: 'center' });
+      titleOffsetX = leftX + 49;
     } catch {
       titleOffsetX = leftX + 10;
     }
   }
 
+  const rightBadgeW = 104;
+  const infoTextW = innerW - (titleOffsetX - leftX) - rightBadgeW - 8;
+
   doc
     .fillColor('#FFFFFF')
     .font('Helvetica-Bold')
-    .fontSize(10)
-    .text(displaySchoolName, titleOffsetX, 24, {
-      width: innerW - (titleOffsetX - leftX) - 115,
+    .fontSize(9.2)
+    .text(displaySchoolName, titleOffsetX, 23, {
+      width: infoTextW,
+      ellipsis: true,
+      lineBreak: false,
+    });
+
+  if (contactLine1 || contactLine2) {
+    let contactY = 37;
+    if (contactLine1) {
+      doc
+        .font('Helvetica')
+        .fontSize(6.1)
+        .fillColor('#CBD5E1')
+        .text(contactLine1, titleOffsetX, contactY, {
+          width: infoTextW,
+          ellipsis: true,
+          lineBreak: false,
+        });
+      contactY += 9.5;
+    }
+    if (contactLine2) {
+      doc
+        .font('Helvetica')
+        .fontSize(6)
+        .fillColor('#CBD5E1')
+        .text(contactLine2, titleOffsetX, contactY, {
+          width: infoTextW,
+          ellipsis: true,
+          lineBreak: false,
+        });
+    }
+  } else {
+    doc
+      .font('Helvetica')
+      .fontSize(6.2)
+      .fillColor('#CBD5E1')
+      .text('Établissement d’enseignement secondaire', titleOffsetX, 38, {
+        width: infoTextW,
+        ellipsis: true,
+        lineBreak: false,
+      });
+  }
+
+  doc
+    .font('Helvetica-Bold')
+    .fontSize(7.8)
+    .fillColor('#FFFFFF')
+    .text(detail.isFinalTerm ? 'BULLETIN FINAL' : 'BULLETIN SCOLAIRE', leftX + innerW - rightBadgeW - 8, 23, {
+      width: rightBadgeW,
+      align: 'right',
+    });
+
+  doc
+    .font('Helvetica')
+    .fontSize(6.6)
+    .fillColor('#E0E7FF')
+    .text(detail.termName, leftX + innerW - rightBadgeW - 8, 35, {
+      width: rightBadgeW,
+      align: 'right',
       ellipsis: true,
       lineBreak: false,
     });
 
   doc
     .font('Helvetica')
-    .fontSize(6.5)
+    .fontSize(6.2)
     .fillColor('#CBD5E1')
-    .text(
-      [school.address, school.phone, school.email].filter(Boolean).join(' · ') ||
-        'Établissement d’enseignement secondaire',
-      titleOffsetX,
-      38,
-      { width: innerW - (titleOffsetX - leftX) - 115, ellipsis: true, lineBreak: false }
-    );
-
-  doc
-    .font('Helvetica-Bold')
-    .fontSize(8)
-    .fillColor('#FFFFFF')
-    .text(detail.isFinalTerm ? 'BULLETIN FINAL' : 'BULLETIN SCOLAIRE', leftX + innerW - 118, 24, {
-      width: 108,
+    .text(`Année ${detail.academicYearName}`, leftX + innerW - rightBadgeW - 8, 46, {
+      width: rightBadgeW,
       align: 'right',
-    });
-
-  doc
-    .font('Helvetica')
-    .fontSize(7)
-    .fillColor('#E2E8F0')
-    .text(`${detail.termName} · ${detail.academicYearName}`, leftX + innerW - 128, 36, {
-      width: 118,
-      align: 'right',
+      ellipsis: true,
+      lineBreak: false,
     });
 
   // 2. Student & Cohort Box
-  let y = 66;
+  let y = 74;
   const infoH = 44;
   doc
     .rect(leftX, y, innerW, infoH)
@@ -602,32 +651,85 @@ function drawAnnualSummaryHalf(
   const leftX = originX + padX;
   const innerW = HALF_WIDTH - padX * 2;
   const cohortText = detail.cohortLabel || detail.levelName;
-  const displaySchoolName = (school.appName?.trim() || school.schoolName || 'Académia').toUpperCase();
+  const displaySchoolName = (school.schoolName?.trim() || 'Académia').toUpperCase();
+  const logoBuf = decodeRasterIconBuffer(school.appIconUrl);
+  const contactSummary = [
+    school.address?.trim() || '',
+    school.phone?.trim() ? `Tél. : ${school.phone.trim()}` : '',
+    school.email?.trim() || '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   // 1. Header Banner
-  const headerH = 44;
+  const headerH = 52;
   doc.rect(leftX, 16, innerW, headerH).fillColor('#1E293B').fill();
+
+  let titleOffsetX = leftX + 10;
+  if (logoBuf) {
+    try {
+      doc.roundedRect(leftX + 8, 25, 34, 34, 4).fillColor('#FFFFFF').fill();
+      doc.image(logoBuf, leftX + 10, 27, { fit: [30, 30], align: 'center', valign: 'center' });
+      titleOffsetX = leftX + 49;
+    } catch {
+      titleOffsetX = leftX + 10;
+    }
+  }
+
+  const rightBadgeW = 96;
+  const infoTextW = innerW - (titleOffsetX - leftX) - rightBadgeW - 8;
+
   doc
     .fillColor('#FFFFFF')
     .font('Helvetica-Bold')
-    .fontSize(10)
-    .text('BILAN ANNUEL & PROGRESSION', leftX + 10, 24, { width: innerW - 110 });
-  doc
-    .font('Helvetica')
-    .fontSize(6.5)
-    .fillColor('#CBD5E1')
-    .text(`${displaySchoolName} · ${detail.academicYearName}`, leftX + 10, 38, {
-      width: innerW - 110,
+    .fontSize(9.2)
+    .text('BILAN ANNUEL & PROGRESSION', titleOffsetX, 23, {
+      width: infoTextW,
       ellipsis: true,
+      lineBreak: false,
     });
   doc
     .font('Helvetica-Bold')
-    .fontSize(8)
+    .fontSize(6.6)
+    .fillColor('#E2E8F0')
+    .text(displaySchoolName, titleOffsetX, 36, {
+      width: infoTextW,
+      ellipsis: true,
+      lineBreak: false,
+    });
+  doc
+    .font('Helvetica')
+    .fontSize(5.8)
+    .fillColor('#CBD5E1')
+    .text(
+      contactSummary || `Année scolaire ${detail.academicYearName}`,
+      titleOffsetX,
+      46,
+      { width: infoTextW, ellipsis: true, lineBreak: false }
+    );
+  doc
+    .font('Helvetica-Bold')
+    .fontSize(7.6)
     .fillColor('#E0E7FF')
-    .text(`${cohortText}`, leftX + innerW - 115, 29, { width: 105, align: 'right' });
+    .text(`${cohortText}`, leftX + innerW - rightBadgeW - 8, 26, {
+      width: rightBadgeW,
+      align: 'right',
+      ellipsis: true,
+      lineBreak: false,
+    });
+  doc
+    .font('Helvetica')
+    .fontSize(6.2)
+    .fillColor('#CBD5E1')
+    .text(`Année ${detail.academicYearName}`, leftX + innerW - rightBadgeW - 8, 39, {
+      width: rightBadgeW,
+      align: 'right',
+      ellipsis: true,
+      lineBreak: false,
+    });
 
   // 2. Period-by-Period Recap Table
-  let y = 68;
+  let y = 76;
   doc
     .fillColor('#334155')
     .font('Helvetica-Bold')
@@ -791,10 +893,10 @@ function drawAnnualSummaryHalf(
     leftX,
     y,
     innerW,
-    102,
+    94,
     'ÉVOLUTION DE LA MOYENNE SUR L’ANNÉE'
   );
-  y += 112;
+  y += 104;
 
   // 5. Subject-by-subject Annual Summary Table
   doc
@@ -954,7 +1056,7 @@ export function buildReportCardPdfBuffer(
   return new Promise((resolve, reject) => {
     const doc = createLandscapeDoc(
       `Bulletin scolaire - ${detail.studentLastName} ${detail.studentFirstName} - ${detail.termName}`,
-      school.appName || school.schoolName
+      school.schoolName
     );
     const chunks: Buffer[] = [];
     doc.on('data', (chunk: Buffer) => chunks.push(chunk));
@@ -997,7 +1099,7 @@ export function buildBatchReportCardsPdfBuffer(
     const isFinalBatch = Boolean(first?.isFinalTerm && first?.annualSummary);
     const doc = createLandscapeDoc(
       `Bulletins scolaires - ${first?.className ?? 'Classe'} - ${first?.termName ?? ''}`,
-      school.appName || school.schoolName
+      school.schoolName
     );
     const chunks: Buffer[] = [];
     doc.on('data', (chunk: Buffer) => chunks.push(chunk));

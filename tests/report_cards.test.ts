@@ -241,6 +241,8 @@ describe('Bulletins scolaires — Cohortes niveau/série, Demi-A4 paysage & Bila
     const singlePdf = await buildReportCardPdfBuffer(MOCK_DETAIL, MOCK_SCHOOL);
     expect(singlePdf.subarray(0, 5).toString('ascii')).toBe('%PDF-');
     expect(singlePdf.toString('latin1')).toContain('841.89 595.28');
+    // Uses official schoolName (not short appName) in document header/metadata
+    expect(singlePdf.toString('latin1')).not.toContain('Campus Acad');
 
     const batch2Up = await buildBatchReportCardsPdfBuffer(
       [MOCK_DETAIL, { ...MOCK_DETAIL, id: 3, studentFirstName: 'Lucas', studentLastName: 'Durand' }, { ...MOCK_DETAIL, id: 4, studentFirstName: 'Inès', studentLastName: 'Bernard' }],
@@ -256,7 +258,7 @@ describe('Bulletins scolaires — Cohortes niveau/série, Demi-A4 paysage & Bila
     expect(finalPdf.toString('latin1')).toContain('841.89 595.28');
   });
 
-  it('generates valid A4 landscape Word (.docx) archives with embedded progression chart', async () => {
+  it('generates valid A4 landscape Word (.docx) archives with embedded school logo and progression chart', async () => {
     const regularDocx = await buildReportCardDocxBuffer(MOCK_DETAIL, MOCK_SCHOOL);
     expect(regularDocx.subarray(0, 2).toString('ascii')).toBe('PK');
     expect(regularDocx.includes('word/document.xml')).toBe(true);
@@ -266,6 +268,9 @@ describe('Bulletins scolaires — Cohortes niveau/série, Demi-A4 paysage & Bila
     expect(finalDocx.subarray(0, 2).toString('ascii')).toBe('PK');
     expect(finalDocx.includes('word/document.xml')).toBe(true);
     expect(finalDocx.includes('word/media/')).toBe(true);
+    // Final DOCX embeds the school logo on BOTH halves plus the progression chart
+    const mediaMatches = finalDocx.toString('latin1').match(/word\/media\/[^"\x00/]+\.png/g) ?? [];
+    expect(mediaMatches.length).toBeGreaterThanOrEqual(2);
   });
 
   it('ranks students across multiple classes of the same level+series and builds final annual summary', async () => {

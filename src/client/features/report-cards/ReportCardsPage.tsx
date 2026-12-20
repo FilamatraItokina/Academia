@@ -10,6 +10,7 @@ import {
   Unlock,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { AcademiaLogo } from '../../components/brand/AcademiaLogo.tsx';
 import { AppLayout } from '../../components/layout/AppLayout.tsx';
 import { DetailDrawer } from '../../components/ui/DetailDrawer.tsx';
 import {
@@ -22,12 +23,14 @@ import { useAuth } from '../../context/AuthContext.tsx';
 import { useToast } from '../../context/ToastContext.tsx';
 import { initBackendBaseUrl, isDesktop, saveBinaryFile } from '../../lib/desktop.ts';
 import { apiFetch, apiUrl, ApiClientError, getAccessToken } from '../../services/apiClient.ts';
+import { sanitizeImageSrc } from '../../utils/safeUrl.ts';
 import type {
   AcademicYearItem,
   ClassItem,
   ClassReportCardsResponse,
   PaginatedResponse,
   ReportCardDetail,
+  SchoolSettings,
 } from '../../types/api.ts';
 import { ProgressionChart } from './ProgressionChart.tsx';
 
@@ -106,13 +109,14 @@ export function ReportCardsPage() {
 }
 
 function StaffReportCardsView() {
-  const { hasPermission } = useAuth();
+  const { hasPermission, school } = useAuth();
   const toast = useToast();
   const queryClient = useQueryClient();
 
   const canManage = hasPermission('report_cards:manage');
   const canReadYears = hasPermission('academic_years:read');
   const canReadClasses = hasPermission('classes:read');
+  const canReadSettings = hasPermission('settings:read');
 
   const [selectedYearId, setSelectedYearId] = useState<number>(0);
   const [selectedTermId, setSelectedTermId] = useState<number>(0);
@@ -141,6 +145,20 @@ function StaffReportCardsView() {
     queryFn: () => apiFetch<PaginatedResponse<ClassItem>>('/classes?page=1&limit=100'),
     enabled: canReadClasses,
   });
+
+  const settingsQuery = useQuery({
+    queryKey: ['settings'],
+    queryFn: () => apiFetch<SchoolSettings>('/settings'),
+    enabled: canReadSettings,
+    staleTime: 60_000,
+  });
+
+  const headerSchoolName =
+    settingsQuery.data?.schoolName?.trim() || school?.name?.trim() || 'Académia';
+  const headerAddress = settingsQuery.data?.address?.trim() ?? school?.address?.trim() ?? '';
+  const headerPhone = settingsQuery.data?.phone?.trim() ?? school?.phone?.trim() ?? '';
+  const headerEmail = settingsQuery.data?.email?.trim() ?? school?.email?.trim() ?? '';
+  const headerLogoSrc = sanitizeImageSrc(school?.appIconUrl);
 
   const years = yearsQuery.data?.items ?? [];
   const allClasses = (classesQuery.data?.items ?? []).filter((c) => !c.isArchived);
@@ -291,7 +309,7 @@ function StaffReportCardsView() {
       queryClient.invalidateQueries({ queryKey: ['report-card-detail', updated.id] });
       toast.success(
         updated.status === 'VALIDATED'
-          ? 'Bulletin validé et mis à disposition des familles.'
+          ? 'Bulletin validé et verrouillé pour l’export officiel.'
           : 'Bulletin repassé en brouillon.'
       );
     },
@@ -927,9 +945,53 @@ function StaffReportCardsView() {
           <ErrorBanner message="Impossible de charger le détail du bulletin." />
         ) : (
           <div className="space-y-5">
+            {/* Aperçu officiel de l'en-tête du bulletin (identique à l'export PDF / Word) */}
+            <div className="rounded-lg bg-[#0F172A] text-white px-4 py-3.5 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                {headerLogoSrc ? (
+                  <div className="w-11 h-11 rounded-md bg-white p-1 flex items-center justify-center shrink-0">
+                    <img
+                      src={headerLogoSrc}
+                      alt={headerSchoolName}
+                      className="w-full h-full object-contain"
+                    />
+                  </div>
+                ) : (
+                  <AcademiaLogo
+                    size="sm"
+                    showWordmark={false}
+                    tone="dark-surface"
+                    appName={headerSchoolName}
+                  />
+                )}
+                <div className="min-w-0">
+                  <p className="text-xs font-bold uppercase tracking-wide text-white truncate">
+                    {headerSchoolName}
+                  </p>
+                  {headerAddress && (
+                    <p className="text-[11px] text-slate-300 truncate">{headerAddress}</p>
+                  )}
+                  {(headerPhone || headerEmail) && (
+                    <p className="text-[11px] text-slate-300 truncate">
+                      {[headerPhone ? `Tél. : ${headerPhone}` : '', headerEmail]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </p>
+                  )}
+                </div>
+              </div>
+              <div className="text-right shrink-0">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-white">
+                  {detail.isFinalTerm ? 'Bulletin final' : 'Bulletin scolaire'}
+                </p>
+                <p className="text-[11px] text-indigo-200">{detail.termName}</p>
+                <p className="text-[10px] text-slate-300">Année {detail.academicYearName}</p>
+              </div>
+            </div>
+
             {detail.status === 'VALIDATED' && (
               <div className="px-4 py-3 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/70 rounded-md text-xs text-emerald-900 dark:text-emerald-200">
-                Bulletin validé et verrouillé — visible dans l’espace élève et parent.
+                Bulletin validé et verrouillé — prêt pour l’impression et l’export officiel.
               </div>
             )}
 

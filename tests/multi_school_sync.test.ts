@@ -327,5 +327,51 @@ describe('Multi-School Isolation, Exact-Name Login & Idempotent Sync', () => {
       body: JSON.stringify({ name: 'Lycée Alpha', password: 'AlphaNewPassword!2027' }),
     });
     expect(newLogin.status).toBe(200);
+
+    // 7. Public local-status exposes only non-sensitive school info (no hashes or emails)
+    const statusRes = await fetch(`${baseUrl}/api/v1/schools/local-status`);
+    expect(statusRes.status).toBe(200);
+    const statusBody = (await statusRes.json()) as {
+      hasSchool: boolean;
+      schools: Array<Record<string, unknown>>;
+    };
+    expect(statusBody.hasSchool).toBe(true);
+    expect(statusBody.schools.length).toBe(2);
+    const schoolAPublic = statusBody.schools.find((s) => s.id === regA.school.id);
+    expect(schoolAPublic?.name).toBe('Lycée Alpha');
+    expect(schoolAPublic).not.toHaveProperty('passwordHash');
+    expect(schoolAPublic).not.toHaveProperty('email');
+    expect(schoolAPublic).not.toHaveProperty('adminEmail');
+
+    // 8. Staff login on already-registered school requires only email + password (no school password)
+    const staffBadRes = await fetch(`${baseUrl}/api/v1/schools/login-user`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        schoolId: regA.school.id,
+        email: 'alice@alpha.test',
+        password: 'WrongPassword!',
+      }),
+    });
+    expect(staffBadRes.status).toBe(401);
+
+    const staffOkRes = await fetch(`${baseUrl}/api/v1/schools/login-user`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        schoolId: regA.school.id,
+        email: 'alice@alpha.test',
+        password: 'AlphaPassword!2026',
+      }),
+    });
+    expect(staffOkRes.status).toBe(200);
+    const staffOkBody = (await staffOkRes.json()) as {
+      token: string;
+      school: { id: number; name: string };
+      user: { email: string };
+    };
+    expect(staffOkBody.token.startsWith('school.')).toBe(true);
+    expect(staffOkBody.school.id).toBe(regA.school.id);
+    expect(staffOkBody.user.email).toBe('alice@alpha.test');
   });
 });

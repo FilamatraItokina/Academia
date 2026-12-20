@@ -77,7 +77,6 @@ export function SettingsPage() {
   // Desktop server & port config
   const [desktopCfg, setDesktopCfg] = useState<DesktopConfig | null>(null);
   const [portInput, setPortInput] = useState('3000');
-  const [centralUrlInput, setCentralUrlInput] = useState('');
   const [askOnStartup, setAskOnStartup] = useState(true);
   const [portStatus, setPortStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const [serverBusy, setServerBusy] = useState(false);
@@ -112,7 +111,6 @@ export function SettingsPage() {
         if (cfg) {
           setDesktopCfg(cfg);
           setPortInput(String(cfg.port));
-          setCentralUrlInput(cfg.centralServerUrl);
           setAskOnStartup(cfg.askPortOnStartup);
         }
       });
@@ -576,7 +574,7 @@ export function SettingsPage() {
                   <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">
                     {desktopCfg?.activePort ?? desktopInfo?.activePort ?? 3000}
                   </span>
-                  . Configurez le port embarqué et l’adresse du serveur web central pour la synchronisation.
+                  . Mode 100 % hors ligne : configurez uniquement le port du serveur local embarqué.
                 </p>
               </div>
             </div>
@@ -593,7 +591,7 @@ export function SettingsPage() {
               </div>
             )}
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="max-w-md">
               <div>
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                   Port du serveur local (0 = automatique, ou 1024–65535)
@@ -643,19 +641,6 @@ export function SettingsPage() {
                   </p>
                 )}
               </div>
-
-              <div>
-                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  Adresse du serveur web central
-                </label>
-                <input
-                  type="url"
-                  value={centralUrlInput}
-                  onChange={(e) => setCentralUrlInput(e.target.value)}
-                  placeholder="https://... (vide = local uniquement)"
-                  className="w-full px-3 py-2 text-sm font-mono bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                />
-              </div>
             </div>
 
             <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
@@ -687,7 +672,6 @@ export function SettingsPage() {
                     const saved = await saveDesktopConfig({
                       port: numeric,
                       askPortOnStartup: askOnStartup,
-                      centralServerUrl: centralUrlInput.trim(),
                     });
                     if (saved) setDesktopCfg(saved);
                     const restarted = await restartLocalServer(numeric);

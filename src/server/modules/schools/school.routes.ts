@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 import { Router } from 'express';
 import { z } from 'zod';
 import { db, registryDb, runWithSchoolDatabase } from '../../../db/index.ts';
@@ -111,12 +111,50 @@ const loginSchoolSchema = z.object({
   password: z.string().min(1, 'Mot de passe requis.').max(128),
 });
 
+const loginSchoolUserSchema = z.object({
+  schoolId: z.coerce.number().int().positive().optional(),
+  email: z.string().trim().email('Adresse e-mail invalide.').max(160),
+  password: z.string().min(1, 'Mot de passe requis.').max(128),
+});
+
 const changeSchoolPasswordSchema = z.object({
   currentPassword: z.string().min(1, 'Mot de passe actuel requis.').max(128),
   newPassword: z.string().min(8, 'Le nouveau mot de passe doit contenir au moins 8 caractères.').max(128),
 });
 
 export const schoolsRouter = Router();
+
+schoolsRouter.get('/local-status', async (_req, res, next) => {
+  try {
+    const rows = await registryDb
+      .select({
+        id: schools.id,
+        name: schools.name,
+        appName: schools.appName,
+        appIconUrl: schools.appIconUrl,
+        schoolType: schools.schoolType,
+        isActive: schools.isActive,
+      })
+      .from(schools)
+      .where(eq(schools.isActive, true))
+      .orderBy(asc(schools.id));
+
+    const publicSchools = rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      appName: row.appName || row.name,
+      appIconUrl: row.appIconUrl || '',
+      schoolType: row.schoolType,
+    }));
+
+    res.json({
+      hasSchool: publicSchools.length > 0,
+      schools: publicSchools,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
 
 schoolsRouter.post('/register', async (req, res, next) => {
   try {
@@ -301,6 +339,85 @@ schoolsRouter.post('/login', async (req, res, next) => {
         entityType: 'school',
         entityId: schoolRow.id,
         details: { schoolName: schoolRow.name, mode: 'school_password' },
+        ipAddress: req.ip,
+      });
+
+      return hydrated;
+    });
+
+    const token = issueSchoolSessionToken({
+      userId: user.id,
+      email: user.email,
+      schoolId: schoolRow.id,
+      schoolName: schoolRow.name,
+    });
+
+    res.json({
+      token,
+      user,
+      school: toSchoolSummary(schoolRow),
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+schoolsRouter.post('/login-user', async (req, res, next) => {
+  try {
+    const parsed = loginSchoolUserSchema.safeParse(req.body);
+    if (!parsed.success) {
+      throw new ValidationError('Identifiants invalides.', parsed.error.flatten());
+    }
+
+    const schoolQuery = parsed.data.schoolId
+      ? registryDb.select().from(schools).where(eq(schools.id, parsed.data.schoolId)).limit(1)
+      : registryDb
+          .select()
+          .from(schools)
+          .where(eq(schools.isActive, true))
+          .orderBy(asc(schools.id))
+          .limit(1);
+
+    const [schoolRow] = await schoolQuery;
+    if (!schoolRow) {
+      throw new UnauthorizedError('Aucun établissement inscrit sur cet ordinateur.');
+    }
+    if (!schoolRow.isActive) {
+      throw new ForbiddenError('Cet établissement est temporairement désactivé.');
+    }
+
+    const staffRoleCodes = new Set<string>(Object.values(ROLE_CODES));
+    const user = await runWithSchoolDatabase(schoolRow.id, async () => {
+      await ensureFoundationSeeded();
+
+      const match = await userRepo.findLocalCredentialByEmail(parsed.data.email);
+      if (!match || !verifyLocalPassword(parsed.data.password, match.passwordHash)) {
+        throw new UnauthorizedError('Adresse e-mail ou mot de passe incorrect.');
+      }
+
+      if (!match.user.isActive) {
+        throw new ForbiddenError('Ce compte utilisateur est désactivé. Contactez la direction.');
+      }
+
+      const hasStaffRole = match.user.roles.some((r) => staffRoleCodes.has(r.code));
+      if (!hasStaffRole) {
+        throw new ForbiddenError('Ce compte ne dispose d’aucun rôle du personnel actif.');
+      }
+
+      await userRepo.recordUserLoginTimestamp(match.user.id);
+      const hydrated = (await userRepo.findUserById(match.user.id)) ?? match.user;
+
+      await recordAuditEvent({
+        actorUserId: hydrated.id,
+        actorEmail: hydrated.email,
+        action: 'AUTH_LOGIN',
+        entityType: 'user',
+        entityId: hydrated.id,
+        details: {
+          schoolName: schoolRow.name,
+          mode: 'local_user_password',
+          roles: hydrated.roles.map((r) => r.code),
+        },
         ipAddress: req.ip,
       });
 

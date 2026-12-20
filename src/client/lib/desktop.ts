@@ -6,13 +6,11 @@ export interface DesktopInfo {
   platform: string;
   arch?: string;
   activePort?: number;
-  centralServerUrl?: string;
 }
 
 export interface DesktopConfig {
   port: number;
   askPortOnStartup: boolean;
-  centralServerUrl: string;
   activePort: number;
   backendUrl: string;
   isPackaged: boolean;
@@ -54,7 +52,7 @@ interface AcademiaDesktopBridge {
   getDesktopInfo: () => Promise<DesktopInfo>;
   getDesktopConfig: () => Promise<DesktopConfig>;
   saveDesktopConfig: (
-    patch: Partial<Pick<DesktopConfig, 'port' | 'askPortOnStartup' | 'centralServerUrl'>>
+    patch: Partial<Pick<DesktopConfig, 'port' | 'askPortOnStartup'>>
   ) => Promise<DesktopConfig>;
   checkPortAvailable: (port: number) => Promise<PortCheckResult>;
   restartLocalServer: (port: number) => Promise<RestartServerResult>;
@@ -76,7 +74,6 @@ declare global {
 }
 
 let cachedLocalBackendUrl: string | null = null;
-let cachedCentralServerUrl: string | null = null;
 let initPromise: Promise<string> | null = null;
 
 function getBridge(): AcademiaDesktopBridge | null {
@@ -95,22 +92,10 @@ function normalizeUrl(raw: string): string {
 }
 
 export function getResolvedApiBaseUrl(): string {
-  if (cachedCentralServerUrl) {
-    return cachedCentralServerUrl;
-  }
   if (cachedLocalBackendUrl !== null) {
     return cachedLocalBackendUrl;
   }
   return normalizeUrl(import.meta.env.VITE_API_BASE_URL ?? '');
-}
-
-export function getActiveCentralServerUrl(): string {
-  return cachedCentralServerUrl ?? '';
-}
-
-export function setCentralServerUrlOverride(url: string): void {
-  const normalized = normalizeUrl(url);
-  cachedCentralServerUrl = normalized || null;
 }
 
 export async function initBackendBaseUrl(forceReload = false): Promise<string> {
@@ -118,17 +103,15 @@ export async function initBackendBaseUrl(forceReload = false): Promise<string> {
   if (!bridge) {
     return getResolvedApiBaseUrl();
   }
-  if (!forceReload && (cachedCentralServerUrl !== null || cachedLocalBackendUrl !== null)) {
+  if (!forceReload && cachedLocalBackendUrl !== null) {
     return getResolvedApiBaseUrl();
   }
   if (!initPromise || forceReload) {
-    initPromise = Promise.all([
-      bridge.getBackendUrl().catch(() => ''),
-      bridge.getDesktopConfig().catch(() => null),
-    ])
-      .then(([localUrl, config]) => {
+    initPromise = bridge
+      .getBackendUrl()
+      .catch(() => '')
+      .then((localUrl) => {
         cachedLocalBackendUrl = normalizeUrl(localUrl || '');
-        cachedCentralServerUrl = normalizeUrl(config?.centralServerUrl || '') || null;
         return getResolvedApiBaseUrl();
       })
       .catch((error) => {
@@ -154,7 +137,6 @@ export async function getDesktopConfig(): Promise<DesktopConfig | null> {
   if (!bridge) return null;
   try {
     const config = await bridge.getDesktopConfig();
-    cachedCentralServerUrl = normalizeUrl(config.centralServerUrl || '') || null;
     cachedLocalBackendUrl = normalizeUrl(config.backendUrl || cachedLocalBackendUrl || '');
     return config;
   } catch {
@@ -163,12 +145,11 @@ export async function getDesktopConfig(): Promise<DesktopConfig | null> {
 }
 
 export async function saveDesktopConfig(
-  patch: Partial<Pick<DesktopConfig, 'port' | 'askPortOnStartup' | 'centralServerUrl'>>
+  patch: Partial<Pick<DesktopConfig, 'port' | 'askPortOnStartup'>>
 ): Promise<DesktopConfig | null> {
   const bridge = getBridge();
   if (!bridge) return null;
   const saved = await bridge.saveDesktopConfig(patch);
-  cachedCentralServerUrl = normalizeUrl(saved.centralServerUrl || '') || null;
   cachedLocalBackendUrl = normalizeUrl(saved.backendUrl || cachedLocalBackendUrl || '');
   return saved;
 }

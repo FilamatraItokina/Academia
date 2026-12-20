@@ -36,62 +36,135 @@ function compactText(text: string, size: number, opts?: { bold?: boolean; color?
   });
 }
 
+function decodeRasterIconForDocx(
+  dataUrl?: string
+): { type: 'png' | 'jpg'; data: Buffer } | null {
+  if (!dataUrl || !dataUrl.startsWith('data:image/')) return null;
+  const match = dataUrl.match(/^data:image\/(png|jpeg|jpg);base64,([A-Za-z0-9+/=]+)$/);
+  if (!match) return null;
+  try {
+    return {
+      type: match[1] === 'png' ? 'png' : 'jpg',
+      data: Buffer.from(match[2], 'base64'),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function buildSchoolLogoCell(
+  logo: { type: 'png' | 'jpg'; data: Buffer },
+  bgHex: string,
+  widthDxa: number
+): TableCell {
+  return new TableCell({
+    width: { size: widthDxa, type: WidthType.DXA },
+    shading: { type: ShadingType.CLEAR, color: 'auto', fill: bgHex },
+    borders: { top: NO_BORDER, bottom: NO_BORDER, left: NO_BORDER, right: NO_BORDER },
+    margins: { top: 80, bottom: 80, left: 100, right: 40 },
+    verticalAlign: VerticalAlign.CENTER,
+    children: [
+      new Paragraph({
+        alignment: AlignmentType.CENTER,
+        children: [
+          new ImageRun({
+            type: logo.type,
+            data: logo.data,
+            transformation: { width: 38, height: 38 },
+          }),
+        ],
+      }),
+    ],
+  });
+}
+
 function buildHalfReportCardContent(
   detail: ReportCardDetail,
   school: SchoolHeaderInfo,
   halfWidthDxa: number,
   includeMiniChart: boolean
 ): Array<Paragraph | Table> {
-  const displaySchoolName = (school.appName?.trim() || school.schoolName || 'Académia').toUpperCase();
+  const displaySchoolName = (school.schoolName?.trim() || 'Académia').toUpperCase();
   const cohortText = detail.cohortLabel || detail.levelName;
   const cohortAvg = detail.cohortAverage ?? detail.classAverage;
+  const logo = decodeRasterIconForDocx(school.appIconUrl);
+  const contactLine1 = school.address?.trim() || '';
+  const contactLine2 = [
+    school.phone?.trim() ? `Tél. : ${school.phone.trim()}` : '',
+    school.email?.trim() || '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  const logoColW = logo ? 760 : 0;
+  const rightColW = Math.round(halfWidthDxa * 0.31);
+  const infoColW = halfWidthDxa - logoColW - rightColW;
+  const headerInfoParagraphs: Paragraph[] = [
+    new Paragraph({
+      children: [compactText(displaySchoolName, 17, { bold: true, color: 'FFFFFF' })],
+    }),
+  ];
+  if (contactLine1) {
+    headerInfoParagraphs.push(
+      new Paragraph({ children: [compactText(contactLine1, 12, { color: 'CBD5E1' })] })
+    );
+  }
+  if (contactLine2) {
+    headerInfoParagraphs.push(
+      new Paragraph({ children: [compactText(contactLine2, 12, { color: 'CBD5E1' })] })
+    );
+  }
+  if (!contactLine1 && !contactLine2) {
+    headerInfoParagraphs.push(
+      new Paragraph({
+        children: [compactText('Établissement d’enseignement secondaire', 12, { color: 'CBD5E1' })],
+      })
+    );
+  }
+
+  const headerCells: TableCell[] = [];
+  if (logo) {
+    headerCells.push(buildSchoolLogoCell(logo, '0F172A', logoColW));
+  }
+  headerCells.push(
+    new TableCell({
+      shading: { type: ShadingType.CLEAR, color: 'auto', fill: '0F172A' },
+      borders: { top: NO_BORDER, bottom: NO_BORDER, left: NO_BORDER, right: NO_BORDER },
+      margins: { top: 85, bottom: 85, left: logo ? 50 : 110, right: 60 },
+      verticalAlign: VerticalAlign.CENTER,
+      children: headerInfoParagraphs,
+    }),
+    new TableCell({
+      shading: { type: ShadingType.CLEAR, color: 'auto', fill: '0F172A' },
+      borders: { top: NO_BORDER, bottom: NO_BORDER, left: NO_BORDER, right: NO_BORDER },
+      margins: { top: 85, bottom: 85, left: 60, right: 110 },
+      verticalAlign: VerticalAlign.CENTER,
+      children: [
+        new Paragraph({
+          alignment: AlignmentType.RIGHT,
+          children: [
+            compactText(detail.isFinalTerm ? 'BULLETIN FINAL' : 'BULLETIN SCOLAIRE', 15, {
+              bold: true,
+              color: 'FFFFFF',
+            }),
+          ],
+        }),
+        new Paragraph({
+          alignment: AlignmentType.RIGHT,
+          children: [compactText(detail.termName, 12, { color: 'E0E7FF' })],
+        }),
+        new Paragraph({
+          alignment: AlignmentType.RIGHT,
+          children: [compactText(`Année ${detail.academicYearName}`, 12, { color: 'CBD5E1' })],
+        }),
+      ],
+    })
+  );
 
   const headerTable = new Table({
     width: { size: halfWidthDxa, type: WidthType.DXA },
-    columnWidths: [Math.round(halfWidthDxa * 0.62), halfWidthDxa - Math.round(halfWidthDxa * 0.62)],
-    rows: [
-      new TableRow({
-        children: [
-          new TableCell({
-            shading: { type: ShadingType.CLEAR, color: 'auto', fill: '0F172A' },
-            borders: { top: NO_BORDER, bottom: NO_BORDER, left: NO_BORDER, right: NO_BORDER },
-            margins: { top: 90, bottom: 90, left: 110, right: 60 },
-            children: [
-              new Paragraph({ children: [compactText(displaySchoolName, 18, { bold: true, color: 'FFFFFF' })] }),
-              new Paragraph({
-                children: [
-                  compactText(
-                    [school.address, school.phone].filter(Boolean).join(' · ') || 'Établissement secondaire',
-                    13,
-                    { color: 'CBD5E1' }
-                  ),
-                ],
-              }),
-            ],
-          }),
-          new TableCell({
-            shading: { type: ShadingType.CLEAR, color: 'auto', fill: '0F172A' },
-            borders: { top: NO_BORDER, bottom: NO_BORDER, left: NO_BORDER, right: NO_BORDER },
-            margins: { top: 90, bottom: 90, left: 60, right: 110 },
-            children: [
-              new Paragraph({
-                alignment: AlignmentType.RIGHT,
-                children: [
-                  compactText(detail.isFinalTerm ? 'BULLETIN FINAL' : 'BULLETIN SCOLAIRE', 16, {
-                    bold: true,
-                    color: 'FFFFFF',
-                  }),
-                ],
-              }),
-              new Paragraph({
-                alignment: AlignmentType.RIGHT,
-                children: [compactText(`${detail.termName} · ${detail.academicYearName}`, 13, { color: 'E2E8F0' })],
-              }),
-            ],
-          }),
-        ],
-      }),
-    ],
+    columnWidths: logo ? [logoColW, infoColW, rightColW] : [infoColW, rightColW],
+    rows: [new TableRow({ children: headerCells })],
   });
 
   const infoSplit = Math.round(halfWidthDxa * 0.54);
@@ -376,38 +449,69 @@ function buildAnnualSummaryHalfContent(
 ): Array<Paragraph | Table> {
   const summary = detail.annualSummary!;
   const cohortText = detail.cohortLabel || detail.levelName;
-  const displaySchoolName = (school.appName?.trim() || school.schoolName || 'Académia').toUpperCase();
+  const displaySchoolName = (school.schoolName?.trim() || 'Académia').toUpperCase();
+  const logo = decodeRasterIconForDocx(school.appIconUrl);
+  const contactSummary = [
+    school.address?.trim() || '',
+    school.phone?.trim() ? `Tél. : ${school.phone.trim()}` : '',
+    school.email?.trim() || '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
   const spacer = () => new Paragraph({ spacing: { before: 70, after: 20 }, children: [] });
+
+  const logoColW = logo ? 760 : 0;
+  const rightColW = Math.round(halfWidthDxa * 0.28);
+  const infoColW = halfWidthDxa - logoColW - rightColW;
+
+  const annualHeaderCells: TableCell[] = [];
+  if (logo) {
+    annualHeaderCells.push(buildSchoolLogoCell(logo, '1E293B', logoColW));
+  }
+  annualHeaderCells.push(
+    new TableCell({
+      shading: { type: ShadingType.CLEAR, color: 'auto', fill: '1E293B' },
+      borders: { top: NO_BORDER, bottom: NO_BORDER, left: NO_BORDER, right: NO_BORDER },
+      margins: { top: 85, bottom: 85, left: logo ? 50 : 110, right: 60 },
+      verticalAlign: VerticalAlign.CENTER,
+      children: [
+        new Paragraph({
+          children: [compactText('BILAN ANNUEL & PROGRESSION', 16, { bold: true, color: 'FFFFFF' })],
+        }),
+        new Paragraph({
+          children: [compactText(displaySchoolName, 13, { bold: true, color: 'E2E8F0' })],
+        }),
+        new Paragraph({
+          children: [
+            compactText(contactSummary || `Année scolaire ${detail.academicYearName}`, 11, {
+              color: 'CBD5E1',
+            }),
+          ],
+        }),
+      ],
+    }),
+    new TableCell({
+      shading: { type: ShadingType.CLEAR, color: 'auto', fill: '1E293B' },
+      borders: { top: NO_BORDER, bottom: NO_BORDER, left: NO_BORDER, right: NO_BORDER },
+      margins: { top: 85, bottom: 85, left: 60, right: 110 },
+      verticalAlign: VerticalAlign.CENTER,
+      children: [
+        new Paragraph({
+          alignment: AlignmentType.RIGHT,
+          children: [compactText(cohortText, 15, { bold: true, color: 'E0E7FF' })],
+        }),
+        new Paragraph({
+          alignment: AlignmentType.RIGHT,
+          children: [compactText(`Année ${detail.academicYearName}`, 12, { color: 'CBD5E1' })],
+        }),
+      ],
+    })
+  );
 
   const headerTable = new Table({
     width: { size: halfWidthDxa, type: WidthType.DXA },
-    columnWidths: [Math.round(halfWidthDxa * 0.68), halfWidthDxa - Math.round(halfWidthDxa * 0.68)],
-    rows: [
-      new TableRow({
-        children: [
-          new TableCell({
-            shading: { type: ShadingType.CLEAR, color: 'auto', fill: '1E293B' },
-            borders: { top: NO_BORDER, bottom: NO_BORDER, left: NO_BORDER, right: NO_BORDER },
-            margins: { top: 90, bottom: 90, left: 110, right: 60 },
-            children: [
-              new Paragraph({ children: [compactText('BILAN ANNUEL & PROGRESSION', 18, { bold: true, color: 'FFFFFF' })] }),
-              new Paragraph({ children: [compactText(`${displaySchoolName} · ${detail.academicYearName}`, 13, { color: 'CBD5E1' })] }),
-            ],
-          }),
-          new TableCell({
-            shading: { type: ShadingType.CLEAR, color: 'auto', fill: '1E293B' },
-            borders: { top: NO_BORDER, bottom: NO_BORDER, left: NO_BORDER, right: NO_BORDER },
-            margins: { top: 90, bottom: 90, left: 60, right: 110 },
-            children: [
-              new Paragraph({
-                alignment: AlignmentType.RIGHT,
-                children: [compactText(cohortText, 16, { bold: true, color: 'E0E7FF' })],
-              }),
-            ],
-          }),
-        ],
-      }),
-    ],
+    columnWidths: logo ? [logoColW, infoColW, rightColW] : [infoColW, rightColW],
+    rows: [new TableRow({ children: annualHeaderCells })],
   });
 
   const pW = [
@@ -663,7 +767,7 @@ export async function buildReportCardDocxBuffer(
 
   const doc = new Document({
     title: `Bulletin scolaire - ${detail.studentLastName} ${detail.studentFirstName} - ${detail.termName}`,
-    creator: school.appName || school.schoolName,
+    creator: school.schoolName,
     sections: [
       {
         properties: {

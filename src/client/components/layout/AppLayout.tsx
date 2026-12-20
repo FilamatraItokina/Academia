@@ -33,11 +33,9 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { useTheme } from '../../context/ThemeContext.tsx';
 import { apiFetch } from '../../services/apiClient.ts';
-import { getPendingCountForSchool } from '../../services/syncQueue.ts';
 import { sanitizeImageSrc } from '../../utils/safeUrl.ts';
 import { AcademiaLogo } from '../brand/AcademiaLogo.tsx';
 import { PWAInstallButton } from '../pwa/PWAInstallButton.tsx';
-import { SyncStatusControl } from '../pwa/SyncStatusControl.tsx';
 import type {
   AcademicYearItem,
   ClassItem,
@@ -139,8 +137,6 @@ export function AppLayout({
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteQuery, setPaletteQuery] = useState('');
   const [activeResultIndex, setActiveResultIndex] = useState(0);
-  const [confirmSwitchOpen, setConfirmSwitchOpen] = useState(false);
-  const [pendingSwitchCount, setPendingSwitchCount] = useState(0);
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     try {
       return localStorage.getItem(SIDEBAR_STORAGE_KEY) === '1';
@@ -505,15 +501,7 @@ export function AppLayout({
           {isSchoolSession && (
             <button
               type="button"
-              onClick={() => {
-                const pending = getPendingCountForSchool(school?.id ?? null);
-                if (pending > 0) {
-                  setPendingSwitchCount(pending);
-                  setConfirmSwitchOpen(true);
-                } else {
-                  void switchSchool();
-                }
-              }}
+              onClick={() => void switchSchool()}
               title={collapsed ? 'Changer d’école' : undefined}
               aria-label="Changer d’école"
               className="w-full mb-1.5 flex items-center justify-center gap-2 min-h-[38px] lg:min-h-0 px-3 py-1.5 text-xs font-medium text-indigo-200 bg-indigo-500/10 hover:bg-indigo-500/20 border border-indigo-400/25 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
@@ -630,8 +618,6 @@ export function AppLayout({
               )}
               <span className="hidden md:inline">{isDark ? 'Clair' : 'Sombre'}</span>
             </button>
-
-            <SyncStatusControl />
 
             <PWAInstallButton compact />
 
@@ -892,49 +878,6 @@ export function AppLayout({
         </div>
       )}
 
-      {confirmSwitchOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center px-4 bg-slate-950/65 backdrop-blur-[2px]"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setConfirmSwitchOpen(false);
-          }}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Changer d’école"
-            className="w-full max-w-md bg-white dark:bg-[#121721] border border-[#E5E2D9] dark:border-[#232B3B] rounded-2xl p-6 shadow-2xl space-y-4"
-          >
-            <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-              Modifications en attente de synchronisation
-            </h3>
-            <p className="text-sm text-slate-600 dark:text-slate-400">
-              {pendingSwitchCount} modification{pendingSwitchCount > 1 ? 's' : ''} de cette école
-              {pendingSwitchCount > 1 ? ' sont' : ' est'} encore en attente. Elles seront
-              conservées et envoyées lorsque vous rouvrirez cette école avec Internet.
-            </p>
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setConfirmSwitchOpen(false)}
-                className="px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg cursor-pointer"
-              >
-                Annuler
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setConfirmSwitchOpen(false);
-                  void switchSchool();
-                }}
-                className="px-3.5 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg cursor-pointer"
-              >
-                Changer d’école quand même
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

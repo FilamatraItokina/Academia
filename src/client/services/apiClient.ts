@@ -6,12 +6,9 @@ import {
   isDesktop,
   setSecureToken,
 } from '../lib/desktop.ts';
-import { createMutationIdempotencyKey, enqueueOfflineMutation } from './syncQueue.ts';
-
 const WEB_TOKEN_STORAGE_KEY = 'academia-school-token';
 
 let localAccessToken: string | null = null;
-let activeSchoolIdForSync: number | null = null;
 
 export function setLocalAccessToken(token: string | null): void {
   localAccessToken = token;
@@ -19,10 +16,6 @@ export function setLocalAccessToken(token: string | null): void {
 
 export function getLocalAccessToken(): string | null {
   return localAccessToken;
-}
-
-export function setActiveSchoolIdForSync(schoolId: number | null): void {
-  activeSchoolIdForSync = schoolId;
 }
 
 export async function persistSessionToken(token: string | null): Promise<void> {
@@ -98,26 +91,6 @@ export class ApiClientError extends Error {
   }
 }
 
-const NON_QUEUEABLE_PREFIXES = [
-  '/auth/',
-  '/schools/register',
-  '/schools/login',
-  '/schools/password',
-  '/students/import',
-  '/docs/',
-];
-
-function isQueueableMutation(method: string, path: string, body: unknown): boolean {
-  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
-    return false;
-  }
-  if (body !== undefined && body !== null && typeof body !== 'string') {
-    return false;
-  }
-  const normalized = path.startsWith('/') ? path : `/${path}`;
-  return !NON_QUEUEABLE_PREFIXES.some((prefix) => normalized.startsWith(prefix));
-}
-
 export async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
   if (isDesktop()) {
     await initBackendBaseUrl();
@@ -135,37 +108,11 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
     headers.set('Authorization', `Bearer ${token}`);
   }
 
-  const canQueue = Boolean(token) && isQueueableMutation(method, path, options.body);
-  let idempotencyKey = headers.get('X-Idempotency-Key') ?? undefined;
-  if (canQueue && !idempotencyKey) {
-    idempotencyKey = createMutationIdempotencyKey();
-    headers.set('X-Idempotency-Key', idempotencyKey);
-  }
-
-  let response: Response;
-  try {
-    response = await fetch(apiUrl(path), {
-      ...options,
-      method,
-      headers,
-    });
-  } catch (networkError) {
-    if (canQueue) {
-      await enqueueOfflineMutation({
-        method: method as 'POST' | 'PUT' | 'PATCH' | 'DELETE',
-        path,
-        body: typeof options.body === 'string' ? options.body : null,
-        schoolId: activeSchoolIdForSync,
-        idempotencyKey,
-      });
-      throw new ApiClientError(
-        'Hors ligne : modification enregistrée dans la file d’attente et prête à être synchronisée.',
-        202,
-        'OFFLINE_QUEUED'
-      );
-    }
-    throw networkError;
-  }
+  const response = await fetch(apiUrl(path), {
+    ...options,
+    method,
+    headers,
+  });
 
   if (response.status === 204) {
     return undefined as T;

@@ -5,7 +5,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { OfflineIndicator } from './client/components/pwa/OfflineIndicator.tsx';
 import { AuthProvider, useAuth } from './client/context/AuthContext.tsx';
 import { ThemeProvider } from './client/context/ThemeContext.tsx';
 import { ToastProvider } from './client/context/ToastContext.tsx';
@@ -229,7 +228,6 @@ export default function App() {
           <AuthProvider>
             <BrowserRouter basename={import.meta.env.BASE_URL}>
               <AppRoutes />
-              <OfflineIndicator />
             </BrowserRouter>
           </AuthProvider>
         </ToastProvider>

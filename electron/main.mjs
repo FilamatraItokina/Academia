@@ -6,12 +6,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const MAX_SAVE_FILE_BYTES = 50 * 1024 * 1024;
-const DEFAULT_CENTRAL_SERVER_URL =
-  'https://ais-pre-pback5mnupxufntqjjnmtu-569911712810.europe-west3.run.app';
 const DEFAULT_CONFIG = {
   port: 3000,
   askPortOnStartup: true,
-  centralServerUrl: DEFAULT_CENTRAL_SERVER_URL,
 };
 
 let mainWindow = null;
@@ -45,22 +42,6 @@ function sanitizeScopeKey(raw) {
   return String(raw || 'default')
     .replace(/[^a-zA-Z0-9._:-]/g, '_')
     .slice(0, 120);
-}
-
-function normalizeServerUrl(raw) {
-  const trimmed = String(raw || '').trim().replace(/\/+$/, '');
-  if (!trimmed) {
-    return '';
-  }
-  try {
-    const parsed = new URL(trimmed);
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-      return '';
-    }
-    return trimmed;
-  } catch {
-    return '';
-  }
 }
 
 function validatePort(rawPort) {
@@ -106,13 +87,7 @@ async function loadConfig() {
       typeof parsed.askPortOnStartup === 'boolean'
         ? parsed.askPortOnStartup
         : DEFAULT_CONFIG.askPortOnStartup;
-    const centralServerUrl =
-      typeof parsed.centralServerUrl !== 'string'
-        ? DEFAULT_CENTRAL_SERVER_URL
-        : parsed.centralServerUrl.trim() === ''
-          ? ''
-          : normalizeServerUrl(parsed.centralServerUrl) || DEFAULT_CENTRAL_SERVER_URL;
-    currentConfig = { port, askPortOnStartup, centralServerUrl };
+    currentConfig = { port, askPortOnStartup };
   } catch {
     currentConfig = { ...DEFAULT_CONFIG };
   }
@@ -126,15 +101,6 @@ async function saveConfig(patch) {
   }
   if (patch.askPortOnStartup !== undefined) {
     next.askPortOnStartup = Boolean(patch.askPortOnStartup);
-  }
-  if (patch.centralServerUrl !== undefined) {
-    next.centralServerUrl =
-      String(patch.centralServerUrl).trim() === ''
-        ? ''
-        : normalizeServerUrl(patch.centralServerUrl);
-    if (String(patch.centralServerUrl).trim() !== '' && !next.centralServerUrl) {
-      throw new Error('Adresse du serveur central invalide (http:// ou https:// requis).');
-    }
   }
   currentConfig = next;
   await fs.mkdir(resolvedDataDir, { recursive: true });
@@ -266,7 +232,6 @@ function registerIpcHandlers() {
     platform: process.platform,
     arch: process.arch,
     activePort: resolvedActivePort,
-    centralServerUrl: currentConfig.centralServerUrl,
   }));
 
   ipcMain.handle('desktop:get-config', () => ({

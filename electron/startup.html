@@ -192,7 +192,7 @@
         <div class="logo">A</div>
         <div>
           <h1>Académia — Démarrage</h1>
-          <p class="muted">Configurez le port local et le serveur central</p>
+          <p class="muted">Configurez le port du serveur local (100 % hors ligne)</p>
         </div>
       </div>
 
@@ -208,18 +208,6 @@
           <div id="portStatus" class="status"></div>
         </div>
 
-        <div class="field">
-          <label for="serverUrlInput">URL du serveur web central (synchronisation)</label>
-          <input
-            id="serverUrlInput"
-            type="url"
-            placeholder="https://votre-serveur-academia.run.app"
-          />
-          <p class="muted">
-            Laissez l’adresse par défaut pour synchroniser avec la version web publiée.
-          </p>
-        </div>
-
         <label class="checkbox-row">
           <input id="askOnStart" type="checkbox" checked />
           <span>Afficher cet écran avant chaque démarrage</span>
@@ -229,14 +217,13 @@
       </form>
 
       <div class="hint-box muted">
-        Vous pourrez modifier le port et l’adresse du serveur à tout moment dans
+        Vous pourrez modifier le port du serveur local à tout moment dans
         <strong>Paramètres → Serveur &amp; Port</strong>.
       </div>
     </main>
 
     <script>
       const portInput = document.getElementById('portInput');
-      const serverUrlInput = document.getElementById('serverUrlInput');
       const askOnStart = document.getElementById('askOnStart');
       const portStatus = document.getElementById('portStatus');
       const checkPortBtn = document.getElementById('checkPortBtn');
@@ -281,7 +268,6 @@
 
       window.academiaStartup.getInitialConfig().then((cfg) => {
         portInput.value = String(cfg.port);
-        serverUrlInput.value = cfg.centralServerUrl || '';
         askOnStart.checked = Boolean(cfg.askPortOnStartup);
         void verifyPort();
       });
@@ -297,7 +283,6 @@
         try {
           const result = await window.academiaStartup.confirmStart({
             port: Number(portInput.value),
-            centralServerUrl: serverUrlInput.value.trim(),
             askPortOnStartup: askOnStart.checked,
           });
           if (!result.ok) {

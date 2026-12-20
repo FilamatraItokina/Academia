@@ -1,6 +1,5 @@
 import {
   Building2,
-  Check,
   ImagePlus,
   KeyRound,
   Lock,
@@ -17,12 +16,7 @@ import { PWAInstallButton } from '../../components/pwa/PWAInstallButton.tsx';
 import { ErrorBanner } from '../../components/ui/States.tsx';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { useTheme } from '../../context/ThemeContext.tsx';
-import {
-  getActiveCentralServerUrl,
-  getDesktopConfig,
-  isDesktop,
-  saveDesktopConfig,
-} from '../../lib/desktop.ts';
+import { getDesktopConfig, isDesktop } from '../../lib/desktop.ts';
 import { fileToResizedIconDataUrl } from '../../utils/imageUpload.ts';
 
 function GoogleGlyph() {
@@ -53,8 +47,10 @@ const INPUT_CLASS =
 
 export function LoginPage() {
   const {
+    registeredSchools,
     registerSchool,
     signInWithSchool,
+    signInSchoolUser,
     signInWithGoogle,
     loading,
     authError,
@@ -65,10 +61,16 @@ export function LoginPage() {
   const { isDark, toggleTheme } = useTheme();
   const [imageError, setImageError] = useState(false);
 
+  const hasRegisteredSchool = registeredSchools.length > 0;
   const [tab, setTab] = useState<'login' | 'register'>('login');
   const [validationError, setValidationError] = useState<string | null>(null);
 
-  // School login fields
+  // Registered school staff login fields
+  const [selectedSchoolId, setSelectedSchoolId] = useState<number>(0);
+  const [staffEmail, setStaffEmail] = useState('');
+  const [staffPassword, setStaffPassword] = useState('');
+
+  // Fallback school login fields (when 0 schools locally)
   const [loginSchoolName, setLoginSchoolName] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
 
@@ -91,22 +93,40 @@ export function LoginPage() {
   const [regPassword, setRegPassword] = useState('');
   const [regConfirmPassword, setRegConfirmPassword] = useState('');
 
-  // Electron central server selector
+  // Read-only Electron local port display
   const inDesktop = isDesktop();
-  const [serverEditorOpen, setServerEditorOpen] = useState(false);
-  const [centralUrlInput, setCentralUrlInput] = useState(() => getActiveCentralServerUrl());
   const [activePort, setActivePort] = useState<number | null>(null);
-  const [serverSaveMessage, setServerSaveMessage] = useState<string | null>(null);
 
   useEffect(() => {
     if (!inDesktop) return;
     void getDesktopConfig().then((cfg) => {
       if (cfg) {
-        setCentralUrlInput(cfg.centralServerUrl);
         setActivePort(cfg.activePort);
       }
     });
   }, [inDesktop]);
+
+  useEffect(() => {
+    if (registeredSchools.length === 0) return;
+    if (!registeredSchools.some((s) => s.id === selectedSchoolId)) {
+      setSelectedSchoolId(registeredSchools[0].id);
+    }
+  }, [registeredSchools, selectedSchoolId]);
+
+  const activeSchool =
+    registeredSchools.find((s) => s.id === selectedSchoolId) ?? registeredSchools[0] ?? null;
+
+  const handleStaffLogin = async (e: FormEvent) => {
+    e.preventDefault();
+    setValidationError(null);
+    if (!staffEmail.trim() || !staffPassword) {
+      setValidationError('Saisissez votre adresse e-mail et votre mot de passe.');
+      return;
+    }
+    await signInSchoolUser(staffEmail.trim(), staffPassword, activeSchool?.id).catch(
+      () => undefined
+    );
+  };
 
   const handleSchoolLogin = async (e: FormEvent) => {
     e.preventDefault();
@@ -169,20 +189,6 @@ export function LoginPage() {
     }
   };
 
-  const handleSaveServerUrl = async () => {
-    setServerSaveMessage(null);
-    setValidationError(null);
-    try {
-      await saveDesktopConfig({ centralServerUrl: centralUrlInput.trim() });
-      setServerSaveMessage('Adresse serveur enregistrée.');
-      setTimeout(() => setServerEditorOpen(false), 700);
-    } catch (err) {
-      setValidationError(
-        err instanceof Error ? err.message : 'Adresse du serveur central invalide.'
-      );
-    }
-  };
-
   const displayedError = validationError || authError;
 
   return (
@@ -217,21 +223,21 @@ export function LoginPage() {
         <div className="relative z-10 p-10 xl:p-12 flex items-center justify-between">
           <AcademiaLogo size="lg" subtitle="Système scolaire" tone="dark-surface" />
           <span className="text-[11px] font-mono uppercase tracking-[0.16em] text-slate-300/80">
-            {inDesktop ? 'Édition Bureau · Synchronisée' : 'Multi-établissements · Web'}
+            {inDesktop ? 'Édition Bureau · 100 % hors ligne' : 'Mode local · Hors ligne'}
           </span>
         </div>
 
         <div className="relative z-10 p-10 xl:p-12 space-y-8">
           <div className="max-w-xl">
             <p className="text-xs font-mono uppercase tracking-[0.16em] text-amber-300/90">
-              Plateforme scolaire synchronisée
+              Gestion scolaire locale
             </p>
             <h1 className="mt-3 font-display text-3xl xl:text-[38px] font-bold text-white leading-[1.12] [text-wrap:balance]">
-              Chaque école dispose de son espace isolé, synchro entre le web et le PC.
+              Votre établissement, vos bulletins et vos données stockés localement sur ce poste.
             </h1>
             <p className="mt-4 text-sm xl:text-[15px] text-slate-300 leading-relaxed max-w-lg">
-              Inscrivez un nouvel établissement en quelques secondes ou retrouvez vos données avec
-              le nom exact de votre école et son mot de passe.
+              Une fois l’école enregistrée sur cet ordinateur, chaque membre du personnel se
+              connecte directement avec son adresse e-mail et son mot de passe.
             </p>
           </div>
 
@@ -244,9 +250,9 @@ export function LoginPage() {
             </div>
             <div className="px-5">
               <p className="text-[11px] font-mono uppercase tracking-[0.12em] text-slate-400">
-                Hors ligne
+                Fonctionnement
               </p>
-              <p className="mt-1 text-sm font-semibold text-white">Cache &amp; file d’attente</p>
+              <p className="mt-1 text-sm font-semibold text-white">100 % hors ligne</p>
             </div>
             <div className="pl-5">
               <p className="text-[11px] font-mono uppercase tracking-[0.12em] text-slate-400">
@@ -288,42 +294,45 @@ export function LoginPage() {
             <div className="bg-white dark:bg-[#121721] border border-[#E5E2D9] dark:border-[#232B3B] rounded-2xl p-5 sm:p-7 shadow-[0_18px_45px_-20px_rgba(15,23,42,0.12)] dark:shadow-[0_18px_45px_-20px_rgba(0,0,0,0.65)]">
               <div className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-[0.12em] text-indigo-700 dark:text-indigo-400">
                 <ShieldCheck className="w-4 h-4 shrink-0" />
-                <span>Accès multi-écoles sécurisé</span>
+                <span>
+                  {hasRegisteredSchool ? 'Connexion du personnel' : 'Installation de l’établissement'}
+                </span>
               </div>
 
-              {/* Mode Switch Tabs */}
-              <div className="mt-4 grid grid-cols-2 gap-1 p-1 bg-[#F0EEE8] dark:bg-[#181F2C] rounded-xl">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTab('login');
-                    setValidationError(null);
-                  }}
-                  className={`flex items-center justify-center gap-1.5 py-2 px-2.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
-                    tab === 'login'
-                      ? 'bg-white dark:bg-[#121721] text-slate-900 dark:text-slate-100 shadow-xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                  }`}
-                >
-                  <KeyRound className="w-3.5 h-3.5 shrink-0" />
-                  <span>Accéder à mon école</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTab('register');
-                    setValidationError(null);
-                  }}
-                  className={`flex items-center justify-center gap-1.5 py-2 px-2.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
-                    tab === 'register'
-                      ? 'bg-white dark:bg-[#121721] text-slate-900 dark:text-slate-100 shadow-xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                  }`}
-                >
-                  <PlusCircle className="w-3.5 h-3.5 shrink-0" />
-                  <span>Inscrire une école</span>
-                </button>
-              </div>
+              {!hasRegisteredSchool && (
+                <div className="mt-4 grid grid-cols-2 gap-1 p-1 bg-[#F0EEE8] dark:bg-[#181F2C] rounded-xl">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTab('register');
+                      setValidationError(null);
+                    }}
+                    className={`flex items-center justify-center gap-1.5 py-2 px-2.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+                      tab === 'register' || !hasRegisteredSchool
+                        ? 'bg-white dark:bg-[#121721] text-slate-900 dark:text-slate-100 shadow-xs'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    <PlusCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>Inscrire une école</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTab('login');
+                      setValidationError(null);
+                    }}
+                    className={`flex items-center justify-center gap-1.5 py-2 px-2.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+                      tab === 'login'
+                        ? 'bg-white dark:bg-[#121721] text-slate-900 dark:text-slate-100 shadow-xs'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    <KeyRound className="w-3.5 h-3.5 shrink-0" />
+                    <span>Ouvrir une école</span>
+                  </button>
+                </div>
+              )}
 
               {displayedError && (
                 <div className="mt-4">
@@ -331,15 +340,113 @@ export function LoginPage() {
                 </div>
               )}
 
-              {tab === 'login' ? (
+              {hasRegisteredSchool && tab === 'login' && activeSchool ? (
+                <form onSubmit={handleStaffLogin} className="mt-5 space-y-4">
+                  <div className="flex items-center gap-3 p-3 rounded-xl bg-[#FAF9F5] dark:bg-[#181F2C]/80 border border-[#E5E2D9] dark:border-[#252E3F]">
+                    <AcademiaLogo
+                      size="md"
+                      showWordmark={false}
+                      appName={activeSchool.appName || activeSchool.name}
+                      appIconUrl={activeSchool.appIconUrl || undefined}
+                    />
+                    <div className="min-w-0">
+                      <p className="font-display text-base font-bold text-slate-900 dark:text-slate-100 truncate">
+                        {activeSchool.name}
+                      </p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        Établissement enregistré sur ce poste
+                      </p>
+                    </div>
+                  </div>
+
+                  {registeredSchools.length > 1 && (
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                        Établissement
+                      </label>
+                      <select
+                        value={activeSchool.id}
+                        onChange={(e) => setSelectedSchoolId(Number(e.target.value))}
+                        className={INPUT_CLASS}
+                      >
+                        {registeredSchools.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  <div>
+                    <h2 className="font-display text-xl font-bold text-slate-900 dark:text-slate-100 leading-tight">
+                      Se connecter à votre compte
+                    </h2>
+                    <p className="mt-1 text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+                      Entrez votre adresse e-mail et votre mot de passe pour ouvrir votre espace.
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      Adresse e-mail
+                    </label>
+                    <input
+                      type="email"
+                      required
+                      autoComplete="username"
+                      value={staffEmail}
+                      onChange={(e) => setStaffEmail(e.target.value)}
+                      placeholder="nom@ecole.org"
+                      className={INPUT_CLASS}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      Mot de passe
+                    </label>
+                    <input
+                      type="password"
+                      required
+                      autoComplete="current-password"
+                      value={staffPassword}
+                      onChange={(e) => setStaffPassword(e.target.value)}
+                      placeholder="••••••••"
+                      className={INPUT_CLASS}
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full min-h-[44px] flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition-all cursor-pointer disabled:opacity-60"
+                  >
+                    <Lock className="w-4 h-4 shrink-0" />
+                    <span>{loading ? 'Connexion en cours...' : 'Se connecter'}</span>
+                  </button>
+
+                  <div className="pt-2 border-t border-[#EAE7DF] dark:border-[#1E2636] text-center">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTab('register');
+                        setValidationError(null);
+                      }}
+                      className="text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 cursor-pointer"
+                    >
+                      Inscrire un autre établissement sur ce poste
+                    </button>
+                  </div>
+                </form>
+              ) : tab === 'login' ? (
                 <form onSubmit={handleSchoolLogin} className="mt-5 space-y-4">
                   <div>
                     <h2 className="font-display text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 leading-tight">
-                      Ouvrir un établissement inscrit
+                      Ouvrir un établissement existant
                     </h2>
                     <p className="mt-1 text-xs sm:text-sm text-slate-600 dark:text-slate-400">
-                      Saisissez le nom exact de votre école et son mot de passe pour accéder à vos
-                      données synchronisées.
+                      Saisissez le nom exact de votre école et son mot de passe d’accès.
                     </p>
                   </div>
 
@@ -645,6 +752,21 @@ export function LoginPage() {
                       {loading ? 'Création de l’école...' : 'Inscrire et ouvrir l’espace'}
                     </span>
                   </button>
+
+                  {hasRegisteredSchool && (
+                    <div className="pt-2 border-t border-[#EAE7DF] dark:border-[#1E2636] text-center">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTab('login');
+                          setValidationError(null);
+                        }}
+                        className="text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 cursor-pointer"
+                      >
+                        Retour à la connexion du personnel
+                      </button>
+                    </div>
+                  )}
                 </form>
               )}
 
@@ -672,57 +794,15 @@ export function LoginPage() {
               )}
             </div>
 
-            {/* Electron Server Connection Bar */}
+            {/* Read-only Electron local port indicator */}
             {inDesktop && (
-              <div className="bg-white/80 dark:bg-[#121721]/80 border border-[#E5E2D9] dark:border-[#232B3B] rounded-xl px-4 py-3 text-xs">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <Server className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
-                    <span className="truncate text-slate-600 dark:text-slate-400 font-mono">
-                      {centralUrlInput ? centralUrlInput : `Local uniquement (port ${activePort ?? 3000})`}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setServerSaveMessage(null);
-                      setServerEditorOpen((prev) => !prev);
-                    }}
-                    className="text-indigo-600 dark:text-indigo-400 font-medium hover:underline shrink-0 cursor-pointer"
-                  >
-                    {serverEditorOpen ? 'Fermer' : 'Configurer'}
-                  </button>
+              <div className="bg-white/80 dark:bg-[#121721]/80 border border-[#E5E2D9] dark:border-[#232B3B] rounded-xl px-4 py-2.5 text-xs flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Server className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                  <span className="truncate text-slate-600 dark:text-slate-400 font-mono">
+                    Mode local hors ligne · Port {activePort ?? 3000}
+                  </span>
                 </div>
-
-                {serverEditorOpen && (
-                  <div className="mt-3 pt-3 border-t border-[#EAE7DF] dark:border-[#1E2636] space-y-2">
-                    <label className="block text-[11px] text-slate-600 dark:text-slate-400">
-                      URL du serveur web central (laisser vide pour mode local uniquement)
-                    </label>
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="url"
-                        value={centralUrlInput}
-                        onChange={(e) => setCentralUrlInput(e.target.value)}
-                        placeholder="https://..."
-                        className="flex-1 min-w-0 px-2.5 py-1.5 text-xs font-mono bg-[#FAF9F5] dark:bg-[#181F2C] border border-[#E5E2D9] dark:border-[#252E3F] rounded-lg"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => void handleSaveServerUrl()}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg cursor-pointer shrink-0"
-                      >
-                        <Check className="w-3.5 h-3.5" />
-                        OK
-                      </button>
-                    </div>
-                    {serverSaveMessage && (
-                      <p className="text-[11px] text-emerald-600 dark:text-emerald-400">
-                        {serverSaveMessage}
-                      </p>
-                    )}
-                  </div>
-                )}
               </div>
             )}
           </div>
