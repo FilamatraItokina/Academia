@@ -22,6 +22,7 @@ function mapTeacher(row: typeof teachers.$inferSelect): TeacherItem {
     qualification: row.qualification,
     contractType: row.contractType as ContractType,
     hireDate: row.hireDate,
+    photoUrl: row.photoUrl,
     isActive: row.isActive,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -152,6 +153,7 @@ export async function insertTeacher(
         qualification: input.qualification,
         contractType: input.contractType,
         hireDate: input.hireDate && input.hireDate !== '' ? input.hireDate : null,
+        photoUrl: input.photoUrl || null,
         isActive: input.isActive,
       })
       .returning();
@@ -180,6 +182,7 @@ export async function updateTeacherRecord(
     if (updates.hireDate !== undefined) {
       setPayload.hireDate = updates.hireDate && updates.hireDate !== '' ? updates.hireDate : null;
     }
+    if (updates.photoUrl !== undefined) setPayload.photoUrl = updates.photoUrl || null;
     if (updates.isActive !== undefined) setPayload.isActive = updates.isActive;
 
     const rows = await db

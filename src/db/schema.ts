@@ -109,6 +109,8 @@ export const schoolSettings = sqliteTable('school_settings', {
   address: text('address').notNull().default(''),
   phone: text('phone').notNull().default(''),
   email: text('email').notNull().default(''),
+  prefectName: text('prefect_name').notNull().default(''),
+  prefectTitle: text('prefect_title').notNull().default('Préfet d’études'),
   reportCardSigningSecret: text('report_card_signing_secret').notNull().default(''),
   updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
     .default(nowMsSql)
@@ -273,6 +275,9 @@ export const classes = sqliteTable(
     classroomId: integer('classroom_id').references(() => classrooms.id, {
       onDelete: 'set null',
     }),
+    homeroomTeacherId: integer('homeroom_teacher_id').references(() => teachers.id, {
+      onDelete: 'set null',
+    }),
     capacity: integer('capacity').notNull().default(35),
     isArchived: integer('is_archived', { mode: 'boolean' }).notNull().default(false),
     createdAt: integer('created_at', { mode: 'timestamp_ms' })
@@ -388,6 +393,10 @@ export const classesRelations = relations(classes, ({ one, many }) => ({
     fields: [classes.classroomId],
     references: [classrooms.id],
   }),
+  homeroomTeacher: one(teachers, {
+    fields: [classes.homeroomTeacherId],
+    references: [teachers.id],
+  }),
   enrollments: many(enrollments),
 }));
 
@@ -481,6 +490,7 @@ export const teachers = sqliteTable(
     qualification: text('qualification').notNull().default(''),
     contractType: text('contract_type').notNull().default('PERMANENT'), // PERMANENT | CONTRACT | PART_TIME
     hireDate: text('hire_date'),
+    photoUrl: text('photo_url'),
     isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
     createdAt: integer('created_at', { mode: 'timestamp_ms' })
       .default(nowMsSql)
@@ -796,10 +806,60 @@ export const classSubjectsRelations = relations(classSubjects, ({ one, many }) =
 // PHASE 2 — MODULE 8 : ÉVALUATIONS & NOTES
 // ==========================================
 
+export const assessmentGroups = sqliteTable(
+  'assessment_groups',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    academicYearId: integer('academic_year_id')
+      .references(() => academicYears.id, { onDelete: 'cascade' })
+      .notNull(),
+    termId: integer('term_id')
+      .references(() => terms.id, { onDelete: 'restrict' })
+      .notNull(),
+    levelId: integer('level_id')
+      .references(() => levels.id, { onDelete: 'restrict' })
+      .notNull(),
+    seriesId: integer('series_id').references(() => series.id, {
+      onDelete: 'set null',
+    }),
+    title: text('title').notNull(),
+    assessmentType: text('assessment_type').notNull().default('TEST'), // QUIZ | TEST | EXAM | ORAL | PRACTICAL
+    assessmentDate: text('assessment_date').notNull(),
+    maxScore: text('max_score').notNull().default('20.00'),
+    weight: text('weight').notNull().default('1.00'),
+    description: text('description').notNull().default(''),
+    isPublished: integer('is_published', { mode: 'boolean' }).notNull().default(false),
+    createdByUserId: integer('created_by_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    index('assessment_groups_cohort_term_idx').on(
+      table.academicYearId,
+      table.termId,
+      table.levelId
+    ),
+    index('assessment_groups_term_idx').on(table.termId),
+    index('assessment_groups_date_idx').on(table.assessmentDate),
+  ]
+);
+
 export const assessments = sqliteTable(
   'assessments',
   {
     id: integer('id').primaryKey({ autoIncrement: true }),
+    groupId: integer('group_id').references(() => assessmentGroups.id, {
+      onDelete: 'cascade',
+    }),
     classSubjectId: integer('class_subject_id')
       .references(() => classSubjects.id, { onDelete: 'cascade' })
       .notNull(),
@@ -827,6 +887,7 @@ export const assessments = sqliteTable(
       .notNull(),
   },
   (table) => [
+    index('assessments_group_idx').on(table.groupId),
     index('assessments_class_subject_idx').on(table.classSubjectId),
     index('assessments_term_idx').on(table.termId),
     index('assessments_date_idx').on(table.assessmentDate),
@@ -865,7 +926,35 @@ export const grades = sqliteTable(
   ]
 );
 
+export const assessmentGroupsRelations = relations(assessmentGroups, ({ one, many }) => ({
+  academicYear: one(academicYears, {
+    fields: [assessmentGroups.academicYearId],
+    references: [academicYears.id],
+  }),
+  term: one(terms, {
+    fields: [assessmentGroups.termId],
+    references: [terms.id],
+  }),
+  level: one(levels, {
+    fields: [assessmentGroups.levelId],
+    references: [levels.id],
+  }),
+  series: one(series, {
+    fields: [assessmentGroups.seriesId],
+    references: [series.id],
+  }),
+  createdBy: one(users, {
+    fields: [assessmentGroups.createdByUserId],
+    references: [users.id],
+  }),
+  assessments: many(assessments),
+}));
+
 export const assessmentsRelations = relations(assessments, ({ one, many }) => ({
+  group: one(assessmentGroups, {
+    fields: [assessments.groupId],
+    references: [assessmentGroups.id],
+  }),
   classSubject: one(classSubjects, {
     fields: [assessments.classSubjectId],
     references: [classSubjects.id],

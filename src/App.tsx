@@ -8,6 +8,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './client/context/AuthContext.tsx';
 import { ThemeProvider } from './client/context/ThemeContext.tsx';
 import { ToastProvider } from './client/context/ToastContext.tsx';
+import { WorkspaceProvider } from './client/context/WorkspaceContext.tsx';
 import {
   clearLegacyQueryCache,
   getActiveCacheScopeKey,
@@ -236,7 +237,9 @@ export default function App() {
         <ToastProvider>
           <AuthProvider>
             <BrowserRouter basename={import.meta.env.BASE_URL}>
-              <AppRoutes />
+              <WorkspaceProvider>
+                <AppRoutes />
+              </WorkspaceProvider>
             </BrowserRouter>
           </AuthProvider>
         </ToastProvider>

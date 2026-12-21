@@ -11,7 +11,9 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { AppLayout } from '../../components/layout/AppLayout.tsx';
+import { ClassContextTabs } from '../../components/ui/ClassContextTabs.tsx';
 import {
   ConfirmModal,
   EmptyState,
@@ -20,6 +22,7 @@ import {
 } from '../../components/ui/States.tsx';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { useToast } from '../../context/ToastContext.tsx';
+import { useWorkspace } from '../../context/WorkspaceContext.tsx';
 import { apiFetch, ApiClientError } from '../../services/apiClient.ts';
 import type {
   AcademicYearItem,
@@ -84,6 +87,12 @@ function shiftDaysIso(isoDate: string, deltaDays: number): string {
 
 export function AttendancePage() {
   const { hasPermission } = useAuth();
+  const {
+    classId: selectedClassId,
+    setClassId: setSelectedClassId,
+    yearId: workspaceYearId,
+  } = useWorkspace();
+  const [searchParams] = useSearchParams();
   const toast = useToast();
   const queryClient = useQueryClient();
 
@@ -91,11 +100,20 @@ export function AttendancePage() {
   const canReadClasses = hasPermission('classes:read');
   const canReadYears = hasPermission('academic_years:read');
 
-  const [activeTab, setActiveTab] = useState<AttendanceTab>('roll');
+  const [activeTab, setActiveTab] = useState<AttendanceTab>(() => {
+    const param = searchParams.get('tab');
+    return param === 'daily' || param === 'history' || param === 'roll' ? param : 'roll';
+  });
   const [rollDate, setRollDate] = useState<string>(todayIso());
-  const [selectedClassId, setSelectedClassId] = useState<number>(0);
   const [rollDraft, setRollDraft] = useState<Record<number, RollDraftEntry>>({});
   const [rollDirty, setRollDirty] = useState(false);
+
+  useEffect(() => {
+    const param = searchParams.get('tab');
+    if (param === 'daily' || param === 'history' || param === 'roll') {
+      setActiveTab(param);
+    }
+  }, [searchParams]);
 
   // Daily summary state
   const [dailyDate, setDailyDate] = useState<string>(todayIso());
@@ -135,16 +153,11 @@ export function AttendancePage() {
 
   const classesList = useMemo(() => {
     const items = (classesQuery.data?.items ?? []).filter((c) => !c.isArchived);
-    if (!activeYear) return items;
-    const forYear = items.filter((c) => c.academicYearId === activeYear.id);
+    const targetYearId = workspaceYearId > 0 ? workspaceYearId : activeYear?.id ?? 0;
+    if (!targetYearId) return items;
+    const forYear = items.filter((c) => c.academicYearId === targetYearId);
     return forYear.length > 0 ? forYear : items;
-  }, [classesQuery.data, activeYear]);
-
-  useEffect(() => {
-    if (selectedClassId === 0 && classesList.length > 0) {
-      setSelectedClassId(classesList[0].id);
-    }
-  }, [classesList, selectedClassId]);
+  }, [classesQuery.data, activeYear, workspaceYearId]);
 
   const rollQuery = useQuery({
     queryKey: ['attendance-roll', selectedClassId, rollDate],
@@ -375,6 +388,12 @@ export function AttendancePage() {
       }
     >
       <div className="space-y-6">
+        <ClassContextTabs
+          active="attendance"
+          classIdOverride={selectedClassId}
+          yearIdOverride={workspaceYearId}
+          classNameLabel={rollQuery.data?.className}
+        />
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
           <div>
             <h1 className="text-xl font-semibold text-slate-900 dark:text-slate-100">

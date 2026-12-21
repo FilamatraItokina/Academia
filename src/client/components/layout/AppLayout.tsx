@@ -7,12 +7,15 @@ import {
   Building2,
   CalendarClock,
   CalendarRange,
+  ChevronDown,
   ChevronRight,
   ClipboardList,
   Command,
   FileText,
   GraduationCap,
   HeartHandshake,
+  HelpCircle,
+  Keyboard,
   Layers,
   LayoutDashboard,
   LogOut,
@@ -20,25 +23,33 @@ import {
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
+  Plus,
   ScrollText,
   Search,
   ShieldCheck,
+  SlidersHorizontal,
   Sun,
   UserCheck,
   UserCircle,
   Users,
   X,
 } from 'lucide-react';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { useTheme } from '../../context/ThemeContext.tsx';
+import { useWorkspace } from '../../context/WorkspaceContext.tsx';
+import {
+  buildWorkspaceStorageKey,
+  isEditableTarget,
+  resolveChordRoute,
+} from '../../context/workspaceContextUtils.ts';
 import { apiFetch } from '../../services/apiClient.ts';
 import { sanitizeImageSrc } from '../../utils/safeUrl.ts';
 import { AcademiaLogo } from '../brand/AcademiaLogo.tsx';
 import { PWAInstallButton } from '../pwa/PWAInstallButton.tsx';
+import { KeyboardShortcutsModal } from '../ui/KeyboardShortcutsModal.tsx';
 import type {
-  AcademicYearItem,
   ClassItem,
   PaginatedResponse,
   StudentItem,
@@ -54,39 +65,48 @@ interface NavItem {
 }
 
 interface NavGroup {
+  id: string;
   label: string;
+  defaultOpen: boolean;
   items: NavItem[];
 }
 
+const DASHBOARD_ITEM: NavItem = {
+  to: '/',
+  label: 'Tableau de bord',
+  shortLabel: 'Accueil',
+  icon: LayoutDashboard,
+};
+
 const NAV_GROUPS: NavGroup[] = [
   {
-    label: 'Pilotage',
+    id: 'daily',
+    label: 'Quotidien',
+    defaultOpen: true,
     items: [
-      { to: '/', label: 'Tableau de bord', shortLabel: 'Accueil', icon: LayoutDashboard },
+      { to: '/attendance', label: 'Absences & Retards', shortLabel: 'Absences', icon: UserCheck, permission: 'attendance:read' },
+      { to: '/grades', label: 'Évaluations & Notes', shortLabel: 'Notes', icon: ClipboardList, permission: 'grades:read' },
+      { to: '/report-cards', label: 'Bulletins scolaires', shortLabel: 'Bulletins', icon: FileText, permission: 'report_cards:read' },
+      { to: '/timetable', label: 'Emplois du temps', shortLabel: 'Horaires', icon: CalendarClock, permission: 'timetables:read' },
     ],
   },
   {
-    label: 'Scolarité',
+    id: 'organization',
+    label: 'Organisation',
+    defaultOpen: true,
     items: [
       { to: '/academic-years', label: 'Années scolaires', shortLabel: 'Années', icon: CalendarRange, permission: 'academic_years:read' },
       { to: '/classes', label: 'Classes & Niveaux', shortLabel: 'Classes', icon: Layers, permission: 'classes:read' },
+      { to: '/subjects', label: 'Matières & Programmes', shortLabel: 'Matières', icon: BookOpen, permission: 'subjects:read' },
       { to: '/students', label: 'Élèves', shortLabel: 'Élèves', icon: GraduationCap, permission: 'students:read' },
-      { to: '/attendance', label: 'Absences & Retards', shortLabel: 'Absences', icon: UserCheck, permission: 'attendance:read' },
       { to: '/teachers', label: 'Enseignants', shortLabel: 'Profs', icon: BookUser, permission: 'teachers:read' },
       { to: '/guardians', label: 'Parents & Tuteurs', shortLabel: 'Parents', icon: HeartHandshake, permission: 'guardians:read' },
     ],
   },
   {
-    label: 'Pédagogie',
-    items: [
-      { to: '/subjects', label: 'Matières & Programmes', shortLabel: 'Matières', icon: BookOpen, permission: 'subjects:read' },
-      { to: '/timetable', label: 'Emplois du temps', shortLabel: 'Horaires', icon: CalendarClock, permission: 'timetables:read' },
-      { to: '/grades', label: 'Évaluations & Notes', shortLabel: 'Notes', icon: ClipboardList, permission: 'grades:read' },
-      { to: '/report-cards', label: 'Bulletins scolaires', shortLabel: 'Bulletins', icon: FileText, permission: 'report_cards:read' },
-    ],
-  },
-  {
+    id: 'admin',
     label: 'Administration',
+    defaultOpen: false,
     items: [
       { to: '/users', label: 'Utilisateurs', shortLabel: 'Comptes', icon: Users, permission: 'users:read' },
       { to: '/roles', label: 'Rôles & Permissions', shortLabel: 'Rôles', icon: ShieldCheck, permission: 'roles:read' },
@@ -99,30 +119,64 @@ const NAV_GROUPS: NavGroup[] = [
 
 const BREADCRUMB_MAP: Record<string, { section: string; page: string }> = {
   '/': { section: 'Pilotage', page: 'Tableau de bord' },
-  '/academic-years': { section: 'Scolarité', page: 'Années scolaires & Périodes' },
-  '/classes': { section: 'Scolarité', page: 'Niveaux, Salles & Classes' },
-  '/students': { section: 'Scolarité', page: 'Élèves & Inscriptions' },
-  '/attendance': { section: 'Scolarité', page: 'Absences & Retards' },
-  '/teachers': { section: 'Scolarité', page: 'Corps enseignant' },
-  '/guardians': { section: 'Scolarité', page: 'Parents & Responsables légaux' },
-  '/subjects': { section: 'Pédagogie', page: 'Matières, Coefficients & Programmes' },
-  '/timetable': { section: 'Pédagogie', page: 'Emplois du temps hebdomadaires' },
-  '/grades': { section: 'Pédagogie', page: 'Évaluations, Notes & Moyennes' },
-  '/report-cards': { section: 'Pédagogie', page: 'Bulletins scolaires (PDF & Word)' },
+  '/attendance': { section: 'Quotidien', page: 'Absences & Retards' },
+  '/grades': { section: 'Quotidien', page: 'Évaluations, Notes & Moyennes' },
+  '/report-cards': { section: 'Quotidien', page: 'Bulletins scolaires' },
+  '/timetable': { section: 'Quotidien', page: 'Emplois du temps' },
+  '/academic-years': { section: 'Organisation', page: 'Années scolaires & Périodes' },
+  '/classes': { section: 'Organisation', page: 'Classes & Niveaux' },
+  '/subjects': { section: 'Organisation', page: 'Matières & Programmes' },
+  '/students': { section: 'Organisation', page: 'Élèves & Inscriptions' },
+  '/teachers': { section: 'Organisation', page: 'Corps enseignant' },
+  '/guardians': { section: 'Organisation', page: 'Parents & Tuteurs' },
   '/users': { section: 'Administration', page: 'Utilisateurs' },
   '/roles': { section: 'Administration', page: 'Rôles & Permissions' },
-  '/audit': { section: 'Sécurité', page: 'Journal d’audit' },
-  '/settings': { section: 'Configuration', page: 'Établissement' },
+  '/audit': { section: 'Administration', page: 'Journal d’audit' },
+  '/settings': { section: 'Administration', page: 'Établissement' },
   '/profile': { section: 'Compte', page: 'Mon profil' },
 };
 
-const MOBILE_PRIORITY_ROUTES = ['/', '/timetable', '/students', '/grades', '/classes', '/report-cards', '/profile'];
+const MOBILE_PRIORITY_ROUTES = ['/', '/attendance', '/grades', '/report-cards', '/students', '/classes', '/profile'];
 const SIDEBAR_STORAGE_KEY = 'academia-sidebar-collapsed';
 
 interface PaletteOption {
   id: string;
-  href: string;
-  section: 'students' | 'teachers' | 'classes' | 'routes';
+  href?: string;
+  onSelect?: () => void;
+  section: 'actions' | 'students' | 'teachers' | 'classes' | 'routes';
+}
+
+interface QuickActionItem {
+  id: string;
+  label: string;
+  description: string;
+  icon: typeof UserCheck;
+  href?: string;
+  action?: 'shortcuts';
+  permission?: string;
+}
+
+function readGroupState(key: string): Record<string, boolean> {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const out: Record<string, boolean> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (typeof v === 'boolean') out[k] = v;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function writeGroupState(key: string, state: Record<string, boolean>): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(state));
+  } catch {
+    // Ignore storage errors
+  }
 }
 
 export function AppLayout({
@@ -134,12 +188,45 @@ export function AppLayout({
 }) {
   const { profile, school, isSchoolSession, switchSchool, signOut, hasPermission } = useAuth();
   const { isDark, toggleTheme } = useTheme();
+  const {
+    years,
+    yearId,
+    termId,
+    classId,
+    termsForYear,
+    filteredClasses,
+    activeYear,
+    currentTerm,
+    activeClass,
+    setYearId,
+    setTermId,
+    setClassId,
+    syncFromClass,
+    buildModuleHref,
+    shortcutsModalOpen,
+    setShortcutsModalOpen,
+  } = useWorkspace();
+
   const location = useLocation();
   const navigate = useNavigate();
+
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteQuery, setPaletteQuery] = useState('');
   const [activeResultIndex, setActiveResultIndex] = useState(0);
+  const [quickMenuOpen, setQuickMenuOpen] = useState(false);
+  const [contextPopoverOpen, setContextPopoverOpen] = useState(false);
+  const [gChordActive, setGChordActive] = useState(false);
+
+  const gChordTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const quickMenuRef = useRef<HTMLDivElement | null>(null);
+  const contextPopoverRef = useRef<HTMLDivElement | null>(null);
+
+  const navGroupsStorageKey = useMemo(
+    () => buildWorkspaceStorageKey('academia-nav-groups', school?.id),
+    [school?.id],
+  );
+
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     try {
       return localStorage.getItem(SIDEBAR_STORAGE_KEY) === '1';
@@ -148,7 +235,49 @@ export function AppLayout({
     }
   });
 
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(() => {
+    const stored = readGroupState(navGroupsStorageKey);
+    const initial: Record<string, boolean> = {};
+    for (const g of NAV_GROUPS) {
+      initial[g.id] = stored[g.id] ?? g.defaultOpen;
+    }
+    return initial;
+  });
+
+  // Reload group open state when switching school
+  useEffect(() => {
+    const stored = readGroupState(navGroupsStorageKey);
+    const next: Record<string, boolean> = {};
+    for (const g of NAV_GROUPS) {
+      next[g.id] = stored[g.id] ?? g.defaultOpen;
+    }
+    setExpandedGroups(next);
+  }, [navGroupsStorageKey]);
+
+  // Always auto-expand the group containing the active route
+  useEffect(() => {
+    const activeGroup = NAV_GROUPS.find((g) =>
+      g.items.some((item) => location.pathname.startsWith(item.to)),
+    );
+    if (!activeGroup) return;
+    setExpandedGroups((prev) => {
+      if (prev[activeGroup.id]) return prev;
+      const next = { ...prev, [activeGroup.id]: true };
+      writeGroupState(navGroupsStorageKey, next);
+      return next;
+    });
+  }, [location.pathname, navGroupsStorageKey]);
+
+  const toggleGroup = (groupId: string) => {
+    setExpandedGroups((prev) => {
+      const next = { ...prev, [groupId]: !prev[groupId] };
+      writeGroupState(navGroupsStorageKey, next);
+      return next;
+    });
+  };
+
   const toggleSidebar = () => {
+    setQuickMenuOpen(false);
     setSidebarCollapsed((prev) => {
       const next = !prev;
       try {
@@ -159,6 +288,25 @@ export function AppLayout({
       return next;
     });
   };
+
+  // Close popovers on outside click
+  useEffect(() => {
+    if (!quickMenuOpen && !contextPopoverOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (quickMenuOpen && quickMenuRef.current && !quickMenuRef.current.contains(e.target as Node)) {
+        setQuickMenuOpen(false);
+      }
+      if (
+        contextPopoverOpen &&
+        contextPopoverRef.current &&
+        !contextPopoverRef.current.contains(e.target as Node)
+      ) {
+        setContextPopoverOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    return () => document.removeEventListener('mousedown', onPointerDown);
+  }, [quickMenuOpen, contextPopoverOpen]);
 
   useEffect(() => {
     if (!mobileMenuOpen && !paletteOpen) return;
@@ -171,29 +319,21 @@ export function AppLayout({
 
   useEffect(() => {
     setMobileMenuOpen(false);
-  }, [location.pathname]);
+    setQuickMenuOpen(false);
+    setContextPopoverOpen(false);
+  }, [location.pathname, location.search]);
 
-  const canReadYears = hasPermission('academic_years:read');
   const canReadStudents = hasPermission('students:read');
   const canReadTeachers = hasPermission('teachers:read');
   const canReadClasses = hasPermission('classes:read');
-
-  const yearsQuery = useQuery({
-    queryKey: ['academic-years'],
-    queryFn: () => apiFetch<{ items: AcademicYearItem[] }>('/academic-years'),
-    enabled: canReadYears,
-    staleTime: 60_000,
-  });
-
-  const activeYear = yearsQuery.data?.items.find((y) => y.status === 'ACTIVE');
-  const currentTerm = activeYear?.terms.find((t) => t.isCurrent);
+  const canReadYears = hasPermission('academic_years:read');
 
   const trimmedQuery = paletteQuery.trim();
   const studentSearchQuery = useQuery({
     queryKey: ['palette-students', trimmedQuery],
     queryFn: () =>
       apiFetch<PaginatedResponse<StudentItem>>(
-        `/students?search=${encodeURIComponent(trimmedQuery)}&limit=5`
+        `/students?search=${encodeURIComponent(trimmedQuery)}&limit=5`,
       ),
     enabled: paletteOpen && canReadStudents && trimmedQuery.length >= 2,
   });
@@ -202,7 +342,7 @@ export function AppLayout({
     queryKey: ['palette-teachers', trimmedQuery],
     queryFn: () =>
       apiFetch<PaginatedResponse<TeacherItem>>(
-        `/teachers?search=${encodeURIComponent(trimmedQuery)}&limit=5`
+        `/teachers?search=${encodeURIComponent(trimmedQuery)}&limit=5`,
       ),
     enabled: paletteOpen && canReadTeachers && trimmedQuery.length >= 2,
   });
@@ -211,36 +351,163 @@ export function AppLayout({
     queryKey: ['palette-classes', trimmedQuery],
     queryFn: () =>
       apiFetch<PaginatedResponse<ClassItem>>(
-        `/classes?search=${encodeURIComponent(trimmedQuery)}&limit=5`
+        `/classes?search=${encodeURIComponent(trimmedQuery)}&limit=5`,
       ),
     enabled: paletteOpen && canReadClasses && trimmedQuery.length >= 2,
   });
 
+  const clearGChord = () => {
+    if (gChordTimerRef.current) {
+      clearTimeout(gChordTimerRef.current);
+      gChordTimerRef.current = null;
+    }
+    setGChordActive(false);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (gChordTimerRef.current) clearTimeout(gChordTimerRef.current);
+    };
+  }, []);
+
+  // Global keyboard shortcuts (Ctrl/Cmd+K, ?, Esc, G + letter)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
+        clearGChord();
+        setShortcutsModalOpen(false);
         setPaletteOpen((prev) => !prev);
-      } else if (e.key === 'Escape') {
+        return;
+      }
+
+      if (e.key === 'Escape') {
+        clearGChord();
         if (paletteOpen) setPaletteOpen(false);
         if (mobileMenuOpen) setMobileMenuOpen(false);
+        if (quickMenuOpen) setQuickMenuOpen(false);
+        if (contextPopoverOpen) setContextPopoverOpen(false);
+        return;
+      }
+
+      if (paletteOpen || shortcutsModalOpen || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (isEditableTarget(e.target)) return;
+
+      if (e.key === '?') {
+        e.preventDefault();
+        clearGChord();
+        setShortcutsModalOpen(true);
+        return;
+      }
+
+      if (gChordActive) {
+        const dest = resolveChordRoute(e.key, hasPermission);
+        clearGChord();
+        if (dest) {
+          e.preventDefault();
+          navigate(dest);
+        }
+        return;
+      }
+
+      if (e.key.toLowerCase() === 'g') {
+        setGChordActive(true);
+        gChordTimerRef.current = setTimeout(() => {
+          setGChordActive(false);
+          gChordTimerRef.current = null;
+        }, 1200);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [paletteOpen, mobileMenuOpen]);
+  }, [
+    contextPopoverOpen,
+    gChordActive,
+    hasPermission,
+    mobileMenuOpen,
+    navigate,
+    paletteOpen,
+    quickMenuOpen,
+    setShortcutsModalOpen,
+    shortcutsModalOpen,
+  ]);
 
-  const visibleGroups = NAV_GROUPS.map((group) => ({
-    ...group,
-    items: group.items.filter((item) => !item.permission || hasPermission(item.permission)),
-  })).filter((group) => group.items.length > 0);
+  const visibleGroups = useMemo(
+    () =>
+      NAV_GROUPS.map((group) => ({
+        ...group,
+        items: group.items.filter((item) => !item.permission || hasPermission(item.permission)),
+      })).filter((group) => group.items.length > 0),
+    [hasPermission],
+  );
 
-  const flatVisibleItems = visibleGroups.flatMap((g) => g.items);
-  const filteredRoutes = trimmedQuery
-    ? flatVisibleItems.filter((item) =>
-        item.label.toLowerCase().includes(trimmedQuery.toLowerCase())
-      )
-    : flatVisibleItems;
+  const flatVisibleItems = useMemo(
+    () => [DASHBOARD_ITEM, ...visibleGroups.flatMap((g) => g.items)],
+    [visibleGroups],
+  );
+
+  const quickActions = useMemo<QuickActionItem[]>(() => {
+    const items: QuickActionItem[] = [
+      {
+        id: 'qa-roll',
+        label: 'Faire l’appel du jour',
+        description: activeClass ? `Ouvrir l’appel de ${activeClass.name}` : 'Saisir les présences',
+        icon: UserCheck,
+        href: buildModuleHref('/attendance', { extra: { tab: 'roll' } }),
+        permission: 'attendance:read',
+      },
+      {
+        id: 'qa-eval',
+        label: 'Nouvelle évaluation',
+        description: activeClass ? `Session multi-matières · ${activeClass.name}` : 'Créer une session',
+        icon: ClipboardList,
+        href: buildModuleHref('/grades', { includeTerm: true, extra: { action: 'new' } }),
+        permission: 'grades:write',
+      },
+      {
+        id: 'qa-bulletins',
+        label: 'Imprimer les bulletins',
+        description: activeClass ? `Aperçu PDF · ${activeClass.name}` : 'Générer et imprimer',
+        icon: FileText,
+        href: buildModuleHref('/report-cards', { includeTerm: true }),
+        permission: 'report_cards:read',
+      },
+      {
+        id: 'qa-student',
+        label: 'Inscrire un élève',
+        description: 'Ouvrir le formulaire d’inscription',
+        icon: GraduationCap,
+        href: '/students?action=new',
+        permission: 'students:write',
+      },
+      {
+        id: 'qa-shortcuts',
+        label: 'Raccourcis clavier & aide',
+        description: 'Afficher la liste des raccourcis (?)',
+        icon: Keyboard,
+        action: 'shortcuts',
+      },
+    ];
+    return items.filter((item) => !item.permission || hasPermission(item.permission));
+  }, [activeClass, buildModuleHref, hasPermission]);
+
+  const filteredQuickActions = useMemo(() => {
+    if (!trimmedQuery) return quickActions;
+    const q = trimmedQuery.toLowerCase();
+    return quickActions.filter(
+      (a) => a.label.toLowerCase().includes(q) || a.description.toLowerCase().includes(q),
+    );
+  }, [quickActions, trimmedQuery]);
+
+  const filteredRoutes = useMemo(
+    () =>
+      trimmedQuery
+        ? flatVisibleItems.filter((item) =>
+            item.label.toLowerCase().includes(trimmedQuery.toLowerCase()),
+          )
+        : flatVisibleItems,
+    [flatVisibleItems, trimmedQuery],
+  );
 
   const mobileBottomItems = useMemo(() => {
     const prioritized: NavItem[] = [];
@@ -264,6 +531,14 @@ export function AppLayout({
 
   const paletteOptions = useMemo<PaletteOption[]>(() => {
     const list: PaletteOption[] = [];
+    for (const qa of filteredQuickActions) {
+      list.push({
+        id: qa.id,
+        href: qa.href,
+        onSelect: qa.action === 'shortcuts' ? () => setShortcutsModalOpen(true) : undefined,
+        section: 'actions',
+      });
+    }
     if (trimmedQuery.length >= 2) {
       for (const st of studentSearchQuery.data?.items ?? []) {
         list.push({ id: `st-${st.id}`, href: `/students?studentId=${st.id}`, section: 'students' });
@@ -272,7 +547,14 @@ export function AppLayout({
         list.push({ id: `tc-${t.id}`, href: `/teachers?teacherId=${t.id}`, section: 'teachers' });
       }
       for (const c of classSearchQuery.data?.items ?? []) {
-        list.push({ id: `cl-${c.id}`, href: '/classes', section: 'classes' });
+        list.push({
+          id: `cl-${c.id}`,
+          onSelect: () => {
+            syncFromClass(c);
+            navigate(buildModuleHref('/grades', { classId: c.id, yearId: c.academicYearId, includeTerm: true }));
+          },
+          section: 'classes',
+        });
       }
     }
     for (const r of filteredRoutes) {
@@ -280,11 +562,16 @@ export function AppLayout({
     }
     return list;
   }, [
-    trimmedQuery,
-    studentSearchQuery.data,
-    teacherSearchQuery.data,
+    buildModuleHref,
     classSearchQuery.data,
+    filteredQuickActions,
     filteredRoutes,
+    navigate,
+    setShortcutsModalOpen,
+    studentSearchQuery.data,
+    syncFromClass,
+    teacherSearchQuery.data,
+    trimmedQuery,
   ]);
 
   useEffect(() => {
@@ -303,7 +590,19 @@ export function AppLayout({
   const navigateAndClose = (path: string) => {
     setPaletteOpen(false);
     setPaletteQuery('');
+    setQuickMenuOpen(false);
+    setMobileMenuOpen(false);
     navigate(path);
+  };
+
+  const triggerOption = (option: PaletteOption) => {
+    setPaletteOpen(false);
+    setPaletteQuery('');
+    if (option.onSelect) {
+      option.onSelect();
+    } else if (option.href) {
+      navigate(option.href);
+    }
   };
 
   const handlePaletteKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -318,7 +617,7 @@ export function AppLayout({
       const target = paletteOptions[activeResultIndex];
       if (target) {
         e.preventDefault();
-        navigateAndClose(target.href);
+        triggerOption(target);
       }
     }
   };
@@ -327,8 +626,15 @@ export function AppLayout({
     trimmedQuery.length >= 2 &&
     (studentSearchQuery.isFetching || teacherSearchQuery.isFetching || classSearchQuery.isFetching);
 
+  const hasContextSelector = (canReadYears && years.length > 0) || (canReadClasses && filteredClasses.length > 0);
+  const compactContextLabel = [activeClass?.name, currentTerm?.name, activeYear?.name]
+    .filter(Boolean)
+    .join(' · ');
+
   const renderSidebar = (isMobileDrawer: boolean) => {
     const collapsed = !isMobileDrawer && sidebarCollapsed;
+    const isDashboardActive = location.pathname === '/';
+
     return (
       <div className="flex flex-col h-full bg-[#11151D] dark:bg-[#080B10] text-slate-300 select-none">
         <div
@@ -390,68 +696,181 @@ export function AppLayout({
           )}
         </div>
 
+        {/* Zone permanente : Tableau de bord + Actions rapides (+) */}
+        <div className={`pt-4 pb-2 shrink-0 ${collapsed ? 'px-2.5' : 'px-3.5'}`}>
+          <div className={`flex items-center ${collapsed ? 'flex-col gap-1.5' : 'gap-1.5'}`}>
+            <Link
+              to="/"
+              title={collapsed ? 'Tableau de bord' : undefined}
+              aria-label={collapsed ? 'Tableau de bord' : undefined}
+              onClick={() => setMobileMenuOpen(false)}
+              className={`flex-1 group flex items-center rounded-lg text-[13.5px] font-medium transition-all whitespace-nowrap ${
+                collapsed
+                  ? 'justify-center p-2.5 w-full'
+                  : 'justify-between gap-2 px-3 py-2.5 lg:py-2 min-h-[44px] lg:min-h-0'
+              } ${
+                isDashboardActive
+                  ? 'bg-indigo-600/20 text-white ring-1 ring-inset ring-indigo-400/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
+                  : 'text-slate-300/90 hover:bg-white/[0.05] hover:text-white'
+              }`}
+            >
+              <span className="flex items-center gap-2.5 min-w-0">
+                <LayoutDashboard
+                  className={`w-4 h-4 shrink-0 ${
+                    isDashboardActive ? 'text-indigo-400' : 'text-slate-400 group-hover:text-slate-200'
+                  }`}
+                />
+                {!collapsed && <span className="truncate">Tableau de bord</span>}
+              </span>
+              {!collapsed && isDashboardActive && (
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" aria-hidden="true" />
+              )}
+            </Link>
+
+            {!isMobileDrawer && (
+              <div ref={quickMenuRef} className="relative shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setQuickMenuOpen((prev) => !prev)}
+                  title="Actions rapides"
+                  aria-label="Actions rapides"
+                  aria-expanded={quickMenuOpen}
+                  className={`flex items-center justify-center rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white transition-colors cursor-pointer ${
+                    collapsed ? 'w-10 h-9' : 'w-9 h-9'
+                  }`}
+                >
+                  <Plus className={`w-4 h-4 transition-transform ${quickMenuOpen ? 'rotate-45' : ''}`} />
+                </button>
+
+                {quickMenuOpen && (
+                  <div
+                    role="menu"
+                    aria-label="Actions rapides"
+                    className={`absolute z-50 w-64 bg-[#171C27] border border-white/10 rounded-xl shadow-2xl p-1.5 animate-fade-in ${
+                      collapsed ? 'left-12 top-0' : 'left-0 top-11'
+                    }`}
+                  >
+                    <p className="px-2.5 pt-1.5 pb-1 text-[10px] font-mono font-semibold uppercase tracking-[0.12em] text-slate-400">
+                      Actions rapides
+                    </p>
+                    {quickActions.map((qa) => {
+                      const Icon = qa.icon;
+                      return (
+                        <button
+                          key={qa.id}
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setQuickMenuOpen(false);
+                            if (qa.action === 'shortcuts') {
+                              setShortcutsModalOpen(true);
+                            } else if (qa.href) {
+                              navigateAndClose(qa.href);
+                            }
+                          }}
+                          className="w-full flex items-start gap-2.5 px-2.5 py-2 rounded-lg text-left hover:bg-white/[0.07] transition-colors cursor-pointer"
+                        >
+                          <Icon className="w-4 h-4 text-indigo-400 shrink-0 mt-0.5" />
+                          <span className="min-w-0">
+                            <span className="block text-[13px] font-medium text-white leading-tight">
+                              {qa.label}
+                            </span>
+                            <span className="block text-[11px] text-slate-400 truncate mt-0.5">
+                              {qa.description}
+                            </span>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+
         <nav
-          className={`flex-1 py-5 space-y-6 overflow-y-auto overscroll-contain ${
+          className={`flex-1 py-2 space-y-2 overflow-y-auto overscroll-contain ${
             collapsed ? 'px-2.5' : 'px-3.5'
           }`}
           aria-label="Navigation principale"
         >
-          {visibleGroups.map((group) => (
-            <div key={group.label}>
-              {!collapsed ? (
-                <p className="px-3 mb-2 text-[10px] font-mono font-semibold tracking-[0.14em] text-slate-500 uppercase">
-                  {group.label}
-                </p>
-              ) : (
-                <div className="mx-2 mb-2 border-t border-white/[0.08]" aria-hidden="true" />
-              )}
-              <div className="space-y-0.5">
-                {group.items.map((item) => {
-                  const Icon = item.icon;
-                  const isActive =
-                    item.to === '/'
-                      ? location.pathname === '/'
-                      : location.pathname.startsWith(item.to);
+          {visibleGroups.map((group) => {
+            const isExpanded = collapsed || Boolean(expandedGroups[group.id]);
+            const groupHasActive = group.items.some((item) => location.pathname.startsWith(item.to));
 
-                  return (
-                    <Link
-                      key={item.to}
-                      to={item.to}
-                      title={collapsed ? item.label : undefined}
-                      aria-label={collapsed ? item.label : undefined}
-                      onClick={() => setMobileMenuOpen(false)}
-                      className={`group flex items-center rounded-lg text-[13.5px] font-medium transition-all whitespace-nowrap ${
-                        collapsed
-                          ? 'justify-center p-2.5'
-                          : 'justify-between gap-2.5 px-3 py-2.5 lg:py-2 min-h-[44px] lg:min-h-0'
-                      } ${
-                        isActive
-                          ? 'bg-indigo-600/20 text-white ring-1 ring-inset ring-indigo-400/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
-                          : 'text-slate-300/90 hover:bg-white/[0.05] hover:text-white'
-                      }`}
-                    >
-                      <span className="flex items-center gap-2.5 min-w-0">
-                        <Icon
-                          className={`w-4 h-4 shrink-0 transition-colors ${
-                            isActive
-                              ? 'text-indigo-400'
-                              : 'text-slate-400 group-hover:text-slate-200'
-                          }`}
-                        />
-                        {!collapsed && <span className="truncate">{item.label}</span>}
-                      </span>
-                      {!collapsed && isActive && (
-                        <span
-                          className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0"
-                          aria-hidden="true"
-                        />
+            return (
+              <div key={group.id} className="pt-2">
+                {!collapsed ? (
+                  <button
+                    type="button"
+                    onClick={() => toggleGroup(group.id)}
+                    aria-expanded={isExpanded}
+                    className="w-full flex items-center justify-between px-3 py-1.5 mb-0.5 text-[10px] font-mono font-semibold tracking-[0.14em] uppercase rounded-md text-slate-400 hover:text-slate-200 hover:bg-white/[0.04] transition-colors cursor-pointer"
+                  >
+                    <span className="flex items-center gap-1.5">
+                      {group.label}
+                      {!isExpanded && groupHasActive && (
+                        <span className="w-1.5 h-1.5 rounded-full bg-amber-400" aria-hidden="true" />
                       )}
-                    </Link>
-                  );
-                })}
+                    </span>
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 transition-transform duration-150 ${
+                        isExpanded ? 'rotate-0' : '-rotate-90'
+                      }`}
+                    />
+                  </button>
+                ) : (
+                  <div className="mx-2 mb-2 border-t border-white/[0.08]" aria-hidden="true" />
+                )}
+
+                {isExpanded && (
+                  <div className="space-y-0.5">
+                    {group.items.map((item) => {
+                      const Icon = item.icon;
+                      const isActive = location.pathname.startsWith(item.to);
+
+                      return (
+                        <Link
+                          key={item.to}
+                          to={item.to}
+                          title={collapsed ? item.label : undefined}
+                          aria-label={collapsed ? item.label : undefined}
+                          onClick={() => setMobileMenuOpen(false)}
+                          className={`group flex items-center rounded-lg text-[13.5px] font-medium transition-all whitespace-nowrap ${
+                            collapsed
+                              ? 'justify-center p-2.5'
+                              : 'justify-between gap-2.5 px-3 py-2.5 lg:py-2 min-h-[44px] lg:min-h-0'
+                          } ${
+                            isActive
+                              ? 'bg-indigo-600/20 text-white ring-1 ring-inset ring-indigo-400/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
+                              : 'text-slate-300/90 hover:bg-white/[0.05] hover:text-white'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2.5 min-w-0">
+                            <Icon
+                              className={`w-4 h-4 shrink-0 transition-colors ${
+                                isActive
+                                  ? 'text-indigo-400'
+                                  : 'text-slate-400 group-hover:text-slate-200'
+                              }`}
+                            />
+                            {!collapsed && <span className="truncate">{item.label}</span>}
+                          </span>
+                          {!collapsed && isActive && (
+                            <span
+                              className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0"
+                              aria-hidden="true"
+                            />
+                          )}
+                        </Link>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
-            </div>
-          ))}
+            );
+          })}
         </nav>
 
         <div className={`border-t border-white/[0.07] shrink-0 ${collapsed ? 'p-2.5 space-y-2' : 'p-3.5'}`}>
@@ -575,23 +994,143 @@ export function AppLayout({
             </nav>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
-            {canReadYears && activeYear && (
-              <Link
-                to="/academic-years"
-                className="hidden md:inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white pr-3 mr-0.5 border-r border-[#E5E2D9] dark:border-[#232B3B] whitespace-nowrap transition-colors"
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {/* Sélecteur global mémorisé — Desktop inline */}
+            {hasContextSelector && (
+              <div
+                aria-label="Contexte de travail"
+                className="hidden xl:flex items-center bg-white dark:bg-[#151B26] border border-[#E5E2D9] dark:border-[#252E3F] rounded-lg divide-x divide-[#E5E2D9] dark:divide-[#252E3F] overflow-hidden shadow-[0_1px_1px_rgba(0,0,0,0.02)]"
               >
-                <span className="w-1.5 h-1.5 rounded-full bg-amber-600 dark:bg-amber-400 shrink-0" aria-hidden="true" />
-                <span className="font-mono font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
-                  {activeYear.name}
-                </span>
-                {currentTerm && (
-                  <>
-                    <span className="text-slate-300 dark:text-slate-600">·</span>
-                    <span>{currentTerm.name}</span>
-                  </>
+                {canReadYears && years.length > 0 && (
+                  <label className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs text-slate-600 dark:text-slate-300">
+                    <span className="w-1.5 h-1.5 rounded-full bg-amber-600 dark:bg-amber-400 shrink-0" aria-hidden="true" />
+                    <span className="sr-only">Année scolaire</span>
+                    <select
+                      value={yearId || ''}
+                      onChange={(e) => setYearId(Number(e.target.value))}
+                      className="bg-transparent font-mono font-semibold text-slate-900 dark:text-slate-100 tabular-nums focus:outline-none cursor-pointer pr-1 max-w-[104px]"
+                    >
+                      {years.map((y) => (
+                        <option key={y.id} value={y.id} className="bg-white dark:bg-[#151B26]">
+                          {y.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
                 )}
-              </Link>
+
+                {canReadYears && termsForYear.length > 0 && (
+                  <label className="flex items-center px-2.5 py-1.5 text-xs">
+                    <span className="sr-only">Période</span>
+                    <select
+                      value={termId || ''}
+                      onChange={(e) => setTermId(Number(e.target.value))}
+                      className="bg-transparent text-slate-700 dark:text-slate-200 focus:outline-none cursor-pointer pr-1 max-w-[116px]"
+                    >
+                      {termsForYear.map((t) => (
+                        <option key={t.id} value={t.id} className="bg-white dark:bg-[#151B26]">
+                          {t.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+
+                {canReadClasses && filteredClasses.length > 0 && (
+                  <label className="flex items-center px-2.5 py-1.5 text-xs">
+                    <span className="sr-only">Classe active</span>
+                    <select
+                      value={classId || ''}
+                      onChange={(e) => setClassId(Number(e.target.value))}
+                      className="bg-transparent font-medium text-indigo-700 dark:text-indigo-300 focus:outline-none cursor-pointer pr-1 max-w-[130px]"
+                    >
+                      {filteredClasses.map((c) => (
+                        <option key={c.id} value={c.id} className="bg-white dark:bg-[#151B26] text-slate-900 dark:text-slate-100">
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </div>
+            )}
+
+            {/* Sélecteur global mémorisé — Compact popover (< xl) */}
+            {hasContextSelector && (
+              <div ref={contextPopoverRef} className="relative xl:hidden">
+                <button
+                  type="button"
+                  onClick={() => setContextPopoverOpen((prev) => !prev)}
+                  aria-label="Choisir l’année, la période et la classe"
+                  aria-expanded={contextPopoverOpen}
+                  className="inline-flex items-center gap-1.5 min-h-[38px] sm:min-h-0 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-[#151B26] hover:bg-[#F0EEE8] dark:hover:bg-[#1C2331] border border-[#E5E2D9] dark:border-[#252E3F] rounded-lg transition-colors cursor-pointer whitespace-nowrap max-w-[155px] sm:max-w-[230px]"
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                  <span className="truncate">{compactContextLabel || 'Contexte'}</span>
+                </button>
+
+                {contextPopoverOpen && (
+                  <div className="absolute right-0 top-11 z-40 w-72 bg-white dark:bg-[#121721] border border-[#E5E2D9] dark:border-[#232B3B] rounded-xl shadow-xl p-3.5 space-y-3 animate-fade-in">
+                    <p className="text-[10px] font-mono font-semibold uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500">
+                      Contexte mémorisé
+                    </p>
+                    {canReadYears && years.length > 0 && (
+                      <label className="block space-y-1">
+                        <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                          Année scolaire
+                        </span>
+                        <select
+                          value={yearId || ''}
+                          onChange={(e) => setYearId(Number(e.target.value))}
+                          className="w-full min-h-[40px] px-2.5 text-xs bg-[#FAF9F5] dark:bg-[#181F2C] border border-[#E5E2D9] dark:border-[#252E3F] rounded-lg text-slate-900 dark:text-slate-100"
+                        >
+                          {years.map((y) => (
+                            <option key={y.id} value={y.id}>
+                              {y.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                    {canReadYears && termsForYear.length > 0 && (
+                      <label className="block space-y-1">
+                        <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                          Période
+                        </span>
+                        <select
+                          value={termId || ''}
+                          onChange={(e) => setTermId(Number(e.target.value))}
+                          className="w-full min-h-[40px] px-2.5 text-xs bg-[#FAF9F5] dark:bg-[#181F2C] border border-[#E5E2D9] dark:border-[#252E3F] rounded-lg text-slate-900 dark:text-slate-100"
+                        >
+                          {termsForYear.map((t) => (
+                            <option key={t.id} value={t.id}>
+                              {t.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                    {canReadClasses && filteredClasses.length > 0 && (
+                      <label className="block space-y-1">
+                        <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                          Classe active
+                        </span>
+                        <select
+                          value={classId || ''}
+                          onChange={(e) => setClassId(Number(e.target.value))}
+                          className="w-full min-h-[40px] px-2.5 text-xs bg-[#FAF9F5] dark:bg-[#181F2C] border border-[#E5E2D9] dark:border-[#252E3F] rounded-lg text-slate-900 dark:text-slate-100"
+                        >
+                          {filteredClasses.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                  </div>
+                )}
+              </div>
             )}
 
             <button
@@ -599,12 +1138,23 @@ export function AppLayout({
               onClick={openPalette}
               className="inline-flex items-center justify-center gap-2 min-h-[38px] sm:min-h-0 px-2.5 sm:px-3 py-1.5 text-xs text-slate-600 dark:text-slate-300 bg-white dark:bg-[#151B26] hover:bg-[#F0EEE8] dark:hover:bg-[#1C2331] border border-[#E5E2D9] dark:border-[#252E3F] rounded-lg transition-colors cursor-pointer whitespace-nowrap shadow-[0_1px_1px_rgba(0,0,0,0.02)]"
               aria-label="Recherche rapide"
+              title="Rechercher ou exécuter une action (Ctrl+K)"
             >
               <Search className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
-              <span className="hidden sm:inline">Rechercher...</span>
+              <span className="hidden md:inline">Rechercher...</span>
               <kbd className="hidden sm:inline-flex items-center gap-0.5 text-[10px] font-mono text-slate-500 dark:text-slate-400 pl-1.5 border-l border-[#E5E2D9] dark:border-[#252E3F]">
                 <Command className="w-2.5 h-2.5" />K
               </kbd>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShortcutsModalOpen(true)}
+              aria-label="Raccourcis clavier et aide"
+              title="Raccourcis clavier & aide (?)"
+              className="hidden sm:inline-flex items-center justify-center min-h-[38px] sm:min-h-0 w-8 h-[30px] text-slate-600 dark:text-slate-300 bg-white dark:bg-[#151B26] hover:bg-[#F0EEE8] dark:hover:bg-[#1C2331] border border-[#E5E2D9] dark:border-[#252E3F] rounded-lg transition-colors cursor-pointer shrink-0 shadow-[0_1px_1px_rgba(0,0,0,0.02)]"
+            >
+              <HelpCircle className="w-3.5 h-3.5" />
             </button>
 
             <button
@@ -619,7 +1169,7 @@ export function AppLayout({
               ) : (
                 <Moon className="w-3.5 h-3.5 text-slate-600 shrink-0" />
               )}
-              <span className="hidden md:inline">{isDark ? 'Clair' : 'Sombre'}</span>
+              <span className="hidden 2xl:inline">{isDark ? 'Clair' : 'Sombre'}</span>
             </button>
 
             <PWAInstallButton compact />
@@ -639,6 +1189,18 @@ export function AppLayout({
           {children}
         </main>
       </div>
+
+      {/* Indicateur discret de raccourci en deux temps (G puis ...) */}
+      {gChordActive && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-20 lg:bottom-5 right-5 z-40 px-3 py-2 rounded-lg bg-[#11151D] text-white border border-white/15 shadow-xl text-xs font-mono flex items-center gap-2 animate-fade-in"
+        >
+          <kbd className="px-1.5 py-0.5 rounded bg-indigo-600 text-[10px] font-semibold">G</kbd>
+          <span className="text-slate-300">Tapez d, a, c, m, h, e, n, b ou p…</span>
+        </div>
+      )}
 
       {/* Barre de navigation rapide mobile */}
       <nav
@@ -685,7 +1247,7 @@ export function AppLayout({
         </div>
       </nav>
 
-      {/* Palette de recherche globale (Ctrl+K / Cmd+K) */}
+      {/* Palette de recherche globale & actions rapides (Ctrl+K / Cmd+K) */}
       {paletteOpen && (
         <div
           className="fixed inset-0 z-50 flex items-start justify-center pt-[max(1rem,8vh)] px-3 sm:px-4 bg-slate-950/65 backdrop-blur-[2px] animate-fade-in"
@@ -707,7 +1269,7 @@ export function AppLayout({
                 value={paletteQuery}
                 onChange={(e) => setPaletteQuery(e.target.value)}
                 onKeyDown={handlePaletteKeyDown}
-                placeholder="Rechercher un élève, un enseignant, une classe ou une page..."
+                placeholder="Rechercher un élève, un prof, une classe ou lancer une action..."
                 className="flex-1 bg-transparent text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none"
               />
               <button
@@ -724,6 +1286,57 @@ export function AppLayout({
                 <p className="px-4 py-2.5 text-xs font-mono text-slate-400 dark:text-slate-500">
                   Recherche dans la base...
                 </p>
+              )}
+
+              {filteredQuickActions.length > 0 && (
+                <div className="p-2">
+                  <p className="px-2.5 py-1 text-[10px] font-mono font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-[0.12em]">
+                    Actions rapides
+                  </p>
+                  {filteredQuickActions.map((qa) => {
+                    const Icon = qa.icon;
+                    const idx = paletteOptions.findIndex((o) => o.id === qa.id);
+                    const isSelected = idx === activeResultIndex;
+                    return (
+                      <button
+                        key={qa.id}
+                        type="button"
+                        onMouseEnter={() => idx >= 0 && setActiveResultIndex(idx)}
+                        onClick={() => {
+                          setPaletteOpen(false);
+                          setPaletteQuery('');
+                          if (qa.action === 'shortcuts') {
+                            setShortcutsModalOpen(true);
+                          } else if (qa.href) {
+                            navigate(qa.href);
+                          }
+                        }}
+                        className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 sm:py-2 text-left text-sm rounded-lg cursor-pointer transition-colors ${
+                          isSelected
+                            ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-950 dark:text-indigo-100'
+                            : 'hover:bg-[#F7F6F2] dark:hover:bg-[#181F2C]'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2.5 min-w-0">
+                          <Icon
+                            className={`w-4 h-4 shrink-0 ${
+                              isSelected ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-400'
+                            }`}
+                          />
+                          <span className="truncate">
+                            <span className="font-medium text-slate-900 dark:text-slate-100">
+                              {qa.label}
+                            </span>
+                            <span className="hidden sm:inline ml-2 text-xs text-slate-500 dark:text-slate-400">
+                              {qa.description}
+                            </span>
+                          </span>
+                        </span>
+                        <ArrowRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      </button>
+                    );
+                  })}
+                </div>
               )}
 
               {trimmedQuery.length >= 2 &&
@@ -809,28 +1422,98 @@ export function AppLayout({
                 classSearchQuery.data.items.length > 0 && (
                   <div className="p-2">
                     <p className="px-2.5 py-1 text-[10px] font-mono font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-[0.12em]">
-                      Classes
+                      Classes (accès direct)
                     </p>
                     {classSearchQuery.data.items.map((c) => {
                       const idx = paletteOptions.findIndex((o) => o.id === `cl-${c.id}`);
                       const isSelected = idx === activeResultIndex;
                       return (
-                        <button
+                        <div
                           key={`cl-${c.id}`}
-                          type="button"
                           onMouseEnter={() => idx >= 0 && setActiveResultIndex(idx)}
-                          onClick={() => navigateAndClose('/classes')}
-                          className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 sm:py-2 text-left text-sm rounded-lg cursor-pointer transition-colors ${
+                          className={`w-full flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm rounded-lg transition-colors ${
                             isSelected
-                              ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-950 dark:text-indigo-100'
+                              ? 'bg-indigo-50 dark:bg-indigo-950/60'
                               : 'hover:bg-[#F7F6F2] dark:hover:bg-[#181F2C]'
                           }`}
                         >
-                          <span className="font-medium text-slate-900 dark:text-slate-100">{c.name}</span>
-                          <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                            {c.levelName} · {c.enrolledCount}/{c.capacity} élèves
-                          </span>
-                        </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              syncFromClass(c);
+                              navigateAndClose(
+                                buildModuleHref('/grades', {
+                                  classId: c.id,
+                                  yearId: c.academicYearId,
+                                  includeTerm: true,
+                                }),
+                              );
+                            }}
+                            className="text-left min-w-0 cursor-pointer"
+                          >
+                            <span className="font-medium text-slate-900 dark:text-slate-100">
+                              {c.name}
+                            </span>
+                            <span className="ml-2 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                              {c.levelName} · {c.enrolledCount}/{c.capacity}
+                            </span>
+                          </button>
+                          <div className="flex items-center gap-1 shrink-0">
+                            {hasPermission('subjects:read') && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  syncFromClass(c);
+                                  navigateAndClose(
+                                    buildModuleHref('/subjects', {
+                                      classId: c.id,
+                                      yearId: c.academicYearId,
+                                    }),
+                                  );
+                                }}
+                                className="px-2 py-1 text-[11px] font-medium rounded border border-[#E5E2D9] dark:border-[#252E3F] text-slate-700 dark:text-slate-300 hover:border-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 cursor-pointer"
+                              >
+                                Matières
+                              </button>
+                            )}
+                            {hasPermission('grades:read') && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  syncFromClass(c);
+                                  navigateAndClose(
+                                    buildModuleHref('/grades', {
+                                      classId: c.id,
+                                      yearId: c.academicYearId,
+                                      includeTerm: true,
+                                    }),
+                                  );
+                                }}
+                                className="px-2 py-1 text-[11px] font-medium rounded border border-[#E5E2D9] dark:border-[#252E3F] text-slate-700 dark:text-slate-300 hover:border-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 cursor-pointer"
+                              >
+                                Notes
+                              </button>
+                            )}
+                            {hasPermission('report_cards:read') && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  syncFromClass(c);
+                                  navigateAndClose(
+                                    buildModuleHref('/report-cards', {
+                                      classId: c.id,
+                                      yearId: c.academicYearId,
+                                      includeTerm: true,
+                                    }),
+                                  );
+                                }}
+                                className="px-2 py-1 text-[11px] font-medium rounded border border-[#E5E2D9] dark:border-[#252E3F] text-slate-700 dark:text-slate-300 hover:border-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 cursor-pointer"
+                              >
+                                Bulletins
+                              </button>
+                            )}
+                          </div>
+                        </div>
                       );
                     })}
                   </div>
@@ -874,13 +1557,14 @@ export function AppLayout({
             </div>
 
             <div className="hidden sm:flex items-center justify-between px-4 py-2.5 border-t border-[#E5E2D9] dark:border-[#232B3B] bg-[#FAF9F5] dark:bg-[#0D1118] text-[11px] text-slate-500 dark:text-slate-400">
-              <span>Utilisez ↑ ↓ pour naviguer, Entrée pour ouvrir</span>
+              <span>↑ ↓ pour naviguer · Entrée pour ouvrir · ? pour tous les raccourcis</span>
               <span className="font-mono">{paletteOptions.length} résultat(s)</span>
             </div>
           </div>
         </div>
       )}
 
+      <KeyboardShortcutsModal />
     </div>
   );
 }

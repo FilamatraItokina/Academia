@@ -2,6 +2,7 @@ export type AssessmentType = 'QUIZ' | 'TEST' | 'EXAM' | 'ORAL' | 'PRACTICAL';
 
 export interface AssessmentItem {
   id: number;
+  groupId: number | null;
   classSubjectId: number;
   classId: number;
   className: string;
@@ -27,6 +28,35 @@ export interface AssessmentItem {
   absentCount: number;
   enrolledCount: number;
   averageOn20: number | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AssessmentGroupItem {
+  id: number;
+  academicYearId: number;
+  academicYearName: string;
+  academicYearStatus: string;
+  termId: number;
+  termName: string;
+  levelId: number;
+  levelName: string;
+  seriesId: number | null;
+  seriesName: string | null;
+  cohortLabel: string;
+  cohortClassCount: number;
+  cohortClassNames: string[];
+  title: string;
+  assessmentType: AssessmentType;
+  assessmentDate: string;
+  maxScore: number;
+  weight: number;
+  description: string;
+  isPublished: boolean;
+  subjectsCount: number;
+  totalGradedCount: number;
+  totalExpectedCount: number;
+  memberAssessments: AssessmentItem[];
   createdAt: string;
   updatedAt: string;
 }

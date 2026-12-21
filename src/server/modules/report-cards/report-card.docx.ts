@@ -38,7 +38,7 @@ function compactText(text: string, size: number, opts?: { bold?: boolean; color?
 }
 
 function decodeRasterIconForDocx(
-  dataUrl?: string
+  dataUrl?: string | null
 ): { type: 'png' | 'jpg'; data: Buffer } | null {
   if (!dataUrl || !dataUrl.startsWith('data:image/')) return null;
   const match = dataUrl.match(/^data:image\/(png|jpeg|jpg);base64,([A-Za-z0-9+/=]+)$/);
@@ -51,6 +51,75 @@ function decodeRasterIconForDocx(
   } catch {
     return null;
   }
+}
+
+function getStudentInitials(firstName: string, lastName: string): string {
+  const a = (lastName.trim()[0] ?? '').toUpperCase();
+  const b = (firstName.trim()[0] ?? '').toUpperCase();
+  return `${a}${b}` || 'EL';
+}
+
+function buildSignatureBoxesDocxTable(
+  detail: ReportCardDetail,
+  school: SchoolHeaderInfo,
+  halfWidthDxa: number
+): Table {
+  const gapDxa = 140;
+  const boxW = Math.floor((halfWidthDxa - gapDxa) / 2);
+  const rightW = halfWidthDxa - boxW - gapDxa;
+  const prefectTitle = (school.prefectTitle?.trim() || 'Préfet d’études').toUpperCase();
+  const prefectName = school.prefectName?.trim() || '';
+  const homeroomName = detail.homeroomTeacherFullName?.trim() || '';
+
+  const makeBox = (label: string, name: string) =>
+    new TableCell({
+      shading: { type: ShadingType.CLEAR, color: 'auto', fill: 'FFFFFF' },
+      borders: {
+        top: THIN_SLATE_BORDER,
+        bottom: THIN_SLATE_BORDER,
+        left: THIN_SLATE_BORDER,
+        right: THIN_SLATE_BORDER,
+      },
+      margins: { top: 45, bottom: 55, left: 75, right: 75 },
+      children: [
+        new Paragraph({
+          children: [compactText(label, 10, { bold: true, color: '475569' })],
+        }),
+        new Paragraph({
+          spacing: { after: 280 },
+          children: [
+            compactText(name || 'Non renseigné', 11, {
+              bold: Boolean(name),
+              italics: !name,
+              color: name ? '0F172A' : '94A3B8',
+            }),
+          ],
+        }),
+        new Paragraph({
+          alignment: AlignmentType.CENTER,
+          children: [compactText('____________________________', 9, { color: 'E2E8F0' })],
+        }),
+      ],
+    });
+
+  return new Table({
+    width: { size: halfWidthDxa, type: WidthType.DXA },
+    columnWidths: [boxW, gapDxa, rightW],
+    rows: [
+      new TableRow({
+        cantSplit: true,
+        children: [
+          makeBox('TITULAIRE DE CLASSE', homeroomName),
+          new TableCell({
+            borders: { top: NO_BORDER, bottom: NO_BORDER, left: NO_BORDER, right: NO_BORDER },
+            margins: { top: 0, bottom: 0, left: 0, right: 0 },
+            children: [new Paragraph({ children: [] })],
+          }),
+          makeBox(prefectTitle, prefectName),
+        ],
+      }),
+    ],
+  });
 }
 
 function buildSchoolLogoCell(
@@ -257,20 +326,50 @@ function buildHalfReportCardContent(
     rows: [new TableRow({ children: headerCells })],
   });
 
-  const infoSplit = Math.round(halfWidthDxa * 0.54);
+  const studentPhoto = decodeRasterIconForDocx(detail.studentPhotoUrl);
+  const photoColW = 720;
+  const infoSplit = Math.round((halfWidthDxa - photoColW) * 0.56);
+  const cohortColW = halfWidthDxa - photoColW - infoSplit;
   const studentTable = new Table({
     width: { size: halfWidthDxa, type: WidthType.DXA },
-    columnWidths: [infoSplit, halfWidthDxa - infoSplit],
+    columnWidths: [photoColW, infoSplit, cohortColW],
     rows: [
       new TableRow({
         children: [
           new TableCell({
+            shading: { type: ShadingType.CLEAR, color: 'auto', fill: 'F1F5F9' },
             borders: { top: THIN_SLATE_BORDER, bottom: THIN_SLATE_BORDER, left: THIN_SLATE_BORDER, right: SOFT_ROW_BORDER },
-            margins: { top: 65, bottom: 65, left: 90, right: 60 },
+            margins: { top: 45, bottom: 45, left: 45, right: 45 },
+            verticalAlign: VerticalAlign.CENTER,
+            children: [
+              new Paragraph({
+                alignment: AlignmentType.CENTER,
+                children: studentPhoto
+                  ? [
+                      new ImageRun({
+                        type: studentPhoto.type,
+                        data: studentPhoto.data,
+                        transformation: { width: 38, height: 46 },
+                      }),
+                    ]
+                  : [
+                      compactText(
+                        getStudentInitials(detail.studentFirstName, detail.studentLastName),
+                        16,
+                        { bold: true, color: '475569' }
+                      ),
+                    ],
+              }),
+            ],
+          }),
+          new TableCell({
+            borders: { top: THIN_SLATE_BORDER, bottom: THIN_SLATE_BORDER, left: SOFT_ROW_BORDER, right: SOFT_ROW_BORDER },
+            margins: { top: 65, bottom: 65, left: 80, right: 60 },
+            verticalAlign: VerticalAlign.CENTER,
             children: [
               new Paragraph({ children: [compactText('ÉLÈVE', 12, { color: '64748B' })] }),
               new Paragraph({
-                children: [compactText(`${detail.studentLastName} ${detail.studentFirstName}`, 17, { bold: true })],
+                children: [compactText(`${detail.studentLastName} ${detail.studentFirstName}`, 16, { bold: true })],
               }),
               new Paragraph({
                 children: [compactText(`Mat. ${detail.studentMatricule} · Né(e) ${detail.studentDateOfBirth}`, 12, { color: '475569' })],
@@ -280,6 +379,7 @@ function buildHalfReportCardContent(
           new TableCell({
             borders: { top: THIN_SLATE_BORDER, bottom: THIN_SLATE_BORDER, left: SOFT_ROW_BORDER, right: THIN_SLATE_BORDER },
             margins: { top: 65, bottom: 65, left: 80, right: 90 },
+            verticalAlign: VerticalAlign.CENTER,
             children: [
               new Paragraph({ children: [compactText('CLASSE & COHORTE', 12, { color: '64748B' })] }),
               new Paragraph({
@@ -526,6 +626,11 @@ function buildHalfReportCardContent(
         }),
       ],
     })
+  );
+
+  children.push(
+    spacer(),
+    buildSignatureBoxesDocxTable(detail, school, halfWidthDxa)
   );
 
   if (detail.status === 'VALIDATED' && detail.verificationCode && qrPng) {
@@ -922,6 +1027,8 @@ function buildAnnualSummaryHalfContent(
         }),
       ],
     }),
+    spacer(),
+    buildSignatureBoxesDocxTable(detail, school, halfWidthDxa),
     ...(detail.status === 'VALIDATED' && detail.verificationCode && annualQrPng
       ? [
           spacer(),

@@ -19,6 +19,7 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AppLayout } from '../../components/layout/AppLayout.tsx';
+import { ClassContextTabs } from '../../components/ui/ClassContextTabs.tsx';
 import {
   ConfirmModal,
   EmptyState,
@@ -27,6 +28,7 @@ import {
 } from '../../components/ui/States.tsx';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { useToast } from '../../context/ToastContext.tsx';
+import { useWorkspace } from '../../context/WorkspaceContext.tsx';
 import { apiFetch, ApiClientError } from '../../services/apiClient.ts';
 import type {
   AcademicYearItem,
@@ -60,7 +62,8 @@ const SLOT_TYPE_LABELS: Record<SlotType, string> = {
 
 const GRID_START_HOUR = 7; // 07:00
 const GRID_END_HOUR = 19; // 19:00
-const HOUR_HEIGHT_PX = 62;
+const DEFAULT_UNIT_MINUTES = 45;
+const HOUR_HEIGHT_PX = 68; // Comfortable vertical scale for 45-min blocks (~51px each)
 
 function toMinutes(hhmm: string): number {
   const [h, m] = hhmm.split(':').map(Number);
@@ -169,15 +172,22 @@ function WeeklyScheduleGrid({
     return today >= 1 && today <= 6 ? today : 1;
   });
 
-  const hours = useMemo(() => {
-    const list: number[] = [];
-    for (let h = GRID_START_HOUR; h < GRID_END_HOUR; h += 1) {
-      list.push(h);
+  const timeSlots = useMemo(() => {
+    const list: Array<{ startMinutes: number; hhmm: string }> = [];
+    const startMin = GRID_START_HOUR * 60;
+    const endMin = GRID_END_HOUR * 60;
+    for (let m = startMin; m < endMin; m += DEFAULT_UNIT_MINUTES) {
+      const h = Math.floor(m / 60);
+      const mins = m % 60;
+      list.push({
+        startMinutes: m,
+        hhmm: `${String(h).padStart(2, '0')}:${String(mins).padStart(2, '0')}`,
+      });
     }
     return list;
   }, []);
 
-  const totalHeightPx = hours.length * HOUR_HEIGHT_PX;
+  const totalHeightPx = (GRID_END_HOUR - GRID_START_HOUR) * HOUR_HEIGHT_PX;
 
   const slotsByDay = useMemo(() => {
     const map = new Map<number, TimetableSlotItem[]>();
@@ -329,19 +339,23 @@ function WeeklyScheduleGrid({
           className="grid grid-cols-[68px_repeat(6,minmax(0,1fr))] relative"
           style={{ height: `${totalHeightPx}px` }}
         >
-          {/* Left Hour Axis */}
+          {/* Left 45-min Unit Axis */}
           <div className="relative border-r border-[#E5E2D9] dark:border-[#232B3B] bg-[#FAF9F5]/60 dark:bg-[#0D1119]/60">
-            {hours.map((hour, idx) => (
-              <div
-                key={hour}
-                className="absolute inset-x-0 border-b border-[#EFECE4] dark:border-[#1D2433] flex items-start justify-center pt-1.5"
-                style={{ top: `${idx * HOUR_HEIGHT_PX}px`, height: `${HOUR_HEIGHT_PX}px` }}
-              >
-                <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                  {`${String(hour).padStart(2, '0')}:00`}
-                </span>
-              </div>
-            ))}
+            {timeSlots.map((unit) => {
+              const topPx = ((unit.startMinutes - GRID_START_HOUR * 60) / 60) * HOUR_HEIGHT_PX;
+              const blockHeight = (DEFAULT_UNIT_MINUTES / 60) * HOUR_HEIGHT_PX;
+              return (
+                <div
+                  key={unit.hhmm}
+                  className="absolute inset-x-0 border-b border-[#EFECE4] dark:border-[#1D2433] flex items-start justify-center pt-1"
+                  style={{ top: `${topPx}px`, height: `${blockHeight}px` }}
+                >
+                  <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                    {unit.hhmm}
+                  </span>
+                </div>
+              );
+            })}
           </div>
 
           {/* Day Columns */}
@@ -352,28 +366,34 @@ function WeeklyScheduleGrid({
                 key={day.value}
                 className="relative border-r last:border-r-0 border-[#E5E2D9] dark:border-[#232B3B]"
               >
-                {/* Hour Grid Cells (clickable when canManage) */}
-                {hours.map((hour, idx) => {
-                  const hhmm = `${String(hour).padStart(2, '0')}:00`;
+                {/* 45-min Grid Cells (clickable when canManage) */}
+                {timeSlots.map((unit) => {
+                  const topPx = ((unit.startMinutes - GRID_START_HOUR * 60) / 60) * HOUR_HEIGHT_PX;
+                  const blockHeight = (DEFAULT_UNIT_MINUTES / 60) * HOUR_HEIGHT_PX;
+                  const endHhmm = addMinutesToTime(unit.hhmm, DEFAULT_UNIT_MINUTES);
                   return (
                     <div
-                      key={hour}
+                      key={unit.hhmm}
                       onClick={() => {
                         if (canManage && onEmptyCellClick) {
-                          onEmptyCellClick(day.value, hhmm);
+                          onEmptyCellClick(day.value, unit.hhmm);
                         }
                       }}
-                      title={canManage ? `Cliquer pour ajouter un cours le ${day.label} à ${hhmm}` : undefined}
+                      title={
+                        canManage
+                          ? `Cliquer pour ajouter un cours le ${day.label} (${unit.hhmm}–${endHhmm})`
+                          : undefined
+                      }
                       className={`absolute inset-x-0 border-b border-[#EFECE4] dark:border-[#1D2433] transition-colors ${
                         canManage
                           ? 'hover:bg-indigo-50/45 dark:hover:bg-indigo-950/25 cursor-pointer group'
                           : ''
                       }`}
-                      style={{ top: `${idx * HOUR_HEIGHT_PX}px`, height: `${HOUR_HEIGHT_PX}px` }}
+                      style={{ top: `${topPx}px`, height: `${blockHeight}px` }}
                     >
                       {canManage && (
                         <span className="opacity-0 group-hover:opacity-100 transition-opacity absolute right-1.5 top-1 text-[10px] font-mono text-indigo-500 dark:text-indigo-400">
-                          + {hhmm}
+                          + {unit.hhmm} ({DEFAULT_UNIT_MINUTES}m)
                         </span>
                       )}
                     </div>
@@ -445,6 +465,12 @@ function WeeklyScheduleGrid({
 
 function StaffTimetableView() {
   const { hasPermission } = useAuth();
+  const {
+    yearId: selectedYearId,
+    classId: selectedClassId,
+    setYearId: setSelectedYearId,
+    setClassId: setSelectedClassId,
+  } = useWorkspace();
   const toast = useToast();
   const queryClient = useQueryClient();
 
@@ -459,8 +485,6 @@ function StaffTimetableView() {
     return 'classroom';
   });
 
-  const [selectedYearId, setSelectedYearId] = useState<number>(0);
-  const [selectedClassId, setSelectedClassId] = useState<number>(0);
   const [selectedTeacherId, setSelectedTeacherId] = useState<number>(0);
   const [selectedClassroomId, setSelectedClassroomId] = useState<number>(0);
 
@@ -472,7 +496,7 @@ function StaffTimetableView() {
   const [formClassroomId, setFormClassroomId] = useState<string>('');
   const [formDayOfWeek, setFormDayOfWeek] = useState<number>(1);
   const [formStartTime, setFormStartTime] = useState<string>('08:00');
-  const [formEndTime, setFormEndTime] = useState<string>('10:00');
+  const [formEndTime, setFormEndTime] = useState<string>('08:45');
   const [formSlotType, setFormSlotType] = useState<SlotType>('COURSE');
   const [formNotes, setFormNotes] = useState<string>('');
 
@@ -494,13 +518,6 @@ function StaffTimetableView() {
 
   const years = yearsQuery.data?.items ?? [];
 
-  useEffect(() => {
-    if (selectedYearId === 0 && years.length > 0) {
-      const active = years.find((y) => y.status === 'ACTIVE') ?? years[0];
-      setSelectedYearId(active.id);
-    }
-  }, [years, selectedYearId]);
-
   const classesQuery = useQuery({
     queryKey: ['timetable-classes', selectedYearId],
     queryFn: () => {
@@ -511,14 +528,6 @@ function StaffTimetableView() {
   });
 
   const classes = classesQuery.data?.items ?? [];
-
-  useEffect(() => {
-    if (classes.length > 0 && !classes.some((c) => c.id === selectedClassId)) {
-      setSelectedClassId(classes[0].id);
-    } else if (classes.length === 0) {
-      setSelectedClassId(0);
-    }
-  }, [classes, selectedClassId]);
 
   const teachersQuery = useQuery({
     queryKey: ['timetable-teachers'],
@@ -614,7 +623,7 @@ function StaffTimetableView() {
       activeClassTimetable.allocations[0];
 
     const start = opts?.startTime ?? '08:00';
-    const end = addMinutesToTime(start, 120);
+    const end = addMinutesToTime(start, DEFAULT_UNIT_MINUTES);
 
     setEditingSlot(null);
     setSlotError(null);
@@ -783,6 +792,14 @@ function StaffTimetableView() {
       }
     >
       <div className="space-y-6">
+        <div className="print:hidden">
+          <ClassContextTabs
+            active="timetable"
+            classIdOverride={selectedClassId}
+            yearIdOverride={selectedYearId}
+            classNameLabel={activeClassTimetable?.classInfo.name}
+          />
+        </div>
         {/* Top Page Title & Mode Switcher */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 print:hidden">
           <div>
@@ -1451,21 +1468,33 @@ function StaffTimetableView() {
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[11px] text-slate-500 dark:text-slate-400">Durée rapide :</span>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Durée rapide (unité : {DEFAULT_UNIT_MINUTES} min) :
+                </span>
                 {[
+                  { label: '45 min', mins: 45 },
+                  { label: '1h30 (2×)', mins: 90 },
+                  { label: '2h15 (3×)', mins: 135 },
                   { label: '1h', mins: 60 },
-                  { label: '1h30', mins: 90 },
                   { label: '2h', mins: 120 },
-                ].map((preset) => (
-                  <button
-                    key={preset.label}
-                    type="button"
-                    onClick={() => setFormEndTime(addMinutesToTime(formStartTime, preset.mins))}
-                    className="px-2.5 py-1 rounded-lg text-[11px] font-mono font-medium border border-[#E5E2D9] dark:border-[#232B3B] bg-[#FAF9F5] dark:bg-[#0D1119] text-slate-700 dark:text-slate-300 hover:border-indigo-400 cursor-pointer"
-                  >
-                    {preset.label}
-                  </button>
-                ))}
+                ].map((preset) => {
+                  const isActive =
+                    toMinutes(formEndTime) - toMinutes(formStartTime) === preset.mins;
+                  return (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() => setFormEndTime(addMinutesToTime(formStartTime, preset.mins))}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-mono font-medium border cursor-pointer transition-colors ${
+                        isActive
+                          ? 'border-indigo-600 bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:border-indigo-500 dark:text-indigo-300'
+                          : 'border-[#E5E2D9] dark:border-[#232B3B] bg-[#FAF9F5] dark:bg-[#0D1119] text-slate-700 dark:text-slate-300 hover:border-indigo-400'
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
               </div>
 
               <div>

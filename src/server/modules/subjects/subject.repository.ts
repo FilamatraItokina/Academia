@@ -438,3 +438,109 @@ export async function copyClassSubjectsBatch(
     throw new Error('Échec de la copie du programme scolaire.', { cause: error });
   }
 }
+
+export async function assignSubjectToClassesBatch(params: {
+  classIds: number[];
+  primaryClassId: number;
+  subjectId: number;
+  primaryTeacherId: number | null;
+  coefficient: number;
+  weeklyHours: number;
+  isOptional: boolean;
+}): Promise<number> {
+  if (params.classIds.length === 0) return 0;
+  try {
+    let insertedCount = 0;
+    await db.transaction(async (tx) => {
+      for (const cid of params.classIds) {
+        const res = await tx
+          .insert(classSubjects)
+          .values({
+            classId: cid,
+            subjectId: params.subjectId,
+            teacherId: cid === params.primaryClassId ? params.primaryTeacherId : null,
+            coefficient: params.coefficient.toFixed(1),
+            weeklyHours: params.weeklyHours.toFixed(1),
+            isOptional: params.isOptional,
+          })
+          .onConflictDoNothing({
+            target: [classSubjects.classId, classSubjects.subjectId],
+          })
+          .returning({ id: classSubjects.id });
+        if (res.length > 0) insertedCount += 1;
+      }
+    });
+    return insertedCount;
+  } catch (error) {
+    console.error('Database query failed in assignSubjectToClassesBatch:', error);
+    throw new Error('Échec de la synchronisation de la matière sur le niveau.', {
+      cause: error,
+    });
+  }
+}
+
+export async function updateSubjectSettingsInClasses(
+  classIds: number[],
+  subjectId: number,
+  updates: Partial<{
+    coefficient: number;
+    weeklyHours: number;
+    isOptional: boolean;
+  }>
+): Promise<number> {
+  if (classIds.length === 0) return 0;
+  const hasSharedChanges =
+    updates.coefficient !== undefined ||
+    updates.weeklyHours !== undefined ||
+    updates.isOptional !== undefined;
+  if (!hasSharedChanges) return 0;
+
+  try {
+    const res = await db
+      .update(classSubjects)
+      .set({
+        ...(updates.coefficient !== undefined
+          ? { coefficient: updates.coefficient.toFixed(1) }
+          : {}),
+        ...(updates.weeklyHours !== undefined
+          ? { weeklyHours: updates.weeklyHours.toFixed(1) }
+          : {}),
+        ...(updates.isOptional !== undefined ? { isOptional: updates.isOptional } : {}),
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          inArray(classSubjects.classId, classIds),
+          eq(classSubjects.subjectId, subjectId)
+        )
+      )
+      .returning({ id: classSubjects.id });
+    return res.length;
+  } catch (error) {
+    console.error('Database query failed in updateSubjectSettingsInClasses:', error);
+    throw new Error('Échec de la mise à jour synchronisée de la matière.', { cause: error });
+  }
+}
+
+export async function deleteSubjectFromClasses(
+  classIds: number[],
+  subjectId: number
+): Promise<number> {
+  if (classIds.length === 0) return 0;
+  try {
+    const res = await db
+      .delete(classSubjects)
+      .where(
+        and(
+          inArray(classSubjects.classId, classIds),
+          eq(classSubjects.subjectId, subjectId)
+        )
+      )
+      .returning({ id: classSubjects.id });
+    return res.length;
+  } catch (error) {
+    console.error('Database query failed in deleteSubjectFromClasses:', error);
+    throw new Error('Échec de la suppression synchronisée de la matière.', { cause: error });
+  }
+}
+

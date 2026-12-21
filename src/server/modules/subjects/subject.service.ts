@@ -150,7 +150,14 @@ export async function getClassCurriculum(classId: number): Promise<ClassCurricul
   const cls = await classRepo.findClassById(classId);
   if (!cls) throw new NotFoundError('Classe introuvable.');
 
-  const items = await repo.findClassSubjectsByClassId(classId);
+  const [items, cohortClasses] = await Promise.all([
+    repo.findClassSubjectsByClassId(classId),
+    classRepo.findActiveCohortClasses(cls.academicYearId, cls.levelId, cls.seriesId),
+  ]);
+  const cohortLabel = cls.seriesName
+    ? `${cls.levelName} — Série ${cls.seriesName}`
+    : cls.levelName;
+
   return {
     classInfo: {
       id: cls.id,
@@ -158,8 +165,14 @@ export async function getClassCurriculum(classId: number): Promise<ClassCurricul
       academicYearId: cls.academicYearId,
       academicYearName: cls.academicYearName,
       academicYearStatus: cls.academicYearStatus,
+      levelId: cls.levelId,
       levelName: cls.levelName,
+      seriesId: cls.seriesId,
       seriesName: cls.seriesName,
+      cohortLabel,
+      cohortClassCount: Math.max(1, cohortClasses.length),
+      cohortClassNames:
+        cohortClasses.length > 0 ? cohortClasses.map((c) => c.name) : [cls.name],
       enrolledCount: cls.enrolledCount,
     },
     items,
@@ -198,14 +211,25 @@ export async function assignSubjectToClass(
     }
   }
 
-  const created = await repo.insertClassSubject({
-    classId,
+  const cohortClasses = await classRepo.findActiveCohortClasses(
+    cls.academicYearId,
+    cls.levelId,
+    cls.seriesId
+  );
+  const targetClassIds = Array.from(new Set([classId, ...cohortClasses.map((c) => c.id)]));
+
+  const syncedClassesCount = await repo.assignSubjectToClassesBatch({
+    classIds: targetClassIds,
+    primaryClassId: classId,
     subjectId: input.subjectId,
-    teacherId,
+    primaryTeacherId: teacherId,
     coefficient: input.coefficient,
     weeklyHours: input.weeklyHours,
     isOptional: input.isOptional ?? false,
   });
+
+  const created = await repo.findClassSubjectByPair(classId, input.subjectId);
+  if (!created) throw new Error('Affectation créée introuvable.');
 
   await recordAuditEvent({
     actorUserId: actor.id,
@@ -218,11 +242,15 @@ export async function assignSubjectToClass(
       subjectCode: subject.code,
       coefficient: created.coefficient,
       teacherId: created.teacherId,
+      syncedClassesCount,
     },
     ipAddress: actor.ipAddress,
   });
 
-  return created;
+  return {
+    ...created,
+    syncedClassesCount,
+  };
 }
 
 export async function updateClassSubject(
@@ -234,7 +262,8 @@ export async function updateClassSubject(
   if (!existing) throw new NotFoundError('Ligne de programme introuvable.');
 
   const cls = await classRepo.findClassById(existing.classId);
-  if (cls?.academicYearStatus === 'CLOSED') {
+  if (!cls) throw new NotFoundError('Classe introuvable.');
+  if (cls.academicYearStatus === 'CLOSED') {
     throw new ForbiddenError('Année scolaire clôturée : modification impossible.');
   }
 
@@ -246,7 +275,32 @@ export async function updateClassSubject(
     }
   }
 
-  const updated = await repo.updateClassSubjectRecord(id, input);
+  // Update teacher locally on this class only
+  if (input.teacherId !== undefined) {
+    await repo.updateClassSubjectRecord(id, { teacherId: input.teacherId });
+  }
+
+  // Sync shared curriculum fields (coefficient, weeklyHours, isOptional) across cohort
+  const cohortClasses = await classRepo.findActiveCohortClasses(
+    cls.academicYearId,
+    cls.levelId,
+    cls.seriesId
+  );
+  const targetClassIds = Array.from(
+    new Set([cls.id, ...cohortClasses.map((c) => c.id)])
+  );
+  const syncedClassesCount = await repo.updateSubjectSettingsInClasses(
+    targetClassIds,
+    existing.subjectId,
+    {
+      coefficient: input.coefficient,
+      weeklyHours: input.weeklyHours,
+      isOptional: input.isOptional,
+    }
+  );
+
+  const updated = await repo.findClassSubjectById(id);
+  if (!updated) throw new NotFoundError('Affectation matière introuvable.');
 
   await recordAuditEvent({
     actorUserId: actor.id,
@@ -260,11 +314,15 @@ export async function updateClassSubject(
       coefficient: updated.coefficient,
       weeklyHours: updated.weeklyHours,
       teacherId: updated.teacherId,
+      syncedClassesCount,
     },
     ipAddress: actor.ipAddress,
   });
 
-  return updated;
+  return {
+    ...updated,
+    syncedClassesCount: syncedClassesCount || 1,
+  };
 }
 
 export async function removeClassSubject(id: number, actor: ActorContext): Promise<void> {
@@ -272,11 +330,23 @@ export async function removeClassSubject(id: number, actor: ActorContext): Promi
   if (!existing) throw new NotFoundError('Ligne de programme introuvable.');
 
   const cls = await classRepo.findClassById(existing.classId);
-  if (cls?.academicYearStatus === 'CLOSED') {
+  if (!cls) throw new NotFoundError('Classe introuvable.');
+  if (cls.academicYearStatus === 'CLOSED') {
     throw new ForbiddenError('Année scolaire clôturée : suppression impossible.');
   }
 
-  await repo.deleteClassSubjectRecord(id);
+  const cohortClasses = await classRepo.findActiveCohortClasses(
+    cls.academicYearId,
+    cls.levelId,
+    cls.seriesId
+  );
+  const targetClassIds = Array.from(
+    new Set([cls.id, ...cohortClasses.map((c) => c.id)])
+  );
+  const removedCount = await repo.deleteSubjectFromClasses(
+    targetClassIds,
+    existing.subjectId
+  );
 
   await recordAuditEvent({
     actorUserId: actor.id,
@@ -287,6 +357,7 @@ export async function removeClassSubject(id: number, actor: ActorContext): Promi
     details: {
       className: existing.className,
       subjectCode: existing.subjectCode,
+      removedClassesCount: removedCount,
     },
     ipAddress: actor.ipAddress,
   });
@@ -327,7 +398,22 @@ export async function copyCurriculumFromClass(
       isOptional: item.isOptional,
     }));
 
-  const copiedCount = await repo.copyClassSubjectsBatch(targetClassId, activeEntries);
+  const cohortClasses = await classRepo.findActiveCohortClasses(
+    targetCls.academicYearId,
+    targetCls.levelId,
+    targetCls.seriesId
+  );
+  const targetIds = Array.from(new Set([targetClassId, ...cohortClasses.map((c) => c.id)]));
+
+  let copiedCount = 0;
+  for (const cid of targetIds) {
+    const entries = activeEntries.map((item) => ({
+      ...item,
+      teacherId: cid === targetClassId ? item.teacherId : null,
+    }));
+    const countForClass = await repo.copyClassSubjectsBatch(cid, entries);
+    if (cid === targetClassId) copiedCount = countForClass;
+  }
 
   await recordAuditEvent({
     actorUserId: actor.id,

@@ -224,3 +224,44 @@ export async function closeDatabase(): Promise<void> {
     global._sqliteInitPromise = undefined;
   }
 }
+
+/**
+ * Closes the currently active database connection (per-school or default)
+ * and removes it from the pool so the next request re-opens the replaced file.
+ */
+export async function resetActiveDatabaseConnection(): Promise<string> {
+  const active = schoolStorage.getStore();
+  if (active) {
+    try {
+      active.client.close();
+    } catch {
+      // Ignore close error
+    }
+    global._schoolDbMap?.delete(active.schoolId);
+    return active.dbPath;
+  }
+
+  const dbPath = resolveSqliteDatabasePath();
+  if (global._sqliteClient) {
+    try {
+      global._sqliteClient.close();
+    } catch {
+      // Ignore close error
+    }
+    global._sqliteClient = undefined;
+    global._sqliteInitPromise = undefined;
+  }
+  return dbPath;
+}
+
+/**
+ * Re-initializes the target database connection after an atomic file replacement.
+ */
+export async function reopenDatabaseAfterReplace(schoolId: number | null): Promise<void> {
+  if (schoolId && schoolId > 0) {
+    await getOrInitSchoolDatabase(schoolId);
+  } else {
+    await initializeSqliteDatabase();
+  }
+}
+

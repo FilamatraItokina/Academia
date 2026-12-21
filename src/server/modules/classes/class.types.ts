@@ -43,6 +43,8 @@ export interface ClassItem {
   classroomCode: string | null;
   classroomName: string | null;
   classroomCapacity: number | null;
+  homeroomTeacherId: number | null;
+  homeroomTeacherFullName: string | null;
   capacity: number;
   enrolledCount: number;
   isArchived: boolean;

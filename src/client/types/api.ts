@@ -61,6 +61,8 @@ export interface SchoolSettings {
   address: string;
   phone: string;
   email: string;
+  prefectName: string;
+  prefectTitle: string;
   updatedAt: string;
 }
 
@@ -164,6 +166,8 @@ export interface ClassItem {
   classroomCode: string | null;
   classroomName: string | null;
   classroomCapacity: number | null;
+  homeroomTeacherId: number | null;
+  homeroomTeacherFullName: string | null;
   capacity: number;
   enrolledCount: number;
   isArchived: boolean;
@@ -259,6 +263,7 @@ export interface TeacherItem {
   qualification: string;
   contractType: ContractType;
   hireDate: string | null;
+  photoUrl: string | null;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
@@ -425,6 +430,7 @@ export interface ClassSubjectItem {
   coefficient: number;
   weeklyHours: number;
   isOptional: boolean;
+  syncedClassesCount?: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -446,8 +452,13 @@ export interface ClassCurriculumResponse {
     academicYearId: number;
     academicYearName: string;
     academicYearStatus: AcademicYearStatus;
+    levelId: number;
     levelName: string;
+    seriesId: number | null;
     seriesName: string | null;
+    cohortLabel: string;
+    cohortClassCount: number;
+    cohortClassNames: string[];
     enrolledCount: number;
   };
   items: ClassSubjectItem[];
@@ -458,6 +469,7 @@ export type AssessmentType = 'QUIZ' | 'TEST' | 'EXAM' | 'ORAL' | 'PRACTICAL';
 
 export interface AssessmentItem {
   id: number;
+  groupId: number | null;
   classSubjectId: number;
   classId: number;
   className: string;
@@ -483,6 +495,35 @@ export interface AssessmentItem {
   absentCount: number;
   enrolledCount: number;
   averageOn20: number | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AssessmentGroupItem {
+  id: number;
+  academicYearId: number;
+  academicYearName: string;
+  academicYearStatus: AcademicYearStatus;
+  termId: number;
+  termName: string;
+  levelId: number;
+  levelName: string;
+  seriesId: number | null;
+  seriesName: string | null;
+  cohortLabel: string;
+  cohortClassCount: number;
+  cohortClassNames: string[];
+  title: string;
+  assessmentType: AssessmentType;
+  assessmentDate: string;
+  maxScore: number;
+  weight: number;
+  description: string;
+  isPublished: boolean;
+  subjectsCount: number;
+  totalGradedCount: number;
+  totalExpectedCount: number;
+  memberAssessments: AssessmentItem[];
   createdAt: string;
   updatedAt: string;
 }
@@ -663,8 +704,10 @@ export interface ReportCardItem {
   studentFirstName: string;
   studentLastName: string;
   studentDateOfBirth: string;
+  studentPhotoUrl: string | null;
   classId: number;
   className: string;
+  homeroomTeacherFullName: string | null;
   levelId: number;
   levelName: string;
   seriesId: number | null;

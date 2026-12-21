@@ -29,6 +29,7 @@ export interface ClassSubjectItem {
   isOptional: boolean;
   createdAt: string;
   updatedAt: string;
+  syncedClassesCount?: number;
 }
 
 export interface CurriculumSummary {
@@ -48,8 +49,13 @@ export interface ClassCurriculumResponse {
     academicYearId: number;
     academicYearName: string;
     academicYearStatus: string;
+    levelId: number;
     levelName: string;
+    seriesId: number | null;
     seriesName: string | null;
+    cohortLabel: string;
+    cohortClassCount: number;
+    cohortClassNames: string[];
     enrolledCount: number;
   };
   items: ClassSubjectItem[];

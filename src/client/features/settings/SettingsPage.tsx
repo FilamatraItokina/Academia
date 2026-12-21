@@ -36,6 +36,8 @@ import {
 import { apiFetch, apiFetchBlob, ApiClientError } from '../../services/apiClient.ts';
 import type { SchoolSettings } from '../../types/api.ts';
 import { fileToResizedIconDataUrl } from '../../utils/imageUpload.ts';
+import { ArchivesPanel } from './ArchivesPanel.tsx';
+import { DatabaseSyncPanel } from './DatabaseSyncPanel.tsx';
 
 const settingsFormSchema = z.object({
   schoolName: z.string().trim().min(2, 'Nom de l’établissement requis.').max(140),
@@ -46,6 +48,8 @@ const settingsFormSchema = z.object({
   address: z.string().trim().max(250),
   phone: z.string().trim().max(40),
   email: z.union([z.string().trim().email('Adresse e-mail invalide.'), z.literal('')]),
+  prefectName: z.string().trim().max(120),
+  prefectTitle: z.string().trim().min(2, 'Intitulé requis.').max(80),
 });
 
 type SettingsFormValues = z.infer<typeof settingsFormSchema>;
@@ -61,7 +65,7 @@ export function SettingsPage() {
   const canManage = hasPermission('settings:manage');
   const inDesktop = isDesktop();
 
-  const [activeTab, setActiveTab] = useState<'general' | 'openapi'>('general');
+  const [activeTab, setActiveTab] = useState<'general' | 'archives' | 'sync' | 'openapi'>('general');
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [backingUp, setBackingUp] = useState(false);
   const [desktopInfo, setDesktopInfo] = useState<DesktopInfo | null>(null);
@@ -144,6 +148,8 @@ export function SettingsPage() {
       address: '',
       phone: '',
       email: '',
+      prefectName: '',
+      prefectTitle: 'Préfet d’études',
     },
   });
 
@@ -158,6 +164,8 @@ export function SettingsPage() {
         address: settingsQuery.data.address,
         phone: settingsQuery.data.phone,
         email: settingsQuery.data.email,
+        prefectName: settingsQuery.data.prefectName ?? '',
+        prefectTitle: settingsQuery.data.prefectTitle || 'Préfet d’études',
       });
     }
   }, [settingsQuery.data, form]);
@@ -204,8 +212,32 @@ export function SettingsPage() {
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
               }`}
             >
-              Configuration générale
+              Général
             </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('archives')}
+              className={`px-3 py-1.5 min-h-[36px] text-xs font-medium rounded transition-colors whitespace-nowrap cursor-pointer ${
+                activeTab === 'archives'
+                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+              }`}
+            >
+              Archives &amp; Exports
+            </button>
+            {canManage && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('sync')}
+                className={`px-3 py-1.5 min-h-[36px] text-xs font-medium rounded transition-colors whitespace-nowrap cursor-pointer ${
+                  activeTab === 'sync'
+                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                }`}
+              >
+                Synchronisation
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setActiveTab('openapi')}
@@ -358,6 +390,41 @@ export function SettingsPage() {
                     {...form.register('address')}
                     className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md disabled:bg-slate-50 dark:disabled:bg-slate-800/50 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   />
+                </div>
+
+                <div className="md:col-span-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                  <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-3">
+                    Signataire du bulletin (Préfet d’études)
+                  </h2>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                        Fonction imprimée
+                      </label>
+                      <input
+                        type="text"
+                        disabled={!canManage}
+                        placeholder="Préfet d’études"
+                        {...form.register('prefectTitle')}
+                        className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md disabled:bg-slate-50 dark:disabled:bg-slate-800/50 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                        Nom complet imprimé au-dessus de la case de signature
+                      </label>
+                      <input
+                        type="text"
+                        disabled={!canManage}
+                        placeholder="ex: M. Jean Rakoto"
+                        {...form.register('prefectName')}
+                        className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md disabled:bg-slate-50 dark:disabled:bg-slate-800/50 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      />
+                    </div>
+                  </div>
+                  <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">
+                    Le titulaire de classe se définit individuellement dans le module Classes.
+                  </p>
                 </div>
               </div>
 
@@ -996,7 +1063,11 @@ export function SettingsPage() {
           </div>
         )}
 
-        {activeTab !== 'general' && (
+        {activeTab === 'archives' && <ArchivesPanel />}
+
+        {activeTab === 'sync' && canManage && <DatabaseSyncPanel />}
+
+        {activeTab === 'openapi' && (
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg p-4 sm:p-6 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
               <div className="flex items-start sm:items-center gap-2.5">

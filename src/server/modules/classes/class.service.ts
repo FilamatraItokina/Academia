@@ -7,6 +7,8 @@ import {
 import { buildPaginatedResult, type PaginatedResult } from '../../shared/pagination.ts';
 import * as yearRepo from '../academic-years/academic-year.repository.ts';
 import { recordAuditEvent } from '../audit/audit.service.ts';
+import { inheritCohortCurriculumAndAssessmentsForNewClass } from '../grades/grade.repository.ts';
+import * as teacherRepo from '../teachers/teacher.repository.ts';
 import * as repo from './class.repository.ts';
 import type {
   CreateClassInput,
@@ -303,6 +305,14 @@ export async function createClass(
     }
   }
 
+  if (input.homeroomTeacherId) {
+    const teacher = await teacherRepo.findTeacherById(input.homeroomTeacherId);
+    if (!teacher) throw new NotFoundError('Enseignant titulaire introuvable.');
+    if (!teacher.isActive) {
+      throw new ValidationError('L’enseignant titulaire sélectionné est inactif.');
+    }
+  }
+
   const dup = await repo.findClassByYearAndName(input.academicYearId, input.name);
   if (dup) {
     throw new ConflictError(
@@ -311,13 +321,27 @@ export async function createClass(
   }
 
   const created = await repo.insertClass(input);
+  const inherited = await inheritCohortCurriculumAndAssessmentsForNewClass({
+    newClassId: created.id,
+    academicYearId: created.academicYearId,
+    levelId: created.levelId,
+    seriesId: created.seriesId,
+    actorUserId: actor.id,
+  });
+
   await recordAuditEvent({
     actorUserId: actor.id,
     actorEmail: actor.email,
     action: 'CLASS_CREATED',
     entityType: 'class',
     entityId: created.id,
-    details: { name: created.name, year: year.name, level: level.code },
+    details: {
+      name: created.name,
+      year: year.name,
+      level: level.code,
+      inheritedSubjectsCount: inherited.inheritedSubjectsCount,
+      inheritedAssessmentsCount: inherited.inheritedAssessmentsCount,
+    },
     ipAddress: actor.ipAddress,
   });
   return created;
@@ -343,6 +367,14 @@ export async function updateClass(
   if (input.seriesId) {
     const s = await repo.findSeriesById(input.seriesId);
     if (!s) throw new NotFoundError('Série introuvable.');
+  }
+
+  if (input.homeroomTeacherId !== undefined && input.homeroomTeacherId !== null) {
+    const teacher = await teacherRepo.findTeacherById(input.homeroomTeacherId);
+    if (!teacher) throw new NotFoundError('Enseignant titulaire introuvable.');
+    if (!teacher.isActive) {
+      throw new ValidationError('L’enseignant titulaire sélectionné est inactif.');
+    }
   }
 
   const nextClassroomId =

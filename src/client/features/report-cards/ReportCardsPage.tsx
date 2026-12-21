@@ -5,6 +5,7 @@ import {
   Download,
   FileText,
   Lock,
+  Printer,
   QrCode,
   RefreshCw,
   Search,
@@ -17,6 +18,8 @@ import {
 import { useEffect, useState } from 'react';
 import { AcademiaLogo } from '../../components/brand/AcademiaLogo.tsx';
 import { AppLayout } from '../../components/layout/AppLayout.tsx';
+import { PdfPreviewModal } from '../../components/PdfPreviewModal.tsx';
+import { ClassContextTabs } from '../../components/ui/ClassContextTabs.tsx';
 import { DetailDrawer } from '../../components/ui/DetailDrawer.tsx';
 import {
   ConfirmModal,
@@ -26,6 +29,7 @@ import {
 } from '../../components/ui/States.tsx';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { useToast } from '../../context/ToastContext.tsx';
+import { useWorkspace } from '../../context/WorkspaceContext.tsx';
 import { initBackendBaseUrl, isDesktop, saveBinaryFile } from '../../lib/desktop.ts';
 import { apiFetch, apiUrl, ApiClientError, getAccessToken } from '../../services/apiClient.ts';
 import { sanitizeImageSrc } from '../../utils/safeUrl.ts';
@@ -48,6 +52,12 @@ const HONOR_MENTIONS = [
   'Mise en garde travail',
   'Mise en garde comportement',
 ] as const;
+
+function getStudentInitials(firstName: string, lastName: string): string {
+  const f = firstName.trim().charAt(0).toUpperCase();
+  const l = lastName.trim().charAt(0).toUpperCase();
+  return `${f}${l}` || 'EL';
+}
 
 async function downloadReportCardFile(
   cardId: number,
@@ -116,6 +126,14 @@ export function ReportCardsPage() {
 
 function StaffReportCardsView() {
   const { hasPermission, school } = useAuth();
+  const {
+    yearId: selectedYearId,
+    termId: selectedTermId,
+    classId: selectedClassId,
+    setYearId: setSelectedYearId,
+    setTermId: setSelectedTermId,
+    setClassId: setSelectedClassId,
+  } = useWorkspace();
   const toast = useToast();
   const queryClient = useQueryClient();
 
@@ -124,9 +142,6 @@ function StaffReportCardsView() {
   const canReadClasses = hasPermission('classes:read');
   const canReadSettings = hasPermission('settings:read');
 
-  const [selectedYearId, setSelectedYearId] = useState<number>(0);
-  const [selectedTermId, setSelectedTermId] = useState<number>(0);
-  const [selectedClassId, setSelectedClassId] = useState<number>(0);
   const [selectedCardId, setSelectedCardId] = useState<number | null>(null);
   const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
   const [deleteCardTarget, setDeleteCardTarget] = useState<{
@@ -135,6 +150,11 @@ function StaffReportCardsView() {
     termName: string;
   } | null>(null);
   const [verifyModalOpen, setVerifyModalOpen] = useState(false);
+  const [previewState, setPreviewState] = useState<{
+    title: string;
+    endpointPath: string;
+    filename: string;
+  } | null>(null);
 
   // Drawer editable state
   const [honorMention, setHonorMention] = useState('');
@@ -170,41 +190,13 @@ function StaffReportCardsView() {
   const years = yearsQuery.data?.items ?? [];
   const allClasses = (classesQuery.data?.items ?? []).filter((c) => !c.isArchived);
 
-  useEffect(() => {
-    if (selectedYearId === 0 && years.length > 0) {
-      const active = years.find((y) => y.status === 'ACTIVE') ?? years[0];
-      setSelectedYearId(active.id);
-    }
-  }, [years, selectedYearId]);
-
   const currentYear = years.find((y) => y.id === selectedYearId);
   const termsForYear = currentYear?.terms ?? [];
-
-  useEffect(() => {
-    if (termsForYear.length === 0) {
-      if (selectedTermId !== 0) setSelectedTermId(0);
-      return;
-    }
-    if (!termsForYear.some((t) => t.id === selectedTermId)) {
-      const curr = termsForYear.find((t) => t.isCurrent) ?? termsForYear[0];
-      setSelectedTermId(curr.id);
-    }
-  }, [termsForYear, selectedTermId]);
 
   const filteredClasses =
     selectedYearId > 0
       ? allClasses.filter((c) => c.academicYearId === selectedYearId)
       : allClasses;
-
-  useEffect(() => {
-    if (filteredClasses.length === 0) {
-      if (selectedClassId !== 0) setSelectedClassId(0);
-      return;
-    }
-    if (!filteredClasses.some((c) => c.id === selectedClassId)) {
-      setSelectedClassId(filteredClasses[0].id);
-    }
-  }, [filteredClasses, selectedClassId]);
 
   const classCardsQuery = useQuery({
     queryKey: ['report-cards-class', selectedClassId, selectedTermId],
@@ -409,6 +401,12 @@ function StaffReportCardsView() {
       }
     >
       <div className="space-y-6">
+        <ClassContextTabs
+          active="report-cards"
+          classIdOverride={selectedClassId}
+          yearIdOverride={selectedYearId}
+          termIdOverride={selectedTermId}
+        />
         <div>
           <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">
             Bulletins scolaires · Format demi-A4 & bilan annuel
@@ -493,17 +491,37 @@ function StaffReportCardsView() {
               Vérifier un code
             </button>
             {data && data.items.length > 0 && (
-              <button
-                type="button"
-                disabled={downloadingKey === 'class-batch-pdf'}
-                onClick={handleDownloadClassPdf}
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-xs font-medium text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/70 hover:bg-indigo-100 dark:hover:bg-indigo-950/80 rounded-md cursor-pointer shrink-0 whitespace-nowrap disabled:opacity-60"
-              >
-                <Download className="w-3.5 h-3.5" />
-                {data.termInfo.isFinalTerm
-                  ? 'Exporter classe PDF (bilan A4)'
-                  : 'Exporter classe PDF (2 / A4)'}
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const suffix = data.termInfo.isFinalTerm ? 'bilan-annuel-A4' : '2parA4';
+                    setPreviewState({
+                      title: `Impression bulletins · ${data.classInfo.name} (${data.termInfo.name})`,
+                      endpointPath: `/report-cards/class/pdf?classId=${selectedClassId}&termId=${selectedTermId}`,
+                      filename: `bulletins-${data.classInfo.name}-${data.termInfo.name}-${suffix}.pdf`.replace(
+                        /\s+/g,
+                        '_'
+                      ),
+                    });
+                  }}
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md cursor-pointer shrink-0 whitespace-nowrap"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  Imprimer la classe
+                </button>
+                <button
+                  type="button"
+                  disabled={downloadingKey === 'class-batch-pdf'}
+                  onClick={handleDownloadClassPdf}
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-xs font-medium text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/70 hover:bg-indigo-100 dark:hover:bg-indigo-950/80 rounded-md cursor-pointer shrink-0 whitespace-nowrap disabled:opacity-60"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  {data.termInfo.isFinalTerm
+                    ? 'Exporter classe PDF (bilan A4)'
+                    : 'Exporter classe PDF (2 / A4)'}
+                </button>
+              </>
             )}
             {canManage && !isClosedYear && data && data.stats.draftCount > 0 && (
               <button
@@ -669,6 +687,23 @@ function StaffReportCardsView() {
                       </button>
                       <button
                         type="button"
+                        onClick={() =>
+                          setPreviewState({
+                            title: `Bulletin · ${card.studentLastName} ${card.studentFirstName} (${card.termName})`,
+                            endpointPath: `/report-cards/${card.id}/pdf`,
+                            filename: `bulletin-${card.studentMatricule}-${card.termName}.pdf`.replace(
+                              /\s+/g,
+                              '_'
+                            ),
+                          })
+                        }
+                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[40px] text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md cursor-pointer"
+                      >
+                        <Printer className="w-3.5 h-3.5" />
+                        Imprimer
+                      </button>
+                      <button
+                        type="button"
                         disabled={downloadingKey === `${card.id}-pdf`}
                         onClick={() =>
                           handleDownloadFile(
@@ -793,6 +828,24 @@ function StaffReportCardsView() {
                             </button>
                             <button
                               type="button"
+                              onClick={() =>
+                                setPreviewState({
+                                  title: `Bulletin · ${card.studentLastName} ${card.studentFirstName} (${card.termName})`,
+                                  endpointPath: `/report-cards/${card.id}/pdf`,
+                                  filename: `bulletin-${card.studentMatricule}-${card.termName}.pdf`.replace(
+                                    /\s+/g,
+                                    '_'
+                                  ),
+                                })
+                              }
+                              title="Aperçu PDF et impression"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded cursor-pointer"
+                            >
+                              <Printer className="w-3.5 h-3.5" />
+                              Imprimer
+                            </button>
+                            <button
+                              type="button"
                               disabled={downloadingKey === `${card.id}-pdf`}
                               onClick={() =>
                                 handleDownloadFile(
@@ -871,6 +924,23 @@ function StaffReportCardsView() {
         footer={
           detail ? (
             <>
+              <button
+                type="button"
+                onClick={() =>
+                  setPreviewState({
+                    title: `Bulletin · ${detail.studentLastName} ${detail.studentFirstName} (${detail.termName})`,
+                    endpointPath: `/report-cards/${detail.id}/pdf`,
+                    filename: `bulletin-${detail.studentMatricule}-${detail.termName}.pdf`.replace(
+                      /\s+/g,
+                      '_'
+                    ),
+                  })
+                }
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md cursor-pointer"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                Imprimer
+              </button>
               <button
                 type="button"
                 disabled={downloadingKey === `${detail.id}-pdf`}
@@ -1007,6 +1077,38 @@ function StaffReportCardsView() {
             <p className="text-[11px] text-slate-500 dark:text-slate-400 -mt-3">
               Format demi-A4 (148,5 × 210 mm — 2 bulletins par feuille A4 paysage)
             </p>
+
+            {/* Identité élève avec photo (ou initiales) */}
+            <div className="flex items-center gap-3.5 rounded-lg border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 p-3">
+              <div className="w-12 h-14 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 overflow-hidden flex items-center justify-center shrink-0">
+                {sanitizeImageSrc(detail.studentPhotoUrl) ? (
+                  <img
+                    src={sanitizeImageSrc(detail.studentPhotoUrl)!}
+                    alt={`${detail.studentFirstName} ${detail.studentLastName}`}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <span className="text-sm font-bold text-slate-500 dark:text-slate-400 tracking-wide">
+                    {getStudentInitials(detail.studentFirstName, detail.studentLastName)}
+                  </span>
+                )}
+              </div>
+              <div className="min-w-0 flex-1 space-y-0.5 text-xs">
+                <p className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
+                  {detail.studentLastName} {detail.studentFirstName}
+                </p>
+                <p className="font-mono text-slate-500 dark:text-slate-400">
+                  {detail.studentMatricule} · {detail.className}
+                  {detail.studentDateOfBirth ? ` · Né(e) le ${detail.studentDateOfBirth}` : ''}
+                </p>
+                <p className="text-slate-600 dark:text-slate-300 truncate">
+                  Titulaire :{' '}
+                  <strong className="font-medium text-slate-900 dark:text-slate-100">
+                    {detail.homeroomTeacherFullName || 'Non renseigné'}
+                  </strong>
+                </p>
+              </div>
+            </div>
 
             {detail.status === 'DRAFT' && (
               <div className="rounded-lg border border-amber-200 dark:border-amber-800/70 bg-amber-50/70 dark:bg-amber-950/30 p-3 flex items-start gap-2.5 text-xs text-amber-900 dark:text-amber-200">
@@ -1315,6 +1417,37 @@ function StaffReportCardsView() {
                 />
               </div>
             </div>
+
+            {/* Aperçu des cases de signature imprimées (vierges à signer au stylo) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-200 dark:border-slate-700/80">
+              <div className="rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/30 p-3 flex flex-col justify-between min-h-[96px]">
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    Titulaire de classe
+                  </p>
+                  <p className="mt-0.5 text-xs font-semibold text-slate-900 dark:text-slate-100">
+                    {detail.homeroomTeacherFullName || 'Non renseigné'}
+                  </p>
+                </div>
+                <div className="pt-5 border-b border-dashed border-slate-300 dark:border-slate-600 flex justify-end">
+                  <span className="text-[10px] text-slate-400 pb-0.5">Signature</span>
+                </div>
+              </div>
+
+              <div className="rounded-md border border-slate-300 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/30 p-3 flex flex-col justify-between min-h-[96px]">
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    {settingsQuery.data?.prefectTitle?.trim() || 'Préfet d’études'}
+                  </p>
+                  <p className="mt-0.5 text-xs font-semibold text-slate-900 dark:text-slate-100">
+                    {settingsQuery.data?.prefectName?.trim() || 'Non renseigné'}
+                  </p>
+                </div>
+                <div className="pt-5 border-b border-dashed border-slate-300 dark:border-slate-600 flex justify-end">
+                  <span className="text-[10px] text-slate-400 pb-0.5">Signature</span>
+                </div>
+              </div>
+            </div>
           </div>
         )}
       </DetailDrawer>
@@ -1341,6 +1474,14 @@ function StaffReportCardsView() {
       <VerifyReportCardModal
         open={verifyModalOpen}
         onClose={() => setVerifyModalOpen(false)}
+      />
+
+      <PdfPreviewModal
+        open={Boolean(previewState)}
+        title={previewState?.title ?? 'Aperçu du bulletin'}
+        endpointPath={previewState?.endpointPath ?? null}
+        filename={previewState?.filename ?? 'bulletin.pdf'}
+        onClose={() => setPreviewState(null)}
       />
     </AppLayout>
   );

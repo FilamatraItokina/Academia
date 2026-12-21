@@ -45,6 +45,7 @@ export const createClassSchema = z.object({
   levelId: z.number().int().positive(),
   seriesId: z.number().int().positive().nullable().optional(),
   classroomId: z.number().int().positive().nullable().optional(),
+  homeroomTeacherId: z.number().int().positive().nullable().optional(),
   capacity: z.number().int().min(1).max(200).default(35),
 });
 
@@ -53,6 +54,7 @@ export const updateClassSchema = z.object({
   levelId: z.number().int().positive().optional(),
   seriesId: z.number().int().positive().nullable().optional(),
   classroomId: z.number().int().positive().nullable().optional(),
+  homeroomTeacherId: z.number().int().positive().nullable().optional(),
   capacity: z.number().int().min(1).max(200).optional(),
   isArchived: z.boolean().optional(),
 });

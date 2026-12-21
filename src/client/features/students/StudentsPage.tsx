@@ -146,14 +146,19 @@ export function StudentsPage() {
     StudentDossier['enrollments'][number] | null
   >(null);
 
-  // Deep link from Command Palette (?studentId=123)
+  // Deep link from Command Palette (?studentId=123) or quick actions (?action=new)
   useEffect(() => {
     const paramId = Number(searchParams.get('studentId'));
+    const action = searchParams.get('action');
     if (Number.isInteger(paramId) && paramId > 0) {
       setSelectedStudentId(paramId);
       setSearchParams({}, { replace: true });
+    } else if (action === 'new' && canWrite) {
+      setEditingStudent(null);
+      setFormModalOpen(true);
+      setSearchParams({}, { replace: true });
     }
-  }, [searchParams, setSearchParams]);
+  }, [canWrite, searchParams, setSearchParams]);
 
   // Reference data queries
   const yearsQuery = useQuery({

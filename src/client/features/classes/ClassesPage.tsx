@@ -3,11 +3,16 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
   Archive,
+  BookOpen,
+  CalendarClock,
+  ClipboardList,
   Edit3,
+  FileText,
   Plus,
   Search,
   Sparkles,
   Trash2,
+  UserCheck,
   Users,
   X,
 } from 'lucide-react';
@@ -24,6 +29,7 @@ import {
   TableSkeleton,
 } from '../../components/ui/States.tsx';
 import { useAuth } from '../../context/AuthContext.tsx';
+import { useWorkspace } from '../../context/WorkspaceContext.tsx';
 import { apiFetch, ApiClientError } from '../../services/apiClient.ts';
 import type {
   AcademicYearItem,
@@ -33,6 +39,7 @@ import type {
   LevelItem,
   PaginatedResponse,
   SeriesItem,
+  TeacherItem,
 } from '../../types/api.ts';
 
 const classFormSchema = z.object({
@@ -41,6 +48,7 @@ const classFormSchema = z.object({
   levelId: z.number().int().positive('Niveau requis.'),
   seriesId: z.number().int().positive().nullable().optional(),
   classroomId: z.number().int().positive().nullable().optional(),
+  homeroomTeacherId: z.number().int().positive().nullable().optional(),
   capacity: z.number().int().min(1, 'Capacité minimale 1').max(200),
 });
 
@@ -75,8 +83,14 @@ const ROOM_TYPE_LABELS: Record<ClassroomItem['roomType'], string> = {
 
 export function ClassesPage() {
   const { hasPermission } = useAuth();
+  const { syncFromClass, buildModuleHref } = useWorkspace();
   const queryClient = useQueryClient();
   const canManage = hasPermission('classes:manage');
+  const canReadSubjects = hasPermission('subjects:read');
+  const canReadTimetable = hasPermission('timetables:read');
+  const canReadAttendance = hasPermission('attendance:read');
+  const canReadGrades = hasPermission('grades:read');
+  const canReadReportCards = hasPermission('report_cards:read');
 
   const [tab, setTab] = useState<'classes' | 'levels' | 'series' | 'classrooms'>('classes');
   const [page, setPage] = useState(1);
@@ -125,9 +139,18 @@ export function ClassesPage() {
     queryFn: () => apiFetch<{ items: SeriesItem[] }>('/classes/series'),
   });
 
+  const canReadTeachers = hasPermission('teachers:read');
+
   const classroomsQuery = useQuery({
     queryKey: ['classrooms'],
     queryFn: () => apiFetch<{ items: ClassroomItem[] }>('/classes/classrooms'),
+  });
+
+  const teachersQuery = useQuery({
+    queryKey: ['teachers-active-options'],
+    queryFn: () =>
+      apiFetch<PaginatedResponse<TeacherItem>>('/teachers?isActive=true&page=1&limit=200'),
+    enabled: canReadTeachers,
   });
 
   const classParams = new URLSearchParams({
@@ -162,6 +185,7 @@ export function ClassesPage() {
       levelId: 0,
       seriesId: null,
       classroomId: null,
+      homeroomTeacherId: null,
       capacity: 35,
     },
   });
@@ -225,6 +249,7 @@ export function ClassesPage() {
             levelId: vals.levelId,
             seriesId: vals.seriesId || null,
             classroomId: vals.classroomId || null,
+            homeroomTeacherId: vals.homeroomTeacherId || null,
             capacity: vals.capacity,
           }),
         });
@@ -235,15 +260,21 @@ export function ClassesPage() {
           ...vals,
           seriesId: vals.seriesId || null,
           classroomId: vals.classroomId || null,
+          homeroomTeacherId: vals.homeroomTeacherId || null,
         }),
       });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['classes'] });
+      queryClient.invalidateQueries({ queryKey: ['class-curriculum'] });
+      queryClient.invalidateQueries({ queryKey: ['grades-assessments'] });
+      queryClient.invalidateQueries({ queryKey: ['grades-assessment-groups'] });
       setClassModalOpen(false);
       setFeedback({
         type: 'success',
-        text: editingClass ? 'Classe mise à jour.' : 'Classe créée.',
+        text: editingClass
+          ? 'Classe mise à jour.'
+          : 'Classe créée (matières et évaluations du niveau/série héritées automatiquement).',
       });
     },
     onError: (err) =>
@@ -430,6 +461,7 @@ export function ClassesPage() {
       levelId: firstLevel?.id ?? 0,
       seriesId: null,
       classroomId: null,
+      homeroomTeacherId: null,
       capacity: 35,
     });
     setClassModalOpen(true);
@@ -443,6 +475,7 @@ export function ClassesPage() {
       levelId: cls.levelId,
       seriesId: cls.seriesId,
       classroomId: cls.classroomId,
+      homeroomTeacherId: cls.homeroomTeacherId ?? null,
       capacity: cls.capacity,
     });
     setClassModalOpen(true);
@@ -700,7 +733,62 @@ export function ClassesPage() {
                         {cls.classroomName
                           ? `${cls.classroomName} (${cls.classroomCapacity} pl.)`
                           : 'Non attribuée'}
+                        {' · '}Titulaire : {cls.homeroomTeacherFullName || 'Non renseigné'}
                       </p>
+                      {!cls.isArchived && (canReadSubjects || canReadTimetable || canReadAttendance || canReadGrades || canReadReportCards) && (
+                        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                          {canReadSubjects && (
+                            <Link
+                              to={buildModuleHref('/subjects', { classId: cls.id, yearId: cls.academicYearId })}
+                              onClick={() => syncFromClass(cls)}
+                              className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-indigo-700 dark:text-indigo-300 bg-indigo-50/70 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-950/70 rounded"
+                            >
+                              <BookOpen className="w-3 h-3" />
+                              Matières
+                            </Link>
+                          )}
+                          {canReadTimetable && (
+                            <Link
+                              to={buildModuleHref('/timetable', { classId: cls.id, yearId: cls.academicYearId })}
+                              onClick={() => syncFromClass(cls)}
+                              className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800/80 hover:bg-slate-200 dark:hover:bg-slate-800 rounded"
+                            >
+                              <CalendarClock className="w-3 h-3" />
+                              Horaires
+                            </Link>
+                          )}
+                          {canReadAttendance && (
+                            <Link
+                              to={buildModuleHref('/attendance', { classId: cls.id, yearId: cls.academicYearId, extra: { tab: 'roll' } })}
+                              onClick={() => syncFromClass(cls)}
+                              className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800/80 hover:bg-slate-200 dark:hover:bg-slate-800 rounded"
+                            >
+                              <UserCheck className="w-3 h-3" />
+                              Appel
+                            </Link>
+                          )}
+                          {canReadGrades && (
+                            <Link
+                              to={buildModuleHref('/grades', { classId: cls.id, yearId: cls.academicYearId, includeTerm: true })}
+                              onClick={() => syncFromClass(cls)}
+                              className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-indigo-700 dark:text-indigo-300 bg-indigo-50/70 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-950/70 rounded"
+                            >
+                              <ClipboardList className="w-3 h-3" />
+                              Notes
+                            </Link>
+                          )}
+                          {canReadReportCards && (
+                            <Link
+                              to={buildModuleHref('/report-cards', { classId: cls.id, yearId: cls.academicYearId, includeTerm: true })}
+                              onClick={() => syncFromClass(cls)}
+                              className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800/80 hover:bg-slate-200 dark:hover:bg-slate-800 rounded"
+                            >
+                              <FileText className="w-3 h-3" />
+                              Bulletins
+                            </Link>
+                          )}
+                        </div>
+                      )}
                       <div className="flex flex-wrap items-center gap-2 pt-1">
                         <button
                           type="button"
@@ -759,6 +847,7 @@ export function ClassesPage() {
                         <th className="py-3 px-4">Classe</th>
                         <th className="py-3 px-4">Année</th>
                         <th className="py-3 px-4">Niveau & Série</th>
+                        <th className="py-3 px-4">Titulaire</th>
                         <th className="py-3 px-4">Salle attribuée</th>
                         <th className="py-3 px-4 text-right">Capacité</th>
                         <th className="py-3 px-4 text-right">Actions</th>
@@ -768,11 +857,62 @@ export function ClassesPage() {
                       {classesQuery.data?.items.map((cls) => (
                         <tr key={cls.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/50">
                           <td className="py-3 px-4 font-semibold text-slate-900 dark:text-slate-100">
-                            {cls.name}
-                            {cls.isArchived && (
-                              <span className="ml-2 text-xs font-normal text-slate-500 dark:text-slate-400">
-                                (Archivée)
-                              </span>
+                            <div>
+                              {cls.name}
+                              {cls.isArchived && (
+                                <span className="ml-2 text-xs font-normal text-slate-500 dark:text-slate-400">
+                                  (Archivée)
+                                </span>
+                              )}
+                            </div>
+                            {!cls.isArchived && (canReadSubjects || canReadTimetable || canReadAttendance || canReadGrades || canReadReportCards) && (
+                              <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] font-normal text-slate-500 dark:text-slate-400">
+                                {canReadSubjects && (
+                                  <Link
+                                    to={buildModuleHref('/subjects', { classId: cls.id, yearId: cls.academicYearId })}
+                                    onClick={() => syncFromClass(cls)}
+                                    className="hover:text-indigo-600 dark:hover:text-indigo-400 hover:underline whitespace-nowrap"
+                                  >
+                                    Matières
+                                  </Link>
+                                )}
+                                {canReadTimetable && (
+                                  <Link
+                                    to={buildModuleHref('/timetable', { classId: cls.id, yearId: cls.academicYearId })}
+                                    onClick={() => syncFromClass(cls)}
+                                    className="hover:text-indigo-600 dark:hover:text-indigo-400 hover:underline whitespace-nowrap"
+                                  >
+                                    Horaires
+                                  </Link>
+                                )}
+                                {canReadAttendance && (
+                                  <Link
+                                    to={buildModuleHref('/attendance', { classId: cls.id, yearId: cls.academicYearId, extra: { tab: 'roll' } })}
+                                    onClick={() => syncFromClass(cls)}
+                                    className="hover:text-indigo-600 dark:hover:text-indigo-400 hover:underline whitespace-nowrap"
+                                  >
+                                    Appel
+                                  </Link>
+                                )}
+                                {canReadGrades && (
+                                  <Link
+                                    to={buildModuleHref('/grades', { classId: cls.id, yearId: cls.academicYearId, includeTerm: true })}
+                                    onClick={() => syncFromClass(cls)}
+                                    className="hover:text-indigo-600 dark:hover:text-indigo-400 hover:underline whitespace-nowrap"
+                                  >
+                                    Notes
+                                  </Link>
+                                )}
+                                {canReadReportCards && (
+                                  <Link
+                                    to={buildModuleHref('/report-cards', { classId: cls.id, yearId: cls.academicYearId, includeTerm: true })}
+                                    onClick={() => syncFromClass(cls)}
+                                    className="hover:text-indigo-600 dark:hover:text-indigo-400 hover:underline whitespace-nowrap"
+                                  >
+                                    Bulletins
+                                  </Link>
+                                )}
+                              </div>
                             )}
                           </td>
                           <td className="py-3 px-4 font-mono text-xs text-slate-600 dark:text-slate-400 tabular-nums">
@@ -781,6 +921,11 @@ export function ClassesPage() {
                           <td className="py-3 px-4 text-xs text-slate-700 dark:text-slate-300">
                             {cls.levelName}
                             {cls.seriesName ? ` · ${cls.seriesName}` : ''}
+                          </td>
+                          <td className="py-3 px-4 text-xs text-slate-700 dark:text-slate-300">
+                            {cls.homeroomTeacherFullName || (
+                              <span className="text-slate-400">Non renseigné</span>
+                            )}
                           </td>
                           <td className="py-3 px-4 text-xs text-slate-600 dark:text-slate-400">
                             {cls.classroomName ? (
@@ -1388,6 +1533,25 @@ export function ClassesPage() {
                     className="w-full px-3 py-2 text-sm font-mono border border-slate-200 dark:border-slate-700/80 rounded-md"
                   />
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Titulaire de classe (imprimé sur le bulletin)
+                </label>
+                <select
+                  {...classForm.register('homeroomTeacherId', {
+                    setValueAs: (v) => (v ? Number(v) : null),
+                  })}
+                  className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md"
+                >
+                  <option value="">Aucun titulaire désigné</option>
+                  {(teachersQuery.data?.items ?? []).map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.lastName} {t.firstName} ({t.specialty || t.employeeCode})
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex justify-end gap-3">

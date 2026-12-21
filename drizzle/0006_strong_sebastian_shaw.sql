@@ -1,0 +1,1 @@
+ALTER TABLE `teachers` ADD `photo_url` text;

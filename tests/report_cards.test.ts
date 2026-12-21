@@ -26,8 +26,10 @@ const MOCK_DETAIL: ReportCardDetail = {
   studentFirstName: 'Camille',
   studentLastName: 'Martin',
   studentDateOfBirth: '2009-05-14',
+  studentPhotoUrl: null,
   classId: 3,
   className: 'Terminale S1',
+  homeroomTeacherFullName: 'Dupont Jean',
   levelId: 7,
   levelName: 'Terminale',
   seriesId: 1,
@@ -757,5 +759,79 @@ describe('Bulletins scolaires — Cohortes niveau/série, Demi-A4 paysage & Bila
       if (prevDb === undefined) delete process.env.SQLITE_DB_PATH;
       else process.env.SQLITE_DB_PATH = prevDb;
     }
+  });
+
+  it('embeds student photo PNG and printed signatory names without adding QR on drafts', async () => {
+    const samplePngBase64 =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    const sampleDataUrl = `data:image/png;base64,${samplePngBase64}`;
+
+    const draftWithPhoto: ReportCardDetail = {
+      ...MOCK_DETAIL,
+      status: 'DRAFT',
+      validatedAt: null,
+      verificationCode: 'ACA-SHOULD-NOT-APPEAR',
+      verificationSeal: 'DEAD-BEEF-0000',
+      verificationQrText: 'SHOULD-NOT-APPEAR',
+      studentPhotoUrl: sampleDataUrl,
+      homeroomTeacherFullName: 'Mme Claire Bernard',
+    };
+
+    const header = {
+      schoolName: 'Lycée Test Académia',
+      address: '10 avenue des Écoles',
+      phone: '0102030405',
+      email: 'contact@lycee-test.local',
+      prefectName: 'M. Henri Rakoto',
+      prefectTitle: 'Préfet d’études',
+    };
+
+    const pdfBuf = await buildReportCardPdfBuffer(draftWithPhoto, header);
+    expect(pdfBuf.subarray(0, 5).toString('ascii')).toBe('%PDF-');
+    expect(pdfBuf.length).toBeGreaterThan(2000);
+    expect(pdfBuf.toString('latin1')).not.toContain('ACA-SHOULD-NOT-APPEAR');
+
+    const docxBuf = await buildReportCardDocxBuffer(draftWithPhoto, header);
+    expect(docxBuf.subarray(0, 2).toString('ascii')).toBe('PK');
+    expect(docxBuf.length).toBeGreaterThan(2000);
+
+    // Compare embedded image media count against draft without photo
+    const draftNoPhotoDocx = await buildReportCardDocxBuffer(
+      { ...draftWithPhoto, studentPhotoUrl: null },
+      header
+    );
+    const photoMedia = new Set(docxBuf.toString('latin1').match(/word\/media\/[^"\x00/]+\.png/g) ?? []);
+    const noPhotoMedia = new Set(
+      draftNoPhotoDocx.toString('latin1').match(/word\/media\/[^"\x00/]+\.png/g) ?? []
+    );
+    expect(photoMedia.size).toBeGreaterThan(noPhotoMedia.size);
+
+    // Inflate word/document.xml using built-in node:zlib (no extra test dependency needed)
+    const { inflateRawSync } = await import('node:zlib');
+    const extractZipEntry = (zipBuf: Buffer, targetName: string): string => {
+      let offset = 0;
+      while (offset + 30 <= zipBuf.length) {
+        if (zipBuf.readUInt32LE(offset) !== 0x04034b50) break;
+        const compression = zipBuf.readUInt16LE(offset + 8);
+        const compressedSize = zipBuf.readUInt32LE(offset + 18);
+        const nameLen = zipBuf.readUInt16LE(offset + 26);
+        const extraLen = zipBuf.readUInt16LE(offset + 28);
+        const name = zipBuf.subarray(offset + 30, offset + 30 + nameLen).toString('utf8');
+        const dataStart = offset + 30 + nameLen + extraLen;
+        const dataEnd = dataStart + compressedSize;
+        if (name === targetName) {
+          const raw = zipBuf.subarray(dataStart, dataEnd);
+          return (compression === 8 ? inflateRawSync(raw) : raw).toString('utf8');
+        }
+        offset = dataEnd;
+      }
+      throw new Error(`Entry ${targetName} not found in DOCX archive`);
+    };
+
+    const docXml = extractZipEntry(docxBuf, 'word/document.xml');
+    expect(docXml).toContain('TITULAIRE DE CLASSE');
+    expect(docXml).toContain('Mme Claire Bernard');
+    expect(docXml).toContain('M. Henri Rakoto');
+    expect(docXml).not.toContain('ACA-SHOULD-NOT-APPEAR');
   });
 });

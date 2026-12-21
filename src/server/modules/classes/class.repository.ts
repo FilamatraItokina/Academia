@@ -1,4 +1,4 @@
-import { and, asc, count, eq, inArray } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, isNull } from 'drizzle-orm';
 import { db } from '../../../db/index.ts';
 import {
   academicYears,
@@ -11,6 +11,7 @@ import {
   reportCards,
   series,
   studentAttendances,
+  teachers,
   timetableSlots,
 } from '../../../db/schema.ts';
 import { ciLike, escapeLikePattern } from '../../shared/sanitize.ts';
@@ -293,6 +294,9 @@ async function queryClassesWithJoins(
       classroomCode: classrooms.code,
       classroomName: classrooms.name,
       classroomCapacity: classrooms.capacity,
+      homeroomTeacherId: classes.homeroomTeacherId,
+      homeroomFirstName: teachers.firstName,
+      homeroomLastName: teachers.lastName,
       capacity: classes.capacity,
       isArchived: classes.isArchived,
       createdAt: classes.createdAt,
@@ -303,6 +307,7 @@ async function queryClassesWithJoins(
     .innerJoin(levels, eq(classes.levelId, levels.id))
     .leftJoin(series, eq(classes.seriesId, series.id))
     .leftJoin(classrooms, eq(classes.classroomId, classrooms.id))
+    .leftJoin(teachers, eq(classes.homeroomTeacherId, teachers.id))
     .where(whereClause)
     .orderBy(asc(levels.orderIndex), asc(classes.name));
 
@@ -345,6 +350,11 @@ async function queryClassesWithJoins(
     classroomCode: r.classroomCode,
     classroomName: r.classroomName,
     classroomCapacity: r.classroomCapacity,
+    homeroomTeacherId: r.homeroomTeacherId ?? null,
+    homeroomTeacherFullName:
+      r.homeroomFirstName && r.homeroomLastName
+        ? `${r.homeroomLastName} ${r.homeroomFirstName}`
+        : null,
     capacity: r.capacity,
     enrolledCount: enrolledMap.get(r.id) ?? 0,
     isArchived: r.isArchived,
@@ -421,6 +431,7 @@ export async function insertClass(input: CreateClassInput): Promise<ClassItem> {
         levelId: input.levelId,
         seriesId: input.seriesId ?? null,
         classroomId: input.classroomId ?? null,
+        homeroomTeacherId: input.homeroomTeacherId ?? null,
         capacity: input.capacity,
       })
       .returning();
@@ -580,3 +591,29 @@ export async function deleteClassTransaction(id: number): Promise<void> {
   }
 }
 
+export async function findActiveCohortClasses(
+  academicYearId: number,
+  levelId: number,
+  seriesId: number | null
+): Promise<Array<{ id: number; name: string }>> {
+  try {
+    const rows = await db
+      .select({ id: classes.id, name: classes.name })
+      .from(classes)
+      .where(
+        and(
+          eq(classes.academicYearId, academicYearId),
+          eq(classes.levelId, levelId),
+          seriesId !== null ? eq(classes.seriesId, seriesId) : isNull(classes.seriesId),
+          eq(classes.isArchived, false)
+        )
+      )
+      .orderBy(asc(classes.name));
+    return rows;
+  } catch (error) {
+    console.error('Database query failed in findActiveCohortClasses:', error);
+    throw new Error('Impossible de récupérer les classes du même niveau et série.', {
+      cause: error,
+    });
+  }
+}

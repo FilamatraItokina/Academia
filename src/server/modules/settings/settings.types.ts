@@ -8,5 +8,7 @@ export interface SchoolSettingsItem {
   address: string;
   phone: string;
   email: string;
+  prefectName: string;
+  prefectTitle: string;
   updatedAt: Date;
 }

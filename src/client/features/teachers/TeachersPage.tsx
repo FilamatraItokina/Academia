@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Edit3, FolderOpen, Plus, Search, Trash2, X } from 'lucide-react';
+import { Edit3, FolderOpen, ImagePlus, Plus, Search, Trash2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useSearchParams } from 'react-router-dom';
@@ -18,6 +18,8 @@ import { useAuth } from '../../context/AuthContext.tsx';
 import { useToast } from '../../context/ToastContext.tsx';
 import { apiFetch, ApiClientError } from '../../services/apiClient.ts';
 import type { ContractType, PaginatedResponse, TeacherItem } from '../../types/api.ts';
+import { compressPhotoFile } from '../../utils/imageUpload.ts';
+import { sanitizeImageSrc } from '../../utils/safeUrl.ts';
 
 const teacherFormSchema = z.object({
   employeeCode: z.string().trim().max(40),
@@ -29,6 +31,7 @@ const teacherFormSchema = z.object({
   qualification: z.string().trim().max(100),
   contractType: z.enum(['PERMANENT', 'CONTRACT', 'PART_TIME']),
   hireDate: z.string(),
+  photoUrl: z.string().nullable(),
   isActive: z.boolean(),
 });
 
@@ -95,9 +98,22 @@ export function TeachersPage() {
       qualification: '',
       contractType: 'PERMANENT',
       hireDate: '',
+      photoUrl: null,
       isActive: true,
     },
   });
+
+  const watchFormPhoto = form.watch('photoUrl');
+
+  const handlePhotoUpload = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      const compressed = await compressPhotoFile(file);
+      form.setValue('photoUrl', compressed, { shouldDirty: true });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Erreur sur la photo.');
+    }
+  };
 
   const saveMutation = useMutation({
     mutationFn: (vals: z.infer<typeof teacherFormSchema>) => {
@@ -105,6 +121,7 @@ export function TeachersPage() {
         ...vals,
         employeeCode: vals.employeeCode.trim() || undefined,
         hireDate: vals.hireDate.trim() || null,
+        photoUrl: vals.photoUrl,
       };
       if (editingTeacher) {
         return apiFetch<TeacherItem>(`/teachers/${editingTeacher.id}`, {
@@ -162,6 +179,7 @@ export function TeachersPage() {
       qualification: '',
       contractType: 'PERMANENT',
       hireDate: new Date().toISOString().slice(0, 10),
+      photoUrl: null,
       isActive: true,
     });
     setModalOpen(true);
@@ -179,6 +197,7 @@ export function TeachersPage() {
       qualification: t.qualification,
       contractType: t.contractType,
       hireDate: t.hireDate ?? '',
+      photoUrl: t.photoUrl,
       isActive: t.isActive,
     });
     setModalOpen(true);
@@ -283,10 +302,18 @@ export function TeachersPage() {
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-10 h-10 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 flex items-center justify-center text-xs font-semibold shrink-0">
-                        {t.firstName[0]}
-                        {t.lastName[0]}
-                      </div>
+                      {sanitizeImageSrc(t.photoUrl) ? (
+                        <img
+                          src={sanitizeImageSrc(t.photoUrl)!}
+                          alt={`${t.firstName} ${t.lastName}`}
+                          className="w-10 h-10 rounded-full object-cover border border-slate-200 dark:border-slate-700/80 shrink-0"
+                        />
+                      ) : (
+                        <div className="w-10 h-10 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 flex items-center justify-center text-xs font-semibold shrink-0">
+                          {t.firstName[0]}
+                          {t.lastName[0]}
+                        </div>
+                      )}
                       <div className="min-w-0">
                         <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
                           {t.lastName} {t.firstName}
@@ -366,10 +393,18 @@ export function TeachersPage() {
                     >
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-3">
-                          <div className="w-9 h-9 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 flex items-center justify-center text-xs font-semibold shrink-0">
-                            {t.firstName[0]}
-                            {t.lastName[0]}
-                          </div>
+                          {sanitizeImageSrc(t.photoUrl) ? (
+                            <img
+                              src={sanitizeImageSrc(t.photoUrl)!}
+                              alt={`${t.firstName} ${t.lastName}`}
+                              className="w-9 h-9 rounded-full object-cover border border-slate-200 dark:border-slate-700/80 shrink-0"
+                            />
+                          ) : (
+                            <div className="w-9 h-9 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 flex items-center justify-center text-xs font-semibold shrink-0">
+                              {t.firstName[0]}
+                              {t.lastName[0]}
+                            </div>
+                          )}
                           <div className="min-w-0">
                             <p className="font-semibold text-slate-900 dark:text-slate-100 truncate">
                               {t.lastName} {t.firstName}
@@ -504,6 +539,32 @@ export function TeachersPage() {
       >
         {drawerTeacher && (
           <div className="space-y-6">
+            <div className="flex items-center gap-4 pb-5 border-b border-slate-200 dark:border-slate-700/80">
+              {sanitizeImageSrc(drawerTeacher.photoUrl) ? (
+                <img
+                  src={sanitizeImageSrc(drawerTeacher.photoUrl)!}
+                  alt={`${drawerTeacher.firstName} ${drawerTeacher.lastName}`}
+                  className="w-16 h-16 rounded-xl object-cover border border-slate-200 dark:border-slate-700/80 shrink-0"
+                />
+              ) : (
+                <div className="w-16 h-16 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 flex items-center justify-center text-lg font-semibold shrink-0">
+                  {drawerTeacher.firstName[0]}
+                  {drawerTeacher.lastName[0]}
+                </div>
+              )}
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+                  {drawerTeacher.lastName} {drawerTeacher.firstName}
+                </p>
+                <p className="text-xs font-mono text-slate-500 dark:text-slate-400">
+                  {drawerTeacher.employeeCode}
+                </p>
+                <div className="mt-1">
+                  <StatusIndicator active={drawerTeacher.isActive} />
+                </div>
+              </div>
+            </div>
+
             <div className="grid grid-cols-2 gap-4 text-xs pb-5 border-b border-slate-200 dark:border-slate-700/80">
               <div>
                 <span className="text-slate-500 dark:text-slate-400 block">E-mail professionnel</span>
@@ -575,6 +636,50 @@ export function TeachersPage() {
               onSubmit={form.handleSubmit((vals) => saveMutation.mutate(vals))}
               className="p-4 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pb-6 space-y-4 overflow-y-auto overscroll-contain flex-1"
             >
+              {/* Photo de l'enseignant */}
+              <div className="flex items-center gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
+                {sanitizeImageSrc(watchFormPhoto) ? (
+                  <img
+                    src={sanitizeImageSrc(watchFormPhoto)!}
+                    alt="Aperçu enseignant"
+                    className="w-16 h-16 rounded-lg object-cover border border-slate-200 dark:border-slate-700/80 shrink-0"
+                  />
+                ) : (
+                  <div className="w-16 h-16 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-400 flex items-center justify-center shrink-0">
+                    <ImagePlus className="w-6 h-6" />
+                  </div>
+                )}
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-2">
+                    <label className="px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded cursor-pointer">
+                      Choisir une photo
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        className="sr-only"
+                        onChange={(e) => {
+                          void handlePhotoUpload(e.target.files?.[0]);
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                    {watchFormPhoto && (
+                      <button
+                        type="button"
+                        onClick={() => form.setValue('photoUrl', null, { shouldDirty: true })}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/50 rounded cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        Retirer
+                      </button>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    JPEG, PNG ou WebP · Redimensionné automatiquement.
+                  </p>
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Prénom *</label>

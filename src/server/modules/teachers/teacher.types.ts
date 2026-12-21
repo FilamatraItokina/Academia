@@ -12,6 +12,7 @@ export interface TeacherItem {
   qualification: string;
   contractType: ContractType;
   hireDate: string | null;
+  photoUrl: string | null;
   isActive: boolean;
   createdAt: Date;
   updatedAt: Date;

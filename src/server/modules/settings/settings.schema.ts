@@ -9,6 +9,8 @@ export const updateSettingsSchema = z.object({
   address: z.string().trim().max(250).default(''),
   phone: z.string().trim().max(40).default(''),
   email: z.union([z.string().trim().email('E-mail invalide.'), z.literal('')]).default(''),
+  prefectName: z.string().trim().max(120).default(''),
+  prefectTitle: z.string().trim().max(80).default('Préfet d’études'),
 });
 
 export type UpdateSettingsInput = z.infer<typeof updateSettingsSchema>;

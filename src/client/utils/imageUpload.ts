@@ -46,3 +46,41 @@ export async function fileToResizedIconDataUrl(file: File): Promise<string> {
 
   return canvas.toDataURL('image/png', 0.92);
 }
+
+const MAX_PHOTO_SOURCE_BYTES = 5 * 1024 * 1024;
+const ALLOWED_PHOTO_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp']);
+
+export function compressPhotoFile(file: File): Promise<string> {
+  if (!ALLOWED_PHOTO_TYPES.has(file.type)) {
+    return Promise.reject(new Error('Format non supporté : utilisez PNG, JPEG ou WebP.'));
+  }
+  if (file.size > MAX_PHOTO_SOURCE_BYTES) {
+    return Promise.reject(new Error('Image trop volumineuse (maximum 5 Mo avant redimensionnement).'));
+  }
+
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Impossible de lire l’image.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Format d’image non pris en charge.'));
+      img.onload = () => {
+        const maxSize = 320;
+        const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('Canvas indisponible.'));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', 0.82));
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
+}
+

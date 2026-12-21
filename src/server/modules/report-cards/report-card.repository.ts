@@ -43,6 +43,8 @@ export async function getSchoolHeaderSettings() {
       address: schoolSettings.address,
       phone: schoolSettings.phone,
       email: schoolSettings.email,
+      prefectName: schoolSettings.prefectName,
+      prefectTitle: schoolSettings.prefectTitle,
     })
     .from(schoolSettings)
     .limit(1);
@@ -53,6 +55,8 @@ export async function getSchoolHeaderSettings() {
       address: '',
       phone: '',
       email: '',
+      prefectName: '',
+      prefectTitle: 'Préfet d’études',
     }
   );
 }
@@ -316,7 +320,8 @@ function mapReportCardItemRow(
     trm: typeof terms.$inferSelect;
     ay: typeof academicYears.$inferSelect;
   },
-  maxOrderIndexByYear: Map<number, number>
+  maxOrderIndexByYear: Map<number, number>,
+  teacherNamesById: Map<number, string>
 ): ReportCardItem {
   const cohortLabel =
     r.rc.cohortLabel && r.rc.cohortLabel.trim().length > 0
@@ -337,8 +342,12 @@ function mapReportCardItemRow(
     studentFirstName: r.st.firstName,
     studentLastName: r.st.lastName,
     studentDateOfBirth: r.st.dateOfBirth,
+    studentPhotoUrl: r.st.photoUrl ?? null,
     classId: r.rc.classId,
     className: r.cls.name,
+    homeroomTeacherFullName: r.cls.homeroomTeacherId
+      ? (teacherNamesById.get(r.cls.homeroomTeacherId) ?? null)
+      : null,
     levelId: r.cls.levelId,
     levelName: r.lvl.name,
     seriesId: r.cls.seriesId ?? null,
@@ -393,6 +402,30 @@ async function getMaxOrderIndexByYear(yearIds: number[]): Promise<Map<number, nu
   return map;
 }
 
+async function getTeacherNamesByIds(
+  teacherIds: Array<number | null | undefined>
+): Promise<Map<number, string>> {
+  const uniqueIds = Array.from(
+    new Set(teacherIds.filter((id): id is number => typeof id === 'number' && id > 0))
+  );
+  const map = new Map<number, string>();
+  if (uniqueIds.length === 0) return map;
+
+  const rows = await db
+    .select({
+      id: teachers.id,
+      firstName: teachers.firstName,
+      lastName: teachers.lastName,
+    })
+    .from(teachers)
+    .where(inArray(teachers.id, uniqueIds));
+
+  for (const row of rows) {
+    map.set(row.id, `${row.lastName} ${row.firstName}`.trim());
+  }
+  return map;
+}
+
 export async function findReportCardsByClassAndTerm(
   classId: number,
   termId: number
@@ -417,8 +450,11 @@ export async function findReportCardsByClassAndTerm(
     .where(and(eq(reportCards.classId, classId), eq(reportCards.termId, termId)))
     .orderBy(asc(students.lastName), asc(students.firstName));
 
-  const maxMap = await getMaxOrderIndexByYear(rows.map((r) => r.ay.id));
-  return rows.map((r) => mapReportCardItemRow(r, maxMap));
+  const [maxMap, teacherNamesById] = await Promise.all([
+    getMaxOrderIndexByYear(rows.map((r) => r.ay.id)),
+    getTeacherNamesByIds(rows.map((r) => r.cls.homeroomTeacherId)),
+  ]);
+  return rows.map((r) => mapReportCardItemRow(r, maxMap, teacherNamesById));
 }
 
 export async function findValidatedReportCardsByStudentIds(
@@ -448,8 +484,11 @@ export async function findValidatedReportCardsByStudentIds(
     )
     .orderBy(desc(academicYears.startDate), asc(terms.orderIndex));
 
-  const maxMap = await getMaxOrderIndexByYear(rows.map((r) => r.ay.id));
-  return rows.map((r) => mapReportCardItemRow(r, maxMap));
+  const [maxMap, teacherNamesById] = await Promise.all([
+    getMaxOrderIndexByYear(rows.map((r) => r.ay.id)),
+    getTeacherNamesByIds(rows.map((r) => r.cls.homeroomTeacherId)),
+  ]);
+  return rows.map((r) => mapReportCardItemRow(r, maxMap, teacherNamesById));
 }
 
 export async function findReportCardDetailById(
@@ -478,7 +517,7 @@ export async function findReportCardDetailById(
   const r = rows[0];
   if (!r) return null;
 
-  const [subjectRows, maxMap] = await Promise.all([
+  const [subjectRows, maxMap, teacherNamesById] = await Promise.all([
     db
       .select({
         rem: reportCardSubjectRemarks,
@@ -494,6 +533,7 @@ export async function findReportCardDetailById(
       .where(eq(reportCardSubjectRemarks.reportCardId, id))
       .orderBy(asc(classSubjects.isOptional), asc(subjects.name)),
     getMaxOrderIndexByYear([r.ay.id]),
+    getTeacherNamesByIds([r.cls.homeroomTeacherId]),
   ]);
 
   const subjectLines: ReportCardSubjectLine[] = subjectRows.map((sr) => ({
@@ -512,7 +552,7 @@ export async function findReportCardDetailById(
   }));
 
   return {
-    ...mapReportCardItemRow(r, maxMap),
+    ...mapReportCardItemRow(r, maxMap, teacherNamesById),
     subjects: subjectLines,
   };
 }
@@ -544,7 +584,7 @@ export async function findReportCardDetailsByClassAndTerm(
   if (rows.length === 0) return [];
 
   const cardIds = rows.map((r) => r.rc.id);
-  const [subjectRows, maxMap] = await Promise.all([
+  const [subjectRows, maxMap, teacherNamesById] = await Promise.all([
     db
       .select({
         rem: reportCardSubjectRemarks,
@@ -560,6 +600,7 @@ export async function findReportCardDetailsByClassAndTerm(
       .where(inArray(reportCardSubjectRemarks.reportCardId, cardIds))
       .orderBy(asc(classSubjects.isOptional), asc(subjects.name)),
     getMaxOrderIndexByYear(rows.map((r) => r.ay.id)),
+    getTeacherNamesByIds(rows.map((r) => r.cls.homeroomTeacherId)),
   ]);
 
   const linesByCard = new Map<number, ReportCardSubjectLine[]>();
@@ -583,7 +624,7 @@ export async function findReportCardDetailsByClassAndTerm(
   }
 
   return rows.map((r) => ({
-    ...mapReportCardItemRow(r, maxMap),
+    ...mapReportCardItemRow(r, maxMap, teacherNamesById),
     subjects: linesByCard.get(r.rc.id) ?? [],
   }));
 }
@@ -911,8 +952,11 @@ export async function findReportCardItemByVerificationCode(
 
   const r = rows[0];
   if (!r) return null;
-  const maxMap = await getMaxOrderIndexByYear([r.ay.id]);
-  return mapReportCardItemRow(r, maxMap);
+  const [maxMap, teacherNamesById] = await Promise.all([
+    getMaxOrderIndexByYear([r.ay.id]),
+    getTeacherNamesByIds([r.cls.homeroomTeacherId]),
+  ]);
+  return mapReportCardItemRow(r, maxMap, teacherNamesById);
 }
 
 export async function findRevokedVerificationAudit(

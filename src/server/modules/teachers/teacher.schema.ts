@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { paginationQuerySchema } from '../../shared/pagination.ts';
+import { safePhotoUrlSchema } from '../students/student.schema.ts';
 
 const isoDateRegex = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -22,6 +23,7 @@ export const createTeacherSchema = z.object({
   qualification: z.string().trim().max(100).default(''),
   contractType: z.enum(['PERMANENT', 'CONTRACT', 'PART_TIME']).default('PERMANENT'),
   hireDate: z.union([z.string().regex(isoDateRegex), z.literal('')]).nullable().optional(),
+  photoUrl: safePhotoUrlSchema,
   isActive: z.boolean().default(true),
 });
 

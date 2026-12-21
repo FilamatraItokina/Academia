@@ -66,8 +66,10 @@ export interface ReportCardItem {
   studentFirstName: string;
   studentLastName: string;
   studentDateOfBirth: string;
+  studentPhotoUrl: string | null;
   classId: number;
   className: string;
+  homeroomTeacherFullName: string | null;
   levelId: number;
   levelName: string;
   seriesId: number | null;

@@ -10,6 +10,8 @@ export interface SchoolHeaderInfo {
   address: string;
   phone: string;
   email: string;
+  prefectName?: string;
+  prefectTitle?: string;
   appName?: string;
   appIconUrl?: string;
 }
@@ -18,7 +20,7 @@ const A4_LANDSCAPE_WIDTH = 841.89; // 297 mm
 const A4_LANDSCAPE_HEIGHT = 595.28; // 210 mm
 const HALF_WIDTH = A4_LANDSCAPE_WIDTH / 2; // 420.945 pt (148.5 mm = A5 portrait)
 
-function decodeRasterIconBuffer(dataUrl?: string): Buffer | null {
+function decodeRasterIconBuffer(dataUrl?: string | null): Buffer | null {
   if (!dataUrl || !dataUrl.startsWith('data:image/')) return null;
   const match = dataUrl.match(/^data:image\/(png|jpeg|jpg);base64,([A-Za-z0-9+/=]+)$/);
   if (!match) return null;
@@ -26,6 +28,117 @@ function decodeRasterIconBuffer(dataUrl?: string): Buffer | null {
     return Buffer.from(match[2], 'base64');
   } catch {
     return null;
+  }
+}
+
+function getStudentInitials(firstName: string, lastName: string): string {
+  const a = (lastName.trim()[0] ?? '').toUpperCase();
+  const b = (firstName.trim()[0] ?? '').toUpperCase();
+  return `${a}${b}` || 'EL';
+}
+
+function drawStudentPhotoFrame(
+  doc: PDFKit.PDFDocument,
+  photoUrl: string | null | undefined,
+  firstName: string,
+  lastName: string,
+  x: number,
+  y: number,
+  w: number,
+  h: number
+) {
+  doc
+    .rect(x, y, w, h)
+    .fillColor('#F1F5F9')
+    .fill()
+    .strokeColor('#CBD5E1')
+    .lineWidth(0.6)
+    .stroke();
+
+  const photoBuf = decodeRasterIconBuffer(photoUrl);
+  if (photoBuf) {
+    try {
+      doc.save();
+      doc.rect(x + 0.5, y + 0.5, w - 1, h - 1).clip();
+      doc.image(photoBuf, x + 0.5, y + 0.5, {
+        fit: [w - 1, h - 1],
+        align: 'center',
+        valign: 'center',
+      });
+      doc.restore();
+      return;
+    } catch {
+      // Fall back to initials cleanly when image decoding fails
+    }
+  }
+
+  doc
+    .fillColor('#475569')
+    .font('Helvetica-Bold')
+    .fontSize(9)
+    .text(getStudentInitials(firstName, lastName), x, y + h / 2 - 4.5, {
+      width: w,
+      align: 'center',
+      lineBreak: false,
+    });
+}
+
+function drawSignatureBoxes(
+  doc: PDFKit.PDFDocument,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  detail: ReportCardDetail,
+  school: SchoolHeaderInfo
+) {
+  const gap = 8;
+  const boxW = (width - gap) / 2;
+  const prefectTitle = (school.prefectTitle?.trim() || 'Préfet d’études').toUpperCase();
+  const prefectName = school.prefectName?.trim() || '';
+  const homeroomName = detail.homeroomTeacherFullName?.trim() || '';
+
+  const boxes = [
+    { label: 'TITULAIRE DE CLASSE', name: homeroomName, bx: x },
+    { label: prefectTitle, name: prefectName, bx: x + boxW + gap },
+  ];
+
+  for (const box of boxes) {
+    doc
+      .rect(box.bx, y, boxW, height)
+      .fillColor('#FFFFFF')
+      .fill()
+      .strokeColor('#CBD5E1')
+      .lineWidth(0.55)
+      .stroke();
+
+    doc
+      .fillColor('#475569')
+      .font('Helvetica-Bold')
+      .fontSize(5.4)
+      .text(box.label, box.bx + 6, y + 4.5, {
+        width: boxW - 12,
+        ellipsis: true,
+        lineBreak: false,
+      });
+
+    doc
+      .fillColor(box.name ? '#0F172A' : '#94A3B8')
+      .font(box.name ? 'Helvetica-Bold' : 'Helvetica-Oblique')
+      .fontSize(6)
+      .text(box.name || 'Non renseigné', box.bx + 6, y + 11.5, {
+        width: boxW - 12,
+        ellipsis: true,
+        lineBreak: false,
+      });
+
+    // Subtle baseline at bottom of blank signature box
+    doc
+      .moveTo(box.bx + 8, y + height - 6)
+      .lineTo(box.bx + boxW - 8, y + height - 6)
+      .strokeColor('#E2E8F0')
+      .lineWidth(0.45)
+      .stroke();
   }
 }
 
@@ -406,9 +519,9 @@ function drawReportCardHalf(
       lineBreak: false,
     });
 
-  // 2. Student & Cohort Box
+  // 2. Student & Cohort Box (with student photo frame)
   let y = 74;
-  const infoH = 44;
+  const infoH = 46;
   doc
     .rect(leftX, y, innerW, infoH)
     .fillColor('#FFFFFF')
@@ -417,23 +530,39 @@ function drawReportCardHalf(
     .lineWidth(0.6)
     .stroke();
 
-  const infoSplit = innerW * 0.54;
-  doc.fillColor('#64748B').font('Helvetica').fontSize(5.8).text('ÉLÈVE', leftX + 8, y + 6);
+  const photoW = 32;
+  const photoH = 38;
+  drawStudentPhotoFrame(
+    doc,
+    detail.studentPhotoUrl,
+    detail.studentFirstName,
+    detail.studentLastName,
+    leftX + 5,
+    y + 4,
+    photoW,
+    photoH
+  );
+
+  const infoSplit = innerW * 0.56;
+  const stuTextX = leftX + 5 + photoW + 7;
+  const stuTextW = infoSplit - (stuTextX - leftX) - 6;
+  doc.fillColor('#64748B').font('Helvetica').fontSize(5.7).text('ÉLÈVE', stuTextX, y + 6.5);
   doc
     .fillColor('#0F172A')
     .font('Helvetica-Bold')
-    .fontSize(9.5)
-    .text(`${detail.studentLastName} ${detail.studentFirstName}`, leftX + 8, y + 14, {
-      width: infoSplit - 12,
+    .fontSize(9)
+    .text(`${detail.studentLastName} ${detail.studentFirstName}`, stuTextX, y + 15, {
+      width: stuTextW,
       ellipsis: true,
       lineBreak: false,
     });
   doc
     .fillColor('#475569')
     .font('Helvetica')
-    .fontSize(6.5)
-    .text(`Mat. : ${detail.studentMatricule} · Né(e) : ${detail.studentDateOfBirth}`, leftX + 8, y + 29, {
-      width: infoSplit - 12,
+    .fontSize(6.2)
+    .text(`Mat. : ${detail.studentMatricule} · Né(e) : ${detail.studentDateOfBirth}`, stuTextX, y + 30.5, {
+      width: stuTextW,
+      ellipsis: true,
       lineBreak: false,
     });
 
@@ -447,12 +576,12 @@ function drawReportCardHalf(
   const rightColX = leftX + infoSplit + 8;
   const rightColW = innerW - infoSplit - 14;
   const cohortText = detail.cohortLabel || detail.levelName;
-  doc.fillColor('#64748B').font('Helvetica').fontSize(5.8).text('CLASSE & COHORTE', rightColX, y + 6);
+  doc.fillColor('#64748B').font('Helvetica').fontSize(5.7).text('CLASSE & COHORTE', rightColX, y + 6.5);
   doc
     .fillColor('#0F172A')
     .font('Helvetica-Bold')
-    .fontSize(8)
-    .text(`${detail.className} · ${cohortText}`, rightColX, y + 14, {
+    .fontSize(7.8)
+    .text(`${detail.className} · ${cohortText}`, rightColX, y + 15, {
       width: rightColW,
       ellipsis: true,
       lineBreak: false,
@@ -460,27 +589,34 @@ function drawReportCardHalf(
   doc
     .fillColor('#475569')
     .font('Helvetica')
-    .fontSize(6.5)
+    .fontSize(6.2)
     .text(
       `Eff. niv. : ${detail.totalStudents} · Abs. : ${detail.absencesCount} · Ret. : ${detail.latesCount}`,
       rightColX,
-      y + 29,
+      y + 30.5,
       { width: rightColW, lineBreak: false }
     );
 
-  // 3. Subjects Table (dynamically compressed so everything fits cleanly inside A5 portrait height!)
+  // 3. Subjects Table (bottom-up anchors guarantee zero overlap across all combinations)
   y += infoH + 6;
   const hasQrStamp = Boolean(
     detail.status === 'VALIDATED' && detail.verificationCode && options.qrBuffer
   );
-  const stampBandH = hasQrStamp ? 49 : 20;
-  const remarkTargetH = options.includeMiniChart ? 38 : 46;
-  const chartHeight = options.includeMiniChart ? 72 : 0;
-  const footerReserve = 38 + 6 + chartHeight + remarkTargetH + 6 + stampBandH + 6;
-  const maxTableH = A4_LANDSCAPE_HEIGHT - 14 - y - footerReserve;
+  const bottomEdge = A4_LANDSCAPE_HEIGHT - 14;
+  const stampTop = hasQrStamp ? bottomEdge - 44 : bottomEdge - 14;
+  const sigH = 38;
+  const sigTop = stampTop - 5 - sigH;
+  const remarkTargetH = options.includeMiniChart ? 34 : 40;
+  const remarkTop = sigTop - 5 - remarkTargetH;
+  const chartHeight = options.includeMiniChart ? 64 : 0;
+  const chartTop = remarkTop - 5 - chartHeight;
+  const kpiH = 36;
+  const kpiTop = (options.includeMiniChart ? chartTop : remarkTop) - 5 - kpiH;
+
+  const maxTableH = kpiTop - 6 - y;
   const headerRowH = 17;
   const subjectCount = Math.max(1, detail.subjects.length);
-  const targetRowH = Math.min(22, Math.max(12.5, (maxTableH - headerRowH) / subjectCount));
+  const targetRowH = Math.min(22, Math.max(12, (maxTableH - headerRowH) / subjectCount));
 
   const colW = {
     subject: 122,
@@ -611,8 +747,7 @@ function drawReportCardHalf(
   }
 
   // 4. Summary KPI Strip
-  y = Math.max(y + 8, A4_LANDSCAPE_HEIGHT - 16 - footerReserve + 4);
-  const kpiH = 38;
+  y = kpiTop;
   doc
     .rect(leftX, y, innerW, kpiH)
     .fillColor('#F8FAFC')
@@ -720,14 +855,12 @@ function drawReportCardHalf(
               isCurrent: true,
             },
           ];
-    drawVectorProgressionChart(doc, pts, leftX, y, innerW, chartHeight - 6, 'PROGRESSION DE LA MOYENNE');
-    y += chartHeight;
+    drawVectorProgressionChart(doc, pts, leftX, chartTop, innerW, chartHeight, 'PROGRESSION DE LA MOYENNE');
   }
 
   // 6. Council remark
-  const remarkH = remarkTargetH;
   doc
-    .rect(leftX, y, innerW, remarkH)
+    .rect(leftX, remarkTop, innerW, remarkTargetH)
     .fillColor('#FFFFFF')
     .fill()
     .strokeColor('#CBD5E1')
@@ -736,19 +869,22 @@ function drawReportCardHalf(
   doc
     .fillColor('#64748B')
     .font('Helvetica-Bold')
-    .fontSize(5.8)
-    .text('APPRÉCIATION DU CONSEIL DE CLASSE', leftX + 8, y + 6);
+    .fontSize(5.7)
+    .text('APPRÉCIATION DU CONSEIL DE CLASSE', leftX + 8, remarkTop + 5);
   doc
     .fillColor('#1E293B')
     .font('Helvetica')
-    .fontSize(6.8)
-    .text(detail.councilRemark || 'Aucune appréciation générale enregistrée.', leftX + 8, y + 15, {
+    .fontSize(6.6)
+    .text(detail.councilRemark || 'Aucune appréciation générale enregistrée.', leftX + 8, remarkTop + 13, {
       width: innerW - 16,
-      height: remarkH - 18,
+      height: remarkTargetH - 16,
       ellipsis: true,
     });
 
-  // 7. Footer — QR authenticity stamp EXCLUSIVELY on validated report cards
+  // 7. Pen signature boxes (Titulaire de classe & Préfet d'études)
+  drawSignatureBoxes(doc, leftX, sigTop, innerW, sigH, detail, school);
+
+  // 8. Footer — QR authenticity stamp EXCLUSIVELY on validated report cards
   if (hasQrStamp && options.qrBuffer) {
     drawAuthenticityStamp(
       doc,
@@ -1162,11 +1298,17 @@ function drawAnnualSummaryHalf(
   const hasAnnualQr = Boolean(
     detail.status === 'VALIDATED' && detail.verificationCode && annualQrBuffer
   );
-  const availableH = A4_LANDSCAPE_HEIGHT - (hasAnnualQr ? 110 : 84) - y;
-  const sRowH = Math.min(16, Math.max(11, availableH / Math.max(1, summary.subjectAnnualAverages.length)));
+  const annualBottomEdge = A4_LANDSCAPE_HEIGHT - 14;
+  const annualStampTop = hasAnnualQr ? annualBottomEdge - 44 : annualBottomEdge - 14;
+  const annualSigH = 36;
+  const annualSigTop = annualStampTop - 5 - annualSigH;
+  const decH = 34;
+  const decTop = annualSigTop - 5 - decH;
+  const availableH = decTop - 6 - y;
+  const sRowH = Math.min(16, Math.max(10.5, availableH / Math.max(1, summary.subjectAnnualAverages.length)));
   const maxSubRows = Math.max(1, Math.floor(availableH / sRowH));
   const subRows = summary.subjectAnnualAverages.slice(0, maxSubRows);
-  const sFont = sRowH < 13.5 ? 5.6 : 6.1;
+  const sFont = sRowH < 13.5 ? 5.5 : 6.1;
 
   subRows.forEach((sr, idx) => {
     if (idx % 2 === 1) {
@@ -1223,10 +1365,9 @@ function drawAnnualSummaryHalf(
     y += sRowH;
   });
 
-  // 6. Decision & Signature Box
-  const decY = hasAnnualQr ? A4_LANDSCAPE_HEIGHT - 103 : A4_LANDSCAPE_HEIGHT - 74;
+  // 6. Decision & Signature Boxes
   doc
-    .rect(leftX, decY, innerW, hasAnnualQr ? 38 : 40)
+    .rect(leftX, decTop, innerW, decH)
     .fillColor('#FFFFFF')
     .fill()
     .strokeColor('#CBD5E1')
@@ -1235,20 +1376,22 @@ function drawAnnualSummaryHalf(
   doc
     .fillColor('#64748B')
     .font('Helvetica-Bold')
-    .fontSize(5.8)
-    .text('DÉCISION ANNUELLE DU CONSEIL & OBSERVATIONS', leftX + 8, decY + 6);
+    .fontSize(5.7)
+    .text('DÉCISION ANNUELLE DU CONSEIL & OBSERVATIONS', leftX + 8, decTop + 5);
   doc
     .fillColor('#1E293B')
     .font('Helvetica')
-    .fontSize(6.8)
+    .fontSize(6.6)
     .text(
       summary.annualHonorMention
         ? `Distinction annuelle : ${summary.annualHonorMention}`
         : 'Décision : _____________________________________________',
       leftX + 8,
-      decY + 18,
+      decTop + 16,
       { width: innerW - 16 }
     );
+
+  drawSignatureBoxes(doc, leftX, annualSigTop, innerW, annualSigH, detail, school);
 
   if (hasAnnualQr && annualQrBuffer) {
     drawAuthenticityStamp(

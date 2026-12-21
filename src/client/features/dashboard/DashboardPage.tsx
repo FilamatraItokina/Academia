@@ -47,6 +47,7 @@ import {
   type ClassEnrollmentChartPoint,
 } from './dashboardMetrics.ts';
 import { DashboardAnalyticsCharts } from './DashboardAnalyticsCharts.tsx';
+import { DashboardQuickStart } from './DashboardQuickStart.tsx';
 import { UpcomingEventsModule } from './UpcomingEventsModule.tsx';
 import {
   ChartScrollContainer,
@@ -260,6 +261,12 @@ export function DashboardPage() {
             )}
           </div>
         </section>
+
+        <DashboardQuickStart
+          activeYear={activeYear}
+          classesCount={classesQuery.data?.items.filter((c) => !c.isArchived).length ?? 0}
+          studentsCount={studentsQuery.data?.pagination.total ?? 0}
+        />
 
         {(usersQuery.isError ||
           rolesQuery.isError ||

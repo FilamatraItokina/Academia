@@ -4,9 +4,12 @@ import { ValidationError } from '../../shared/errors.ts';
 import {
   classesAnalyticsQuerySchema,
   classSummaryQuerySchema,
+  createAssessmentGroupSchema,
   createAssessmentSchema,
+  listAssessmentGroupsQuerySchema,
   listAssessmentsQuerySchema,
   saveBulkScoresSchema,
+  updateAssessmentGroupSchema,
   updateAssessmentSchema,
 } from './grade.schema.ts';
 import * as service from './grade.service.ts';
@@ -201,3 +204,111 @@ gradesRouter.get(
   }
 );
 
+gradesRouter.get(
+  '/assessment-groups',
+  requireAuth,
+  requirePermission('grades:read'),
+  async (req, res, next) => {
+    try {
+      const parsed = listAssessmentGroupsQuerySchema.safeParse(req.query);
+      if (!parsed.success) {
+        throw new ValidationError(
+          'Paramètres de recherche invalides.',
+          parsed.error.flatten()
+        );
+      }
+      const items = await service.listAssessmentGroups(parsed.data, {
+        id: req.currentUser!.id,
+        email: req.currentUser!.email,
+        roleCodes: req.currentUser!.roles.map((r) => r.code),
+      });
+      res.json({ items });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+gradesRouter.post(
+  '/assessment-groups',
+  requireAuth,
+  requirePermission('grades:write'),
+  async (req, res, next) => {
+    try {
+      const parsed = createAssessmentGroupSchema.safeParse(req.body);
+      if (!parsed.success) {
+        throw new ValidationError(
+          'Données de la session d’évaluation invalides.',
+          parsed.error.flatten()
+        );
+      }
+      const created = await service.createAssessmentGroup(parsed.data, {
+        id: req.currentUser!.id,
+        email: req.currentUser!.email,
+        roleCodes: req.currentUser!.roles.map((r) => r.code),
+        ipAddress: req.ip,
+      });
+      res.status(201).json(created);
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+gradesRouter.patch(
+  '/assessment-groups/:id',
+  requireAuth,
+  requirePermission('grades:write'),
+  async (req, res, next) => {
+    try {
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id <= 0) {
+        throw new ValidationError('Identifiant de session invalide.');
+      }
+      const classId = Number(req.query.classId || req.body?.classId);
+      if (!Number.isInteger(classId) || classId <= 0) {
+        throw new ValidationError('Identifiant de classe requis.');
+      }
+      const parsed = updateAssessmentGroupSchema.safeParse(req.body);
+      if (!parsed.success) {
+        throw new ValidationError(
+          'Données de mise à jour invalides.',
+          parsed.error.flatten()
+        );
+      }
+      const updated = await service.updateAssessmentGroup(id, parsed.data, classId, {
+        id: req.currentUser!.id,
+        email: req.currentUser!.email,
+        roleCodes: req.currentUser!.roles.map((r) => r.code),
+        ipAddress: req.ip,
+      });
+      res.json(updated);
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+gradesRouter.delete(
+  '/assessment-groups/:id',
+  requireAuth,
+  requirePermission('grades:write'),
+  async (req, res, next) => {
+    try {
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id <= 0) {
+        throw new ValidationError('Identifiant de session invalide.');
+      }
+      const force = req.query.force === 'true';
+      await service.deleteAssessmentGroup(id, force, {
+        id: req.currentUser!.id,
+        email: req.currentUser!.email,
+        roleCodes: req.currentUser!.roles.map((r) => r.code),
+        ipAddress: req.ip,
+      });
+      res.status(204).send();
+    } catch (error) {
+      next(error);
+    }
+  }
+);

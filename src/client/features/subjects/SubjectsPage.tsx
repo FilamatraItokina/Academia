@@ -15,6 +15,7 @@ import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { AppLayout } from '../../components/layout/AppLayout.tsx';
+import { ClassContextTabs } from '../../components/ui/ClassContextTabs.tsx';
 import {
   ConfirmModal,
   EmptyState,
@@ -24,6 +25,7 @@ import {
 } from '../../components/ui/States.tsx';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { useToast } from '../../context/ToastContext.tsx';
+import { useWorkspace } from '../../context/WorkspaceContext.tsx';
 import { apiFetch, ApiClientError } from '../../services/apiClient.ts';
 import type {
   AcademicYearItem,
@@ -90,6 +92,12 @@ type AssignFormValues = z.infer<typeof assignFormSchema>;
 
 export function SubjectsPage() {
   const { hasPermission } = useAuth();
+  const {
+    yearId: selectedYearId,
+    classId: selectedClassId,
+    setYearId: setSelectedYearId,
+    setClassId: setSelectedClassId,
+  } = useWorkspace();
   const toast = useToast();
   const queryClient = useQueryClient();
 
@@ -105,10 +113,6 @@ export function SubjectsPage() {
   // Catalog filters
   const [catalogSearch, setCatalogSearch] = useState('');
   const [departmentFilter, setDepartmentFilter] = useState('');
-
-  // Curriculum selectors
-  const [selectedYearId, setSelectedYearId] = useState<number>(0);
-  const [selectedClassId, setSelectedClassId] = useState<number>(0);
 
   // Modals state
   const [subjectModalOpen, setSubjectModalOpen] = useState(false);
@@ -167,29 +171,10 @@ export function SubjectsPage() {
   const years = yearsQuery.data?.items ?? [];
   const allClasses = (classesQuery.data?.items ?? []).filter((c) => !c.isArchived);
 
-  // Default year to active year
-  useEffect(() => {
-    if (selectedYearId === 0 && years.length > 0) {
-      const active = years.find((y) => y.status === 'ACTIVE') ?? years[0];
-      setSelectedYearId(active.id);
-    }
-  }, [years, selectedYearId]);
-
   const filteredClasses =
     selectedYearId > 0
       ? allClasses.filter((c) => c.academicYearId === selectedYearId)
       : allClasses;
-
-  // Keep selectedClassId aligned with filteredClasses
-  useEffect(() => {
-    if (filteredClasses.length === 0) {
-      if (selectedClassId !== 0) setSelectedClassId(0);
-      return;
-    }
-    if (!filteredClasses.some((c) => c.id === selectedClassId)) {
-      setSelectedClassId(filteredClasses[0].id);
-    }
-  }, [filteredClasses, selectedClassId]);
 
   const curriculumQuery = useQuery({
     queryKey: ['class-curriculum', selectedClassId],
@@ -348,15 +333,22 @@ export function SubjectsPage() {
         }),
       });
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['class-curriculum', selectedClassId] });
+    onSuccess: (saved) => {
+      queryClient.invalidateQueries({ queryKey: ['class-curriculum'] });
       queryClient.invalidateQueries({ queryKey: ['subjects'] });
+      queryClient.invalidateQueries({ queryKey: ['grades-assessments'] });
+      queryClient.invalidateQueries({ queryKey: ['grades-assessment-groups'] });
       setAssignModalOpen(false);
       setEditingClassSubject(null);
+      const count = saved.syncedClassesCount ?? 1;
       toast.success(
         editingClassSubject
-          ? 'Affectation mise à jour.'
-          : 'Matière ajoutée au programme de la classe.'
+          ? count > 1
+            ? `Affectation mise à jour (programme synchronisé sur ${count} classes).`
+            : 'Affectation mise à jour.'
+          : count > 1
+            ? `Matière ajoutée et synchronisée sur ${count} classes du même niveau/série.`
+            : 'Matière ajoutée au programme de la classe.'
       );
     },
     onError: (err) => {
@@ -370,10 +362,17 @@ export function SubjectsPage() {
         method: 'DELETE',
       }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['class-curriculum', selectedClassId] });
+      queryClient.invalidateQueries({ queryKey: ['class-curriculum'] });
       queryClient.invalidateQueries({ queryKey: ['subjects'] });
+      queryClient.invalidateQueries({ queryKey: ['grades-assessments'] });
+      queryClient.invalidateQueries({ queryKey: ['grades-assessment-groups'] });
       setRemoveTarget(null);
-      toast.success('Matière retirée du programme.');
+      const cohortCount = curriculumQuery.data?.classInfo.cohortClassCount ?? 1;
+      toast.success(
+        cohortCount > 1
+          ? `Matière retirée des ${cohortCount} classes du même niveau/série.`
+          : 'Matière retirée du programme.'
+      );
     },
     onError: (err) => {
       toast.error(err instanceof ApiClientError ? err.message : 'Suppression impossible.');
@@ -420,11 +419,11 @@ export function SubjectsPage() {
         }
       ),
     onSuccess: (res) => {
-      queryClient.invalidateQueries({ queryKey: ['class-curriculum', selectedClassId] });
+      queryClient.invalidateQueries({ queryKey: ['class-curriculum'] });
       queryClient.invalidateQueries({ queryKey: ['subjects'] });
       setCopyModalOpen(false);
       toast.success(
-        `${res.copiedCount} matière(s) copiée(s) depuis ${res.sourceClassName} vers ${res.targetClassName}.`
+        `${res.copiedCount} matière(s) copiée(s) depuis ${res.sourceClassName} (synchronisée(s) sur ${res.targetClassName}).`
       );
     },
     onError: (err) => {
@@ -455,6 +454,12 @@ export function SubjectsPage() {
       }
     >
       <div className="space-y-6">
+        <ClassContextTabs
+          active="subjects"
+          classIdOverride={selectedClassId}
+          yearIdOverride={selectedYearId}
+          classNameLabel={curriculum?.classInfo.name}
+        />
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">
@@ -583,6 +588,21 @@ export function SubjectsPage() {
                 </div>
               )}
             </div>
+
+            {curriculum && curriculum.classInfo.cohortClassCount > 1 && (
+              <div className="px-4 py-2.5 rounded-lg border border-indigo-200/80 dark:border-indigo-800/60 bg-indigo-50/70 dark:bg-indigo-950/30 text-xs text-indigo-950 dark:text-indigo-200 flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  Programme partagé automatiquement : <strong>{curriculum.classInfo.cohortLabel}</strong> —{' '}
+                  <span className="font-mono font-semibold tabular-nums">
+                    {curriculum.classInfo.cohortClassCount}
+                  </span>{' '}
+                  classes synchronisées ({curriculum.classInfo.cohortClassNames.join(', ')}).
+                </span>
+                <span className="text-[11px] text-indigo-800/80 dark:text-indigo-300">
+                  Les enseignants restent propres à chaque classe.
+                </span>
+              </div>
+            )}
 
             {/* Synthèse du programme */}
             {selectedClassId > 0 && (
@@ -1442,7 +1462,9 @@ export function SubjectsPage() {
         title="Retirer cette matière du programme ?"
         description={
           removeTarget
-            ? `La matière « ${removeTarget.subjectName} » sera retirée du programme de ${removeTarget.className}.`
+            ? curriculum && curriculum.classInfo.cohortClassCount > 1
+              ? `La matière « ${removeTarget.subjectName} » sera retirée des ${curriculum.classInfo.cohortClassCount} classes du niveau ${curriculum.classInfo.cohortLabel} (${curriculum.classInfo.cohortClassNames.join(', ')}).`
+              : `La matière « ${removeTarget.subjectName} » sera retirée du programme de ${removeTarget.className}.`
             : ''
         }
         confirmLabel="Retirer"

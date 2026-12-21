@@ -1,4 +1,5 @@
 import {
+  ConflictError,
   ForbiddenError,
   NotFoundError,
   ValidationError,
@@ -14,12 +15,16 @@ import * as repo from './grade.repository.ts';
 import type {
   ClassSummaryQuery,
   ClassesAnalyticsQuery,
+  CreateAssessmentGroupInput,
   CreateAssessmentInput,
+  ListAssessmentGroupsQuery,
   ListAssessmentsQuery,
   SaveBulkScoresInput,
+  UpdateAssessmentGroupInput,
   UpdateAssessmentInput,
 } from './grade.schema.ts';
 import type {
+  AssessmentGroupItem,
   AssessmentItem,
   AssessmentSheetResponse,
   ClassAverageAnalyticsItem,
@@ -789,3 +794,287 @@ export async function getClassesGradeAnalytics(
     classes: computed.classes,
   };
 }
+
+export async function listAssessmentGroups(
+  query: ListAssessmentGroupsQuery,
+  actor: ActorContext
+): Promise<AssessmentGroupItem[]> {
+  await resolveTeacherRestriction(actor);
+  const cls = await classRepo.findClassById(query.classId);
+  if (!cls) throw new NotFoundError('Classe introuvable.');
+
+  const cohortClasses = await classRepo.findActiveCohortClasses(
+    cls.academicYearId,
+    cls.levelId,
+    cls.seriesId
+  );
+  return repo.findAssessmentGroupsWithStats({
+    classId: cls.id,
+    academicYearId: cls.academicYearId,
+    levelId: cls.levelId,
+    seriesId: cls.seriesId,
+    termId: query.termId,
+    cohortClassNames:
+      cohortClasses.length > 0 ? cohortClasses.map((c) => c.name) : [cls.name],
+  });
+}
+
+export async function createAssessmentGroup(
+  input: CreateAssessmentGroupInput,
+  actor: ActorContext
+): Promise<AssessmentGroupItem> {
+  await resolveTeacherRestriction(actor);
+
+  const [cls, term] = await Promise.all([
+    classRepo.findClassById(input.classId),
+    findTermById(input.termId),
+  ]);
+  if (!cls) throw new NotFoundError('Classe introuvable.');
+  if (cls.academicYearStatus === 'CLOSED') {
+    throw new ForbiddenError('Impossible de créer une évaluation sur une année clôturée.');
+  }
+  if (!term) throw new NotFoundError('Période scolaire introuvable.');
+  if (term.academicYearId !== cls.academicYearId) {
+    throw new ValidationError(
+      'La période choisie ne correspond pas à l’année scolaire de la classe.'
+    );
+  }
+
+  const classCurriculum = await subjectRepo.findClassSubjectsByClassId(cls.id);
+  const validSubjectIds = new Set(classCurriculum.map((c) => c.subjectId));
+
+  // Deduplicate selected subjects while validating they belong to the class program
+  const uniqueSpecs = new Map<
+    number,
+    { subjectId: number; assessmentDate: string; maxScore: number; weight: number }
+  >();
+  for (const s of input.subjects) {
+    if (!validSubjectIds.has(s.subjectId)) {
+      throw new ValidationError(
+        'Une matière sélectionnée ne figure pas au programme de la classe.'
+      );
+    }
+    uniqueSpecs.set(s.subjectId, {
+      subjectId: s.subjectId,
+      assessmentDate: s.assessmentDate ?? input.assessmentDate,
+      maxScore: s.maxScore ?? input.maxScore,
+      weight: s.weight ?? input.weight,
+    });
+  }
+
+  if (uniqueSpecs.size === 0) {
+    throw new ValidationError('Cochez au moins une matière à évaluer.');
+  }
+
+  const cohortClasses = await classRepo.findActiveCohortClasses(
+    cls.academicYearId,
+    cls.levelId,
+    cls.seriesId
+  );
+  const cohortClassIds = Array.from(
+    new Set([cls.id, ...cohortClasses.map((c) => c.id)])
+  );
+
+  // Guarantee each selected subject exists in every sibling class of the cohort
+  for (const spec of uniqueSpecs.values()) {
+    const sourceLine = classCurriculum.find((c) => c.subjectId === spec.subjectId);
+    if (!sourceLine) continue;
+    await subjectRepo.assignSubjectToClassesBatch({
+      classIds: cohortClassIds,
+      primaryClassId: cls.id,
+      subjectId: spec.subjectId,
+      primaryTeacherId: sourceLine.teacherId,
+      coefficient: sourceLine.coefficient,
+      weeklyHours: sourceLine.weeklyHours,
+      isOptional: sourceLine.isOptional,
+    });
+  }
+
+  const { groupId, createdAssessmentsCount } = await repo.createAssessmentGroupWithMembers({
+    academicYearId: cls.academicYearId,
+    termId: input.termId,
+    levelId: cls.levelId,
+    seriesId: cls.seriesId,
+    title: input.title,
+    assessmentType: input.assessmentType,
+    assessmentDate: input.assessmentDate,
+    maxScore: input.maxScore,
+    weight: input.weight,
+    description: input.description ?? '',
+    isPublished: input.isPublished ?? false,
+    createdByUserId: actor.id,
+    cohortClassIds,
+    subjects: Array.from(uniqueSpecs.values()),
+  });
+
+  await recordAuditEvent({
+    actorUserId: actor.id,
+    actorEmail: actor.email,
+    action: 'ASSESSMENT_GROUP_CREATED',
+    entityType: 'ASSESSMENT_GROUP',
+    entityId: String(groupId),
+    details: {
+      title: input.title,
+      cohortClassesCount: cohortClassIds.length,
+      subjectsCount: uniqueSpecs.size,
+      createdAssessmentsCount,
+    },
+    ipAddress: actor.ipAddress,
+  });
+
+  const groups = await repo.findAssessmentGroupsWithStats({
+    classId: cls.id,
+    academicYearId: cls.academicYearId,
+    levelId: cls.levelId,
+    seriesId: cls.seriesId,
+    termId: input.termId,
+    cohortClassNames:
+      cohortClasses.length > 0 ? cohortClasses.map((c) => c.name) : [cls.name],
+  });
+  const created = groups.find((g) => g.id === groupId);
+  if (!created) throw new Error('Session d’évaluation créée introuvable.');
+  return created;
+}
+
+export async function updateAssessmentGroup(
+  groupId: number,
+  input: UpdateAssessmentGroupInput,
+  classId: number,
+  actor: ActorContext
+): Promise<AssessmentGroupItem> {
+  await resolveTeacherRestriction(actor);
+  const groupRow = await repo.findAssessmentGroupRawById(groupId);
+  if (!groupRow) throw new NotFoundError('Session d’évaluation introuvable.');
+  if (groupRow.ayStatus === 'CLOSED') {
+    throw new ForbiddenError('Année scolaire clôturée : modification impossible.');
+  }
+
+  const cohortClasses = await classRepo.findActiveCohortClasses(
+    groupRow.g.academicYearId,
+    groupRow.g.levelId,
+    groupRow.g.seriesId ?? null
+  );
+  const cohortClassIds = cohortClasses.map((c) => c.id);
+  const nextTitle = input.title ?? groupRow.g.title;
+  const nextType = (input.assessmentType ?? groupRow.g.assessmentType) as AssessmentItem['assessmentType'];
+  const nextDate = input.assessmentDate ?? groupRow.g.assessmentDate;
+  const nextMaxScore = input.maxScore ?? Number(groupRow.g.maxScore);
+  const nextWeight = input.weight ?? Number(groupRow.g.weight);
+  const nextDescription = input.description ?? groupRow.g.description;
+  const nextIsPublished = input.isPublished ?? groupRow.g.isPublished;
+
+  let removedAssessmentIds: number[] = [];
+  let normalizedSubjects:
+    | Array<{ subjectId: number; assessmentDate: string; maxScore: number; weight: number }>
+    | undefined;
+
+  if (input.subjects) {
+    const dedup = new Map<
+      number,
+      { subjectId: number; assessmentDate: string; maxScore: number; weight: number }
+    >();
+    for (const s of input.subjects) {
+      dedup.set(s.subjectId, {
+        subjectId: s.subjectId,
+        assessmentDate: s.assessmentDate ?? nextDate,
+        maxScore: s.maxScore ?? nextMaxScore,
+        weight: s.weight ?? nextWeight,
+      });
+    }
+    normalizedSubjects = Array.from(dedup.values());
+
+    const existingMembers = await repo.findGroupMemberAssessments(groupId);
+    removedAssessmentIds = existingMembers
+      .filter((m) => !dedup.has(m.subjectId))
+      .map((m) => m.id);
+
+    if (removedAssessmentIds.length > 0 && !input.force) {
+      const gradesCount = await repo.countGradesByAssessmentIds(removedAssessmentIds);
+      if (gradesCount > 0) {
+        throw new ConflictError(
+          `Attention : ${gradesCount} note(s) déjà saisie(s) seront supprimées pour les matières décochées sur toutes les classes du niveau. Confirmez pour poursuivre.`
+        );
+      }
+    }
+  }
+
+  await repo.updateAssessmentGroupWithMembers({
+    groupId,
+    termId: groupRow.g.termId,
+    title: nextTitle,
+    assessmentType: nextType,
+    assessmentDate: nextDate,
+    maxScore: nextMaxScore,
+    weight: nextWeight,
+    description: nextDescription,
+    isPublished: nextIsPublished,
+    actorUserId: actor.id,
+    cohortClassIds: cohortClassIds.length > 0 ? cohortClassIds : [classId],
+    subjects: normalizedSubjects,
+    removedAssessmentIds,
+  });
+
+  await recordAuditEvent({
+    actorUserId: actor.id,
+    actorEmail: actor.email,
+    action: 'ASSESSMENT_GROUP_UPDATED',
+    entityType: 'ASSESSMENT_GROUP',
+    entityId: String(groupId),
+    details: {
+      title: nextTitle,
+      isPublished: nextIsPublished,
+      removedAssessmentsCount: removedAssessmentIds.length,
+    },
+    ipAddress: actor.ipAddress,
+  });
+
+  const groups = await repo.findAssessmentGroupsWithStats({
+    classId,
+    academicYearId: groupRow.g.academicYearId,
+    levelId: groupRow.g.levelId,
+    seriesId: groupRow.g.seriesId ?? null,
+    termId: groupRow.g.termId,
+    cohortClassNames: cohortClasses.map((c) => c.name),
+  });
+  const updated = groups.find((g) => g.id === groupId);
+  if (!updated) throw new Error('Session d’évaluation mise à jour introuvable.');
+  return updated;
+}
+
+export async function deleteAssessmentGroup(
+  groupId: number,
+  force: boolean,
+  actor: ActorContext
+): Promise<void> {
+  await resolveTeacherRestriction(actor);
+  const groupRow = await repo.findAssessmentGroupRawById(groupId);
+  if (!groupRow) throw new NotFoundError('Session d’évaluation introuvable.');
+  if (groupRow.ayStatus === 'CLOSED') {
+    throw new ForbiddenError('Année scolaire clôturée : suppression impossible.');
+  }
+
+  const members = await repo.findGroupMemberAssessments(groupId);
+  const gradesCount = await repo.countGradesByAssessmentIds(members.map((m) => m.id));
+  if (gradesCount > 0 && !force) {
+    throw new ConflictError(
+      `Cette évaluation contient déjà ${gradesCount} note(s) saisie(s) sur la cohorte. Confirmez la suppression complète pour tout effacer.`
+    );
+  }
+
+  await repo.deleteAssessmentGroupRecord(groupId);
+
+  await recordAuditEvent({
+    actorUserId: actor.id,
+    actorEmail: actor.email,
+    action: 'ASSESSMENT_GROUP_DELETED',
+    entityType: 'ASSESSMENT_GROUP',
+    entityId: String(groupId),
+    details: {
+      title: groupRow.g.title,
+      removedAssessmentsCount: members.length,
+      removedGradesCount: gradesCount,
+    },
+    ipAddress: actor.ipAddress,
+  });
+}
+
