@@ -8,12 +8,18 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const MAX_SAVE_FILE_BYTES = 50 * 1024 * 1024;
 const REMOTE_HEALTH_TIMEOUT_MS = 4500;
+const configuredServerUrl = String(process.env.ACADEMIA_SERVER_URL || '').trim();
+const isSchoolServer = process.env.ACADEMIA_SERVER_MODE === 'true';
 const DEFAULT_CONFIG = {
-  mode: 'local', // 'local' (embedded SQLite server) | 'lan' (connect to school server)
+  // Les postes clients peuvent recevoir ACADEMIA_SERVER_URL à l'installation.
+  // Le serveur de l'école utilise ACADEMIA_SERVER_MODE=true pour écouter sur le LAN.
+  mode: configuredServerUrl ? 'lan' : 'local',
   port: 3000,
-  shareOnLan: false,
-  remoteUrl: '',
-  askPortOnStartup: true,
+  shareOnLan: isSchoolServer,
+  remoteUrl: configuredServerUrl,
+  // Le premier écran affiché doit être l'inscription de l'école ou le login utilisateur,
+  // jamais l'assistant de sélection/connexion à un établissement.
+  askPortOnStartup: false,
 };
 
 let mainWindow = null;
