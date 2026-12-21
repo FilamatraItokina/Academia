@@ -139,7 +139,13 @@ export function issueLocalSessionToken(userId: number, email: string): string {
   });
 }
 
+export type VerifiedLocalSessionPayload = LocalSessionPayload & { userId: number };
+
+export function verifyLocalSessionToken(token: string): VerifiedLocalSessionPayload | null {
+  const payload = verifyPrefixedToken(LOCAL_TOKEN_PREFIX, token);
+  return payload ? { ...payload, userId: payload.sub } : null;
+}
+
 export function isLocalSessionToken(token: string): boolean {
   return token.startsWith(LOCAL_TOKEN_PREFIX);
 }
-
