@@ -175,6 +175,7 @@ schoolsRouter.post('/register', async (req, res, next) => {
     const [schoolRow] = await registryDb
       .insert(schools)
       .values({
+        id: 1,
         name: displayName,
         normalizedName,
         passwordHash,
@@ -354,7 +355,7 @@ schoolsRouter.patch(
   async (req, res, next) => {
     try {
       if (!req.schoolId) {
-        throw new ValidationError('Aucune session multi-écoles active.');
+        throw new ValidationError('Aucune session d’établissement active.');
       }
       const parsed = updateBrandingSchema.safeParse(req.body);
       if (!parsed.success) {
