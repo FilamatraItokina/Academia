@@ -17,7 +17,6 @@ import { schoolsRouter } from './modules/schools/school.routes.ts';
 import { settingsRouter } from './modules/settings/settings.routes.ts';
 import { studentsRouter } from './modules/students/student.routes.ts';
 import { subjectsRouter } from './modules/subjects/subject.routes.ts';
-import { syncRouter } from './modules/sync/sync.routes.ts';
 import { teachersRouter } from './modules/teachers/teacher.routes.ts';
 import { timetableRouter } from './modules/timetable/timetable.routes.ts';
 import { rolesRouter, usersRouter } from './modules/users/user.routes.ts';
@@ -159,7 +158,6 @@ export function createApiApp() {
   app.use('/api/v1/report-cards', reportCardsRouter);
   app.use('/api/v1/timetable', timetableRouter);
   app.use('/api/v1/archives', noStoreCacheMiddleware, archivesRouter);
-  app.use('/api/v1/sync', sensitiveLimiter, noStoreCacheMiddleware, syncRouter);
 
   app.use('/api/v1', (_req, res) => {
     res.status(404).json({
