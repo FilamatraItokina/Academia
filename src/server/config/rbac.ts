@@ -314,7 +314,7 @@ export async function ensureFoundationSeeded(): Promise<void> {
           schoolType: 'LYCEE_COLLEGE',
           academicSystem: 'TRIMESTER',
           gradingScale: 20,
-          currency: 'EUR',
+          currency: 'MGA',
           address: '',
           phone: '',
           email: '',
