@@ -1,7 +1,6 @@
 import {
   Building2,
   ImagePlus,
-  KeyRound,
   Lock,
   Moon,
   PlusCircle,
@@ -19,29 +18,6 @@ import { useTheme } from '../../context/ThemeContext.tsx';
 import { getDesktopConfig, isDesktop } from '../../lib/desktop.ts';
 import { fileToResizedIconDataUrl } from '../../utils/imageUpload.ts';
 
-function GoogleGlyph() {
-  return (
-    <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0" aria-hidden="true">
-      <path
-        fill="#EA4335"
-        d="M12 10.2v3.9h5.4c-.24 1.25-.96 2.31-2.04 3.02l3.3 2.56c1.92-1.77 3.04-4.38 3.04-7.48 0-.72-.06-1.42-.18-2.09H12Z"
-      />
-      <path
-        fill="#4285F4"
-        d="M12 22c2.75 0 5.06-.91 6.75-2.47l-3.3-2.56c-.91.61-2.08.98-3.45.98-2.65 0-4.9-1.79-5.7-4.2H2.89v2.64A10 10 0 0 0 12 22Z"
-      />
-      <path
-        fill="#FBBC05"
-        d="M6.3 13.75A6.01 6.01 0 0 1 6 12c0-.61.11-1.2.3-1.75V7.61H2.89A10 10 0 0 0 2 12c0 1.61.39 3.13 1.07 4.49l3.23-2.74Z"
-      />
-      <path
-        fill="#34A853"
-        d="M12 6.05c1.5 0 2.84.51 3.9 1.52l2.92-2.92C17.05 3.01 14.74 2 12 2a10 10 0 0 0-9.11 5.61l3.41 2.64c.8-2.41 3.05-4.2 5.7-4.2Z"
-      />
-    </svg>
-  );
-}
-
 const INPUT_CLASS =
   'w-full px-3 py-2 text-sm bg-[#FAF9F5] dark:bg-[#181F2C] text-slate-900 dark:text-slate-100 border border-[#E5E2D9] dark:border-[#252E3F] rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500';
 
@@ -49,30 +25,19 @@ export function LoginPage() {
   const {
     registeredSchools,
     registerSchool,
-    signInWithSchool,
     signInSchoolUser,
-    signInWithGoogle,
     loading,
     authError,
-    authMode,
-    firebaseUser,
-    signOut,
   } = useAuth();
   const { isDark, toggleTheme } = useTheme();
   const [imageError, setImageError] = useState(false);
 
   const hasRegisteredSchool = registeredSchools.length > 0;
-  const [tab, setTab] = useState<'login' | 'register'>('login');
   const [validationError, setValidationError] = useState<string | null>(null);
 
   // Registered school staff login fields
-  const [selectedSchoolId, setSelectedSchoolId] = useState<number>(0);
   const [staffEmail, setStaffEmail] = useState('');
   const [staffPassword, setStaffPassword] = useState('');
-
-  // Fallback school login fields (when 0 schools locally)
-  const [loginSchoolName, setLoginSchoolName] = useState('');
-  const [loginPassword, setLoginPassword] = useState('');
 
   // School registration fields
   const [schoolName, setSchoolName] = useState('');
@@ -83,7 +48,7 @@ export function LoginPage() {
   );
   const [academicSystem, setAcademicSystem] = useState<'TRIMESTER' | 'SEMESTER' | 'BIMESTER'>('TRIMESTER');
   const [gradingScale, setGradingScale] = useState(20);
-  const [currency, setCurrency] = useState('EUR');
+  const [currency, setCurrency] = useState('MGA');
   const [schoolEmail, setSchoolEmail] = useState('');
   const [schoolPhone, setSchoolPhone] = useState('');
   const [schoolAddress, setSchoolAddress] = useState('');
@@ -111,15 +76,7 @@ export function LoginPage() {
     });
   }, [inDesktop]);
 
-  useEffect(() => {
-    if (registeredSchools.length === 0) return;
-    if (!registeredSchools.some((s) => s.id === selectedSchoolId)) {
-      setSelectedSchoolId(registeredSchools[0].id);
-    }
-  }, [registeredSchools, selectedSchoolId]);
-
-  const activeSchool =
-    registeredSchools.find((s) => s.id === selectedSchoolId) ?? registeredSchools[0] ?? null;
+  const activeSchool = registeredSchools[0] ?? null;
 
   const handleStaffLogin = async (e: FormEvent) => {
     e.preventDefault();
@@ -128,19 +85,9 @@ export function LoginPage() {
       setValidationError('Saisissez votre adresse e-mail et votre mot de passe.');
       return;
     }
-    await signInSchoolUser(staffEmail.trim(), staffPassword, activeSchool?.id).catch(
+    await signInSchoolUser(staffEmail.trim(), staffPassword).catch(
       () => undefined
     );
-  };
-
-  const handleSchoolLogin = async (e: FormEvent) => {
-    e.preventDefault();
-    setValidationError(null);
-    if (!loginSchoolName.trim() || !loginPassword) {
-      setValidationError('Saisissez le nom exact de l’école et votre mot de passe.');
-      return;
-    }
-    await signInWithSchool(loginSchoolName.trim(), loginPassword).catch(() => undefined);
   };
 
   const handleSchoolRegister = async (e: FormEvent) => {
@@ -170,7 +117,7 @@ export function LoginPage() {
       schoolType,
       academicSystem,
       gradingScale: Number(gradingScale) || 20,
-      currency: currency.trim().toUpperCase() || 'EUR',
+      currency: currency.trim().toUpperCase() || 'MGA',
       email: schoolEmail.trim(),
       phone: schoolPhone.trim(),
       address: schoolAddress.trim(),
@@ -300,44 +247,9 @@ export function LoginPage() {
               <div className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-[0.12em] text-indigo-700 dark:text-indigo-400">
                 <ShieldCheck className="w-4 h-4 shrink-0" />
                 <span>
-                  {hasRegisteredSchool ? 'Connexion du personnel' : 'Installation de l’établissement'}
+                  {hasRegisteredSchool ? 'Connexion du personnel' : 'Inscription de l’établissement'}
                 </span>
               </div>
-
-              {!hasRegisteredSchool && (
-                <div className="mt-4 grid grid-cols-2 gap-1 p-1 bg-[#F0EEE8] dark:bg-[#181F2C] rounded-xl">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setTab('register');
-                      setValidationError(null);
-                    }}
-                    className={`flex items-center justify-center gap-1.5 py-2 px-2.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
-                      tab === 'register' || !hasRegisteredSchool
-                        ? 'bg-white dark:bg-[#121721] text-slate-900 dark:text-slate-100 shadow-xs'
-                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                    }`}
-                  >
-                    <PlusCircle className="w-3.5 h-3.5 shrink-0" />
-                    <span>Inscrire une école</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setTab('login');
-                      setValidationError(null);
-                    }}
-                    className={`flex items-center justify-center gap-1.5 py-2 px-2.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
-                      tab === 'login'
-                        ? 'bg-white dark:bg-[#121721] text-slate-900 dark:text-slate-100 shadow-xs'
-                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                    }`}
-                  >
-                    <KeyRound className="w-3.5 h-3.5 shrink-0" />
-                    <span>Ouvrir une école</span>
-                  </button>
-                </div>
-              )}
 
               {displayedError && (
                 <div className="mt-4">
@@ -345,7 +257,7 @@ export function LoginPage() {
                 </div>
               )}
 
-              {hasRegisteredSchool && tab === 'login' && activeSchool ? (
+              {hasRegisteredSchool && activeSchool ? (
                 <form onSubmit={handleStaffLogin} className="mt-5 space-y-4">
                   <div className="flex items-center gap-3 p-3 rounded-xl bg-[#FAF9F5] dark:bg-[#181F2C]/80 border border-[#E5E2D9] dark:border-[#252E3F]">
                     <AcademiaLogo
@@ -364,24 +276,7 @@ export function LoginPage() {
                     </div>
                   </div>
 
-                  {registeredSchools.length > 1 && (
-                    <div>
-                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                        Établissement
-                      </label>
-                      <select
-                        value={activeSchool.id}
-                        onChange={(e) => setSelectedSchoolId(Number(e.target.value))}
-                        className={INPUT_CLASS}
-                      >
-                        {registeredSchools.map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {s.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
+
 
                   <div>
                     <h2 className="font-display text-xl font-bold text-slate-900 dark:text-slate-100 leading-tight">
@@ -431,76 +326,16 @@ export function LoginPage() {
                     <span>{loading ? 'Connexion en cours...' : 'Se connecter'}</span>
                   </button>
 
-                  <div className="pt-2 border-t border-[#EAE7DF] dark:border-[#1E2636] text-center">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setTab('register');
-                        setValidationError(null);
-                      }}
-                      className="text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 cursor-pointer"
-                    >
-                      Inscrire un autre établissement sur ce poste
-                    </button>
-                  </div>
-                </form>
-              ) : tab === 'login' ? (
-                <form onSubmit={handleSchoolLogin} className="mt-5 space-y-4">
-                  <div>
-                    <h2 className="font-display text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 leading-tight">
-                      Ouvrir un établissement existant
-                    </h2>
-                    <p className="mt-1 text-xs sm:text-sm text-slate-600 dark:text-slate-400">
-                      Saisissez le nom exact de votre école et son mot de passe d’accès.
-                    </p>
-                  </div>
 
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                      Nom exact de l’école
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={loginSchoolName}
-                      onChange={(e) => setLoginSchoolName(e.target.value)}
-                      placeholder="Ex. Lycée Moderne d’Excellence"
-                      className={INPUT_CLASS}
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                      Mot de passe
-                    </label>
-                    <input
-                      type="password"
-                      required
-                      value={loginPassword}
-                      onChange={(e) => setLoginPassword(e.target.value)}
-                      placeholder="••••••••"
-                      className={INPUT_CLASS}
-                    />
-                  </div>
-
-                  <button
-                    type="submit"
-                    disabled={loading}
-                    className="w-full min-h-[44px] flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition-all cursor-pointer disabled:opacity-60"
-                  >
-                    <Lock className="w-4 h-4 shrink-0" />
-                    <span>{loading ? 'Connexion en cours...' : 'Accéder à mon école'}</span>
-                  </button>
                 </form>
               ) : (
                 <form onSubmit={handleSchoolRegister} className="mt-5 space-y-3.5">
                   <div>
                     <h2 className="font-display text-xl font-bold text-slate-900 dark:text-slate-100 leading-tight">
-                      Inscrire un nouvel établissement
+                      Inscrire l’établissement
                     </h2>
                     <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-                      Créez l’espace dédié de votre école. Il sera accessible partout avec son nom
-                      exact et ce mot de passe.
+                      Initialisez cette installation avec les informations de l’école et le compte de son premier administrateur.
                     </p>
                   </div>
 
@@ -628,7 +463,7 @@ export function LoginPage() {
                         maxLength={6}
                         value={currency}
                         onChange={(e) => setCurrency(e.target.value.toUpperCase())}
-                        placeholder="EUR"
+                        placeholder="MGA"
                         className={`${INPUT_CLASS} font-mono uppercase`}
                       />
                     </div>
@@ -640,7 +475,7 @@ export function LoginPage() {
                         type="text"
                         value={schoolPhone}
                         onChange={(e) => setSchoolPhone(e.target.value)}
-                        placeholder="+221..."
+                        placeholder="+261..."
                         className={INPUT_CLASS}
                       />
                     </div>
@@ -759,45 +594,11 @@ export function LoginPage() {
                     </span>
                   </button>
 
-                  {hasRegisteredSchool && (
-                    <div className="pt-2 border-t border-[#EAE7DF] dark:border-[#1E2636] text-center">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setTab('login');
-                          setValidationError(null);
-                        }}
-                        className="text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 cursor-pointer"
-                      >
-                        Retour à la connexion du personnel
-                      </button>
-                    </div>
-                  )}
+
                 </form>
               )}
 
-              {!inDesktop && authMode.openTestAccess && (
-                <div className="mt-5 pt-4 border-t border-[#EAE7DF] dark:border-[#1E2636] space-y-2.5">
-                  <button
-                    type="button"
-                    onClick={() => signInWithGoogle()}
-                    disabled={loading}
-                    className="w-full min-h-[40px] flex items-center justify-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-800 dark:text-slate-200 bg-[#F7F6F2] dark:bg-[#181F2C] hover:bg-[#EDEAE1] dark:hover:bg-[#1E2738] border border-[#E5E2D9] dark:border-[#252E3F] rounded-xl transition-colors cursor-pointer disabled:opacity-60"
-                  >
-                    <GoogleGlyph />
-                    <span>Continuer avec un compte Google</span>
-                  </button>
-                  {firebaseUser && authError && (
-                    <button
-                      type="button"
-                      onClick={() => signOut()}
-                      className="w-full py-1.5 text-[11px] text-slate-500 hover:underline cursor-pointer"
-                    >
-                      Changer de compte Google ({firebaseUser.email})
-                    </button>
-                  )}
-                </div>
-              )}
+
             </div>
 
             {/* Read-only Electron server mode indicator */}
