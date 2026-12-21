@@ -1,11 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  onAuthStateChanged,
-  signInWithPopup,
-  signOut as firebaseSignOut,
-  type User as FirebaseUser,
-} from 'firebase/auth';
-import {
   createContext,
   useCallback,
   useContext,
@@ -14,13 +8,11 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { auth, googleAuthProvider } from '../../lib/firebase.ts';
 import { initBackendBaseUrl, isDesktop, setWindowBranding } from '../lib/desktop.ts';
 import {
   apiFetch,
   ApiClientError,
   getLocalAccessToken,
-  loadPersistedSessionToken,
   persistSessionToken,
   setLocalAccessToken,
 } from '../services/apiClient.ts';
@@ -69,7 +61,6 @@ export interface RegisterSchoolInput {
 }
 
 interface AuthContextValue {
-  firebaseUser: FirebaseUser | null;
   profile: UserProfile | null;
   school: SchoolSummary | null;
   registeredSchools: LocalSchoolPublic[];
@@ -80,10 +71,8 @@ interface AuthContextValue {
   isSchoolSession: boolean;
   registerSchool: (payload: RegisterSchoolInput) => Promise<void>;
   updateSchoolBranding: (payload: { appName: string; appIconUrl: string }) => Promise<SchoolSummary>;
-  signInWithSchool: (name: string, password: string) => Promise<void>;
-  signInSchoolUser: (email: string, password: string, schoolId?: number) => Promise<void>;
+  signInSchoolUser: (email: string, password: string) => Promise<void>;
   switchSchool: () => Promise<void>;
-  signInWithGoogle: () => Promise<void>;
   signInWithLocalPassword: (email: string, password: string) => Promise<void>;
   setupLocalAdmin: (payload: {
     email: string;
@@ -122,7 +111,6 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
-  const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [school, setSchool] = useState<SchoolSummary | null>(null);
   const [registeredSchools, setRegisteredSchools] = useState<LocalSchoolPublic[]>([]);
@@ -134,7 +122,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     openTestAccess: false,
     localSinglePcMode: isDesktop(),
     needsLocalSetup: false,
-    multiSchoolEnabled: true,
+    multiSchoolEnabled: false,
     ready: false,
   });
   const activeUidRef = useRef<string | null>(null);
@@ -201,13 +189,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         openTestAccess: Boolean(modeRes.openTestAccess),
         localSinglePcMode: Boolean(modeRes.localSinglePcMode || localRes.localSinglePcMode),
         needsLocalSetup: Boolean(localRes.needsSetup),
-        multiSchoolEnabled: modeRes.multiSchoolEnabled !== false,
+        multiSchoolEnabled: false,
         ready: true,
       });
     } catch {
       setAuthMode((prev) => ({
         ...prev,
-        multiSchoolEnabled: true,
+        multiSchoolEnabled: false,
         localSinglePcMode: prev.localSinglePcMode || isDesktop(),
         ready: true,
       }));
@@ -215,7 +203,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const loadBackendProfile = useCallback(async (scopeOverride?: string | null) => {
-    const scopeKey = scopeOverride ?? activeUidRef.current ?? auth.currentUser?.uid ?? null;
+    const scopeKey = scopeOverride ?? activeUidRef.current ?? null;
     try {
       setAuthError(null);
       const [meData, schoolData] = await Promise.all([
@@ -280,112 +268,37 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setAuthError(null);
       setAuthMode((prev) => ({
         ...prev,
-        multiSchoolEnabled: true,
+        multiSchoolEnabled: false,
         ready: true,
       }));
     },
     [queryClient]
   );
 
-  // Restore persisted school session on startup (Web + Electron)
+  // Chaque lancement impose une nouvelle authentification individuelle.
+  // L'inscription initiale crée directement une session pour le premier administrateur.
   useEffect(() => {
     let cancelled = false;
     const bootstrap = async () => {
       if (isDesktop()) {
         await initBackendBaseUrl().catch(() => undefined);
       }
+      await persistSessionToken(null);
+      setIsSchoolSession(false);
+      setIsLocalSession(false);
+      setProfile(null);
+      setSchool(null);
+      activeUidRef.current = null;
+      setActiveCacheScopeKey(null);
+      saveLastScope(null);
       await refreshAuthMode();
-
-      const savedToken = await loadPersistedSessionToken();
-      if (savedToken && savedToken.startsWith('school.')) {
-        const lastScope = readLastScope();
-        try {
-          const [meData, schoolData] = await Promise.all([
-            apiFetch<{ user: UserProfile }>('/auth/me'),
-            apiFetch<{ school: SchoolSummary | null }>('/schools/current'),
-          ]);
-          if (cancelled) return;
-          if (schoolData.school) {
-            await establishSchoolSession(savedToken, meData.user, schoolData.school);
-          } else {
-            await persistSessionToken(null);
-          }
-        } catch (err) {
-          if (cancelled) return;
-          if (err instanceof ApiClientError && (err.status === 401 || err.status === 403)) {
-            await persistSessionToken(null);
-            saveLastScope(null);
-            setIsSchoolSession(false);
-            setSchool(null);
-            setProfile(null);
-          } else if (lastScope) {
-            const [cachedProfile, cachedSchool] = await Promise.all([
-              readCachedProfileAsync(lastScope),
-              readCachedSchoolAsync(lastScope),
-            ]);
-            if (cachedProfile && cachedSchool) {
-              setIsSchoolSession(true);
-              setSchool(cachedSchool);
-              activeUidRef.current = lastScope;
-              setActiveCacheScopeKey(lastScope);
-              hydrateUserQueryCache(queryClient, lastScope);
-              setProfile(cachedProfile);
-            }
-          }
-        }
-        if (!cancelled) {
-          setLoading(false);
-        }
-        return;
-      }
-
-      if (isDesktop() && !cancelled) {
-        setLoading(false);
-      }
+      if (!cancelled) setLoading(false);
     };
-
     void bootstrap();
     return () => {
       cancelled = true;
     };
-  }, [establishSchoolSession, queryClient, refreshAuthMode]);
-
-  // Listen to Firebase Auth only on Web when no school session is active
-  useEffect(() => {
-    if (isDesktop()) {
-      return;
-    }
-
-    const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      setFirebaseUser(user);
-      if (getLocalAccessToken()?.startsWith('school.')) {
-        return;
-      }
-      if (user) {
-        setLocalAccessToken(null);
-        setIsLocalSession(false);
-        setIsSchoolSession(false);
-        setSchool(null);
-        if (activeUidRef.current && activeUidRef.current !== user.uid) {
-          await clearUserOfflineCaches(queryClient, activeUidRef.current);
-        }
-        if (activeUidRef.current !== user.uid) {
-          activeUidRef.current = user.uid;
-          setActiveCacheScopeKey(user.uid);
-          hydrateUserQueryCache(queryClient, user.uid);
-        }
-        await loadBackendProfile(user.uid);
-      } else if (!getLocalAccessToken()) {
-        activeUidRef.current = null;
-        setActiveCacheScopeKey(null);
-        setProfile(null);
-        setSchool(null);
-        setAuthError(null);
-      }
-      setLoading(false);
-    });
-    return () => unsubscribe();
-  }, [loadBackendProfile, queryClient]);
+  }, [refreshAuthMode]);
 
   const registerSchool = useCallback(
     async (payload: RegisterSchoolInput) => {
@@ -430,37 +343,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     []
   );
 
-  const signInWithSchool = useCallback(
-    async (name: string, password: string) => {
-      setAuthError(null);
-      setLoading(true);
-      try {
-        const res = await apiFetch<{
-          token: string;
-          user: UserProfile;
-          school: SchoolSummary;
-        }>('/schools/login', {
-          method: 'POST',
-          body: JSON.stringify({ name, password }),
-        });
-        await establishSchoolSession(res.token, res.user, res.school);
-        await refreshAuthMode();
-      } catch (err) {
-        setAuthError(
-          err instanceof ApiClientError
-            ? err.message
-            : 'Connexion impossible. Vérifiez le nom exact de l’école, le mot de passe et l’accès au serveur.'
-        );
-        throw err;
-      } finally {
-        setLoading(false);
-      }
-    },
-    [establishSchoolSession, refreshAuthMode]
-  );
-
   const signInSchoolUser = useCallback(
-    async (email: string, password: string, schoolId?: number) => {
+    async (email: string, password: string) => {
       setAuthError(null);
       setLoading(true);
       try {
@@ -470,7 +354,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           school: SchoolSummary;
         }>('/schools/login-user', {
           method: 'POST',
-          body: JSON.stringify({ email, password, ...(schoolId ? { schoolId } : {}) }),
+          body: JSON.stringify({ email, password }),
         });
         await establishSchoolSession(res.token, res.user, res.school);
       } catch (err) {
@@ -563,42 +447,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [establishLocalSession]
   );
 
-  const signInWithGoogle = useCallback(async () => {
-    setAuthError(null);
-    setLoading(true);
-    try {
-      const cred = await signInWithPopup(auth, googleAuthProvider);
-      await persistSessionToken(null);
-      setIsLocalSession(false);
-      setIsSchoolSession(false);
-      setSchool(null);
-      saveLastScope(null);
-      if (activeUidRef.current && activeUidRef.current !== cred.user.uid) {
-        await clearUserOfflineCaches(queryClient, activeUidRef.current);
-      }
-      if (activeUidRef.current !== cred.user.uid) {
-        activeUidRef.current = cred.user.uid;
-        setActiveCacheScopeKey(cred.user.uid);
-        hydrateUserQueryCache(queryClient, cred.user.uid);
-      }
-      await loadBackendProfile(cred.user.uid);
-      await apiFetch('/auth/session-audit', {
-        method: 'POST',
-        body: JSON.stringify({ event: 'AUTH_LOGIN' }),
-      }).catch(() => undefined);
-    } catch (err) {
-      if (err instanceof ApiClientError) {
-        setAuthError(err.message);
-      } else if (err instanceof Error && err.message.includes('popup-closed-by-user')) {
-        setAuthError('La fenêtre de connexion a été fermée avant la validation.');
-      } else {
-        setAuthError('Échec de l’authentification Google. Veuillez réessayer.');
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, [loadBackendProfile, queryClient]);
-
   const switchSchool = useCallback(async () => {
     await persistSessionToken(null);
     saveLastScope(null);
@@ -614,7 +462,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [queryClient, refreshAuthMode]);
 
   const signOut = useCallback(async () => {
-    const currentUid = activeUidRef.current ?? auth.currentUser?.uid ?? null;
+    const currentUid = activeUidRef.current ?? null;
     if (profile && (getLocalAccessToken() || navigator.onLine)) {
       await apiFetch('/auth/session-audit', {
         method: 'POST',
@@ -629,9 +477,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setActiveCacheScopeKey(null);
     await clearUserOfflineCaches(queryClient, currentUid);
     activeUidRef.current = null;
-    if (!isDesktop()) {
-      await firebaseSignOut(auth).catch(() => undefined);
-    }
     setProfile(null);
     setAuthError(null);
     await refreshAuthMode();
@@ -647,7 +492,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   return (
     <AuthContext.Provider
       value={{
-        firebaseUser,
         profile,
         school,
         registeredSchools,
@@ -658,10 +502,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isSchoolSession,
         registerSchool,
         updateSchoolBranding,
-        signInWithSchool,
         signInSchoolUser,
         switchSchool,
-        signInWithGoogle,
         signInWithLocalPassword,
         setupLocalAdmin,
         signOut,
