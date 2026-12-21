@@ -1,4 +1,5 @@
 import { asc, eq } from 'drizzle-orm';
+import { randomBytes } from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
 import { db, registryDb, runWithSchoolDatabase } from '../../../db/index.ts';
@@ -91,7 +92,7 @@ const registerSchoolSchema = z.object({
   schoolType: z.enum(['COLLEGE', 'LYCEE', 'LYCEE_COLLEGE']).default('LYCEE_COLLEGE'),
   academicSystem: z.enum(['TRIMESTER', 'SEMESTER', 'BIMESTER']).default('TRIMESTER'),
   gradingScale: z.coerce.number().int().min(10).max(100).default(20),
-  currency: z.string().trim().min(3).max(6).default('EUR'),
+  currency: z.string().trim().min(3).max(6).default('MGA'),
   address: z.string().trim().max(250).default(''),
   phone: z.string().trim().max(40).default(''),
   email: z.union([z.string().trim().email('Adresse e-mail de l’école invalide.'), z.literal('')]).default(''),
@@ -106,20 +107,9 @@ const updateBrandingSchema = z.object({
   appIconUrl: appIconUrlSchema,
 });
 
-const loginSchoolSchema = z.object({
-  name: z.string().trim().min(1, 'Nom exact de l’école requis.').max(140),
-  password: z.string().min(1, 'Mot de passe requis.').max(128),
-});
-
 const loginSchoolUserSchema = z.object({
-  schoolId: z.coerce.number().int().positive().optional(),
   email: z.string().trim().email('Adresse e-mail invalide.').max(160),
   password: z.string().min(1, 'Mot de passe requis.').max(128),
-});
-
-const changeSchoolPasswordSchema = z.object({
-  currentPassword: z.string().min(1, 'Mot de passe actuel requis.').max(128),
-  newPassword: z.string().min(8, 'Le nouveau mot de passe doit contenir au moins 8 caractères.').max(128),
 });
 
 export const schoolsRouter = Router();
@@ -170,16 +160,17 @@ schoolsRouter.post('/register', async (req, res, next) => {
     const existing = await registryDb
       .select({ id: schools.id })
       .from(schools)
-      .where(eq(schools.normalizedName, normalizedName))
       .limit(1);
 
     if (existing.length > 0) {
       throw new ConflictError(
-        'Une école portant ce nom est déjà inscrite. Utilisez l’onglet « Accéder à mon école » avec votre mot de passe.'
+        'Cette installation Academia est déjà initialisée. Connectez-vous avec votre compte utilisateur.'
       );
     }
 
-    const passwordHash = hashLocalPassword(data.password);
+    // Le schéma historique exige encore password_hash ; il reçoit un secret aléatoire
+    // inutilisable comme mot de passe partagé et qui n'est jamais exposé à l'API.
+    const passwordHash = hashLocalPassword(randomBytes(32).toString('hex'));
     const resolvedAppName = data.appName.trim().replace(/\s+/g, ' ') || displayName;
     const [schoolRow] = await registryDb
       .insert(schools)
@@ -269,99 +260,6 @@ schoolsRouter.post('/register', async (req, res, next) => {
   }
 });
 
-schoolsRouter.post('/login', async (req, res, next) => {
-  try {
-    const parsed = loginSchoolSchema.safeParse(req.body);
-    if (!parsed.success) {
-      throw new ValidationError('Identifiants invalides.', parsed.error.flatten());
-    }
-
-    const normalizedName = normalizeSchoolName(parsed.data.name);
-    const [schoolRow] = await registryDb
-      .select()
-      .from(schools)
-      .where(eq(schools.normalizedName, normalizedName))
-      .limit(1);
-
-    if (!schoolRow || !verifyLocalPassword(parsed.data.password, schoolRow.passwordHash)) {
-      throw new UnauthorizedError('Nom d’école ou mot de passe incorrect.');
-    }
-
-    if (!schoolRow.isActive) {
-      throw new ForbiddenError('Cet établissement est temporairement désactivé.');
-    }
-
-    const user = await runWithSchoolDatabase(schoolRow.id, async () => {
-      await ensureFoundationSeeded();
-
-      const adminRoleRows = await db
-        .select({ id: roles.id })
-        .from(roles)
-        .where(eq(roles.code, ROLE_CODES.ADMIN))
-        .limit(1);
-
-      let targetUserId: number | null = null;
-      if (adminRoleRows.length > 0) {
-        const adminMappings = await db
-          .select({ userId: userRoles.userId })
-          .from(userRoles)
-          .innerJoin(users, eq(userRoles.userId, users.id))
-          .where(eq(userRoles.roleId, adminRoleRows[0].id))
-          .limit(5);
-        for (const mapping of adminMappings) {
-          const candidate = await userRepo.findUserById(mapping.userId);
-          if (candidate?.isActive) {
-            targetUserId = candidate.id;
-            break;
-          }
-        }
-      }
-
-      if (!targetUserId) {
-        const fallbackRows = await db.select().from(users).limit(1);
-        targetUserId = fallbackRows[0]?.id ?? null;
-      }
-
-      if (!targetUserId) {
-        throw new UnauthorizedError('Aucun compte administrateur actif pour cet établissement.');
-      }
-
-      await userRepo.recordUserLoginTimestamp(targetUserId);
-      const hydrated = await userRepo.findUserById(targetUserId);
-      if (!hydrated) {
-        throw new UnauthorizedError('Compte utilisateur introuvable.');
-      }
-
-      await recordAuditEvent({
-        actorUserId: hydrated.id,
-        actorEmail: hydrated.email,
-        action: 'AUTH_LOGIN',
-        entityType: 'school',
-        entityId: schoolRow.id,
-        details: { schoolName: schoolRow.name, mode: 'school_password' },
-        ipAddress: req.ip,
-      });
-
-      return hydrated;
-    });
-
-    const token = issueSchoolSessionToken({
-      userId: user.id,
-      email: user.email,
-      schoolId: schoolRow.id,
-      schoolName: schoolRow.name,
-    });
-
-    res.json({
-      token,
-      user,
-      school: toSchoolSummary(schoolRow),
-    });
-  } catch (error) {
-    next(error);
-  }
-});
-
 schoolsRouter.post('/login-user', async (req, res, next) => {
   try {
     const parsed = loginSchoolUserSchema.safeParse(req.body);
@@ -369,16 +267,12 @@ schoolsRouter.post('/login-user', async (req, res, next) => {
       throw new ValidationError('Identifiants invalides.', parsed.error.flatten());
     }
 
-    const schoolQuery = parsed.data.schoolId
-      ? registryDb.select().from(schools).where(eq(schools.id, parsed.data.schoolId)).limit(1)
-      : registryDb
-          .select()
-          .from(schools)
-          .where(eq(schools.isActive, true))
-          .orderBy(asc(schools.id))
-          .limit(1);
-
-    const [schoolRow] = await schoolQuery;
+    const [schoolRow] = await registryDb
+      .select()
+      .from(schools)
+      .where(eq(schools.isActive, true))
+      .orderBy(asc(schools.id))
+      .limit(1);
     if (!schoolRow) {
       throw new UnauthorizedError('Aucun établissement inscrit sur cet ordinateur.');
     }
@@ -508,48 +402,3 @@ schoolsRouter.patch(
   }
 );
 
-schoolsRouter.post(
-  '/password',
-  requireAuth,
-  requirePermission('settings:manage'),
-  async (req, res, next) => {
-    try {
-      if (!req.schoolId) {
-        throw new ValidationError('Aucune session multi-écoles active.');
-      }
-      const parsed = changeSchoolPasswordSchema.safeParse(req.body);
-      if (!parsed.success) {
-        throw new ValidationError('Mot de passe invalide.', parsed.error.flatten());
-      }
-
-      const [schoolRow] = await registryDb
-        .select()
-        .from(schools)
-        .where(eq(schools.id, req.schoolId))
-        .limit(1);
-
-      if (!schoolRow || !verifyLocalPassword(parsed.data.currentPassword, schoolRow.passwordHash)) {
-        throw new UnauthorizedError('Mot de passe actuel incorrect.');
-      }
-
-      const nextHash = hashLocalPassword(parsed.data.newPassword);
-      await registryDb
-        .update(schools)
-        .set({ passwordHash: nextHash, updatedAt: new Date() })
-        .where(eq(schools.id, schoolRow.id));
-
-      await recordAuditEvent({
-        actorUserId: req.currentUser!.id,
-        actorEmail: req.currentUser!.email,
-        action: 'SCHOOL_PASSWORD_CHANGED',
-        entityType: 'school',
-        entityId: schoolRow.id,
-        ipAddress: req.ip,
-      });
-
-      res.status(204).send();
-    } catch (error) {
-      next(error);
-    }
-  }
-);
