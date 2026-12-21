@@ -57,7 +57,7 @@ if (typeof window !== 'undefined') {
     if (!activeScope) return;
     if (persistTimer) clearTimeout(persistTimer);
     persistTimer = setTimeout(() => {
-      const currentScope = getActiveCacheScopeKey() ?? auth.currentUser?.uid;
+      const currentScope = getActiveCacheScopeKey();
       if (currentScope) {
         persistUserQueryCache(queryClient, currentScope);
       }
