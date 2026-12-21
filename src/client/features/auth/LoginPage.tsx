@@ -28,9 +28,12 @@ export function LoginPage() {
     signInSchoolUser,
     loading,
     authError,
+    authMode,
+    refreshAuthMode,
   } = useAuth();
   const { isDark, toggleTheme } = useTheme();
   const [imageError, setImageError] = useState(false);
+  const [retryingSchoolCheck, setRetryingSchoolCheck] = useState(false);
 
   const hasRegisteredSchool = registeredSchools.length > 0;
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -143,6 +146,15 @@ export function LoginPage() {
 
   const displayedError = validationError || authError;
 
+  const handleRetrySchoolCheck = async () => {
+    setRetryingSchoolCheck(true);
+    try {
+      await refreshAuthMode();
+    } finally {
+      setRetryingSchoolCheck(false);
+    }
+  };
+
   return (
     <div className="min-h-[100dvh] grid lg:grid-cols-12 bg-[#F7F6F2] dark:bg-[#0B0E14]">
       {/* Left Showcase Panel */}
@@ -247,10 +259,45 @@ export function LoginPage() {
               <div className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-[0.12em] text-indigo-700 dark:text-indigo-400">
                 <ShieldCheck className="w-4 h-4 shrink-0" />
                 <span>
-                  {hasRegisteredSchool ? 'Connexion du personnel' : 'Inscription de l’établissement'}
+                  {!authMode.ready
+                    ? 'Vérification de l’installation'
+                    : hasRegisteredSchool
+                      ? 'Connexion du personnel'
+                      : 'Inscription de l’établissement'}
                 </span>
               </div>
 
+              {!authMode.ready ? (
+                <div className="mt-5 space-y-4">
+                  <div>
+                    <h2 className="font-display text-xl font-bold text-slate-900 dark:text-slate-100 leading-tight">
+                      Vérification de l’école
+                    </h2>
+                    <p className="mt-1 text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+                      Académia vérifie si un établissement est déjà enregistré sur cet ordinateur.
+                      L’inscription restera masquée tant que cette vérification n’aura pas abouti.
+                    </p>
+                  </div>
+                  {authError ? (
+                    <>
+                      <ErrorBanner message={authError} />
+                      <button
+                        type="button"
+                        onClick={() => void handleRetrySchoolCheck()}
+                        disabled={retryingSchoolCheck}
+                        className="w-full min-h-[44px] px-4 py-2.5 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition-all cursor-pointer disabled:opacity-60"
+                      >
+                        {retryingSchoolCheck ? 'Vérification en cours...' : 'Réessayer la vérification'}
+                      </button>
+                    </>
+                  ) : (
+                    <p className="text-sm text-slate-500 dark:text-slate-400" role="status">
+                      Recherche de l’école enregistrée...
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <>
               {displayedError && (
                 <div className="mt-4">
                   <ErrorBanner message={displayedError} />
@@ -596,6 +643,8 @@ export function LoginPage() {
 
 
                 </form>
+              )}
+                </>
               )}
 
 

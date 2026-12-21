@@ -25,6 +25,7 @@ import {
   writeCachedSchool,
 } from '../services/offlineCache.ts';
 import type { SchoolSummary, UserProfile } from '../types/api.ts';
+import { detectLocalSchools } from './localSchoolDetection.ts';
 
 export interface LocalSchoolPublic {
   id: number;
@@ -66,6 +67,7 @@ interface AuthContextValue {
   loading: boolean;
   authError: string | null;
   authMode: AuthModeState;
+  refreshAuthMode: () => Promise<void>;
   isLocalSession: boolean;
   isSchoolSession: boolean;
   registerSchool: (payload: RegisterSchoolInput) => Promise<void>;
@@ -156,30 +158,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (isDesktop()) {
         await initBackendBaseUrl();
       }
-      const [modeRes, schoolsStatusRes] = await Promise.all([
-        apiFetch<{
+      const schools = await detectLocalSchools<LocalSchoolPublic>(
+        () => apiFetch<unknown>('/schools/local-status')
+      );
+      const modeRes = await apiFetch<{
           openTestAccess: boolean;
           localSinglePcMode: boolean;
           multiSchoolEnabled?: boolean;
-        }>('/auth/mode'),
-        apiFetch<{ hasSchool: boolean; schools: LocalSchoolPublic[] }>('/schools/local-status').catch(
-          () => ({ hasSchool: false, schools: [] })
-        ),
-      ]);
-      setRegisteredSchools(Array.isArray(schoolsStatusRes.schools) ? schoolsStatusRes.schools : []);
+        }>('/auth/mode').catch(() => null);
+      setRegisteredSchools(schools);
+      setAuthError(null);
       setAuthMode({
-        openTestAccess: Boolean(modeRes.openTestAccess),
+        openTestAccess: Boolean(modeRes?.openTestAccess),
         localSinglePcMode: false,
         needsLocalSetup: false,
         multiSchoolEnabled: false,
         ready: true,
       });
     } catch {
+      setAuthError(
+        'Impossible de vérifier si une école est déjà enregistrée. Vérifiez que le serveur local est démarré, puis réessayez.'
+      );
       setAuthMode((prev) => ({
         ...prev,
         multiSchoolEnabled: false,
         localSinglePcMode: prev.localSinglePcMode || isDesktop(),
-        ready: true,
+        ready: false,
       }));
     }
   }, []);
@@ -404,6 +408,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         loading,
         authError,
         authMode,
+        refreshAuthMode,
         isLocalSession,
         isSchoolSession,
         registerSchool,
