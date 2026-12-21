@@ -185,7 +185,7 @@ export function LoginPage() {
               Gestion scolaire locale
             </p>
             <h1 className="mt-3 font-display text-3xl xl:text-[38px] font-bold text-white leading-[1.12] [text-wrap:balance]">
-              Votre établissement, vos bulletins et vos données stockés localement sur ce poste.
+              Votre établissement, vos bulletins et vos données centralisés sur le serveur local de l’école.
             </h1>
             <p className="mt-4 text-sm xl:text-[15px] text-slate-300 leading-relaxed max-w-lg">
               Une fois l’école enregistrée sur cet ordinateur, chaque membre du personnel se
@@ -271,7 +271,7 @@ export function LoginPage() {
                         {activeSchool.name}
                       </p>
                       <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                        Établissement enregistré sur ce poste
+                        Installation initialisée sur le serveur
                       </p>
                     </div>
                   </div>
