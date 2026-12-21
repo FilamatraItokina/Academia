@@ -1,4 +1,3 @@
-import { auth } from '../../lib/firebase.ts';
 import {
   getResolvedApiBaseUrl,
   getSecureToken,
@@ -58,18 +57,8 @@ export async function loadPersistedSessionToken(): Promise<string | null> {
 }
 
 export async function getAccessToken(): Promise<string | null> {
-  if (localAccessToken) {
-    return localAccessToken;
-  }
-  const currentUser = auth.currentUser;
-  if (!currentUser) {
-    return null;
-  }
-  try {
-    return await currentUser.getIdToken();
-  } catch {
-    return null;
-  }
+  // L'API accepte uniquement les sessions signées émises par le backend local.
+  return localAccessToken;
 }
 
 export function apiUrl(path: string): string {
