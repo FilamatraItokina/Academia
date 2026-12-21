@@ -14,7 +14,6 @@ import {
   getActiveCacheScopeKey,
   persistUserQueryCache,
 } from './client/services/offlineCache.ts';
-import { auth } from './lib/firebase.ts';
 import { AcademicYearsPage } from './client/features/academic-years/AcademicYearsPage.tsx';
 import { AttendancePage } from './client/features/attendance/AttendancePage.tsx';
 import { AuditLogsPage } from './client/features/audit/AuditLogsPage.tsx';
@@ -54,7 +53,7 @@ if (typeof window !== 'undefined') {
   let persistTimer: ReturnType<typeof setTimeout> | null = null;
   queryClient.getQueryCache().subscribe((event) => {
     if (event.type !== 'updated' || event.query.state.status !== 'success') return;
-    const activeScope = getActiveCacheScopeKey() ?? auth.currentUser?.uid;
+    const activeScope = getActiveCacheScopeKey();
     if (!activeScope) return;
     if (persistTimer) clearTimeout(persistTimer);
     persistTimer = setTimeout(() => {
