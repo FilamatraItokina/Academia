@@ -21,7 +21,9 @@ export async function handleIdempotency(
     return false;
   }
 
-  const schoolId = req.schoolId ?? 0;
+  const schoolId = 0;
+  const method = req.method.toUpperCase();
+  const requestPath = req.originalUrl.split('?')[0] ?? req.path;
   const userId = req.currentUser?.id ?? 0;
 
   try {
@@ -32,7 +34,9 @@ export async function handleIdempotency(
         and(
           eq(idempotencyKeys.key, rawKey),
           eq(idempotencyKeys.schoolId, schoolId),
-          eq(idempotencyKeys.userId, userId)
+          eq(idempotencyKeys.userId, userId),
+          eq(idempotencyKeys.method, method),
+          eq(idempotencyKeys.path, requestPath)
         )
       )
       .limit(1);
@@ -63,8 +67,8 @@ export async function handleIdempotency(
                 key: rawKey,
                 schoolId,
                 userId,
-                method: req.method.toUpperCase(),
-                path: req.originalUrl.split('?')[0] ?? req.path,
+                method,
+                path: requestPath,
                 statusCode: res.statusCode,
                 responseBody: serialized,
               })
