@@ -99,13 +99,6 @@ function saveLastScope(scopeKey: string | null): void {
   }
 }
 
-function readLastScope(): string | null {
-  try {
-    return localStorage.getItem(LAST_SCOPE_STORAGE_KEY);
-  } catch {
-    return null;
-  }
-}
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
