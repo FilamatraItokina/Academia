@@ -29,6 +29,7 @@ let serverModuleCache = null;
 let resolvedBackendUrl = '';
 let resolvedActivePort = 3000;
 let resolvedDbPath = '';
+let configuredDbPath = '';
 let resolvedDataDir = '';
 let isQuitting = false;
 let currentConfig = { ...DEFAULT_CONFIG };
@@ -333,12 +334,15 @@ async function startEmbeddedBackend(requestedPort, shareOnLan = false) {
   process.env.ACADEMIA_DESKTOP_ELECTRON = 'true';
   process.env.ACADEMIA_ELECTRON_EMBEDDED = 'true';
   process.env.LOCAL_SINGLE_PC_MODE = shareOnLan ? 'false' : 'true';
-  process.env.SQLITE_DB_PATH = resolvedDbPath;
+  process.env.SQLITE_DB_PATH = configuredDbPath || resolvedDbPath;
   process.env.ACADEMIA_MIGRATIONS_DIR = path.join(process.resourcesPath, 'drizzle');
 
   if (!serverModuleCache) {
     const serverBundlePath = path.resolve(__dirname, '..', 'dist-electron', 'server.mjs');
     serverModuleCache = await import(pathToFileURL(serverBundlePath).href);
+  }
+  if (typeof serverModuleCache.resolveSqliteDatabasePath === 'function') {
+    resolvedDbPath = serverModuleCache.resolveSqliteDatabasePath();
   }
 
   const distDir = path.join(process.resourcesPath, 'dist');
@@ -806,7 +810,8 @@ if (!hasSingleInstanceLock) {
   app.whenReady().then(async () => {
     resolvedDataDir = app.getPath('userData');
     await fs.mkdir(resolvedDataDir, { recursive: true });
-    resolvedDbPath = path.join(resolvedDataDir, 'academia.db');
+    configuredDbPath = path.join(resolvedDataDir, 'academia.db');
+    resolvedDbPath = configuredDbPath;
     await loadConfig();
     registerIpcHandlers();
 
