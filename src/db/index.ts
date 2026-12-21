@@ -19,6 +19,7 @@ interface SingleDatabaseContext {
 declare global {
   var _sqliteClient: Client | undefined;
   var _sqliteInitPromise: Promise<void> | undefined;
+  var _drizzleDb: AppDatabase | undefined;
   var _singleDatabaseContext: SingleDatabaseContext | undefined;
 }
 
@@ -94,8 +95,29 @@ export const createSqliteClient = (): Client => {
   return global._sqliteClient;
 };
 
-export const registrySqliteClient: Client = createSqliteClient();
-export const registryDb: AppDatabase = drizzle(registrySqliteClient, { schema });
+function createDrizzleDb(): AppDatabase {
+  if (!global._drizzleDb) {
+    global._drizzleDb = drizzle(createSqliteClient(), { schema });
+  }
+  return global._drizzleDb;
+}
+
+// Proxies dynamiques : les opérations de restauration peuvent remplacer proprement
+// la connexion après fermeture du fichier SQLite.
+export const registrySqliteClient: Client = new Proxy({} as Client, {
+  get(_target, property) {
+    const client = createSqliteClient();
+    const value = Reflect.get(client, property, client);
+    return typeof value === 'function' ? value.bind(client) : value;
+  },
+});
+export const registryDb: AppDatabase = new Proxy({} as AppDatabase, {
+  get(_target, property) {
+    const database = createDrizzleDb();
+    const value = Reflect.get(database, property, database);
+    return typeof value === 'function' ? value.bind(database) : value;
+  },
+});
 // Exports conservés pour éviter une rupture d'API interne pendant la migration du code métier.
 export const sqliteClient: Client = registrySqliteClient;
 export const db: AppDatabase = registryDb;
@@ -120,8 +142,8 @@ export async function getOrInitSchoolDatabase(schoolId: number): Promise<SingleD
     global._singleDatabaseContext = {
       schoolId: 1,
       dbPath: resolveSqliteDatabasePath(),
-      client: registrySqliteClient,
-      db: registryDb,
+      client: createSqliteClient(),
+      db: createDrizzleDb(),
     };
   }
   if (!global._singleDatabaseContext.initPromise) {
@@ -160,6 +182,7 @@ export async function closeDatabase(): Promise<void> {
     global._sqliteClient = undefined;
   }
   global._sqliteInitPromise = undefined;
+  global._drizzleDb = undefined;
   global._singleDatabaseContext = undefined;
 }
 
@@ -171,6 +194,7 @@ export async function resetActiveDatabaseConnection(): Promise<string> {
     global._sqliteClient = undefined;
   }
   global._sqliteInitPromise = undefined;
+  global._drizzleDb = undefined;
   global._singleDatabaseContext = undefined;
   return dbPath;
 }
