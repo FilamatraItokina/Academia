@@ -113,6 +113,7 @@ export interface AcademicYearStats {
 export interface AcademicYearItem {
   id: number;
   name: string;
+  slogan: string | null;
   startDate: string;
   endDate: string;
   status: AcademicYearStatus;
@@ -721,6 +722,7 @@ export interface ReportCardItem {
   isFinalTerm: boolean;
   academicYearId: number;
   academicYearName: string;
+  academicYearSlogan: string | null;
   academicYearStatus: AcademicYearStatus;
   generalAverage: number | null;
   classAverage: number | null;
@@ -1038,4 +1040,3 @@ export interface MyTimetableResponse {
   allocations: SubjectHoursAllocation[];
   totalPlannedHours: number;
 }
-

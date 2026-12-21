@@ -316,6 +316,14 @@ function buildHalfReportCardContent(
           alignment: AlignmentType.RIGHT,
           children: [compactText(`Année ${detail.academicYearName}`, 12, { color: 'CBD5E1' })],
         }),
+        ...(detail.academicYearSlogan
+          ? [
+              new Paragraph({
+                alignment: AlignmentType.RIGHT,
+                children: [compactText(detail.academicYearSlogan, 10, { color: 'E0E7FF', italics: true })],
+              }),
+            ]
+          : []),
       ],
     })
   );
@@ -731,6 +739,14 @@ function buildAnnualSummaryHalfContent(
           alignment: AlignmentType.RIGHT,
           children: [compactText(`Année ${detail.academicYearName}`, 12, { color: 'CBD5E1' })],
         }),
+        ...(detail.academicYearSlogan
+          ? [
+              new Paragraph({
+                alignment: AlignmentType.RIGHT,
+                children: [compactText(detail.academicYearSlogan, 10, { color: 'E0E7FF', italics: true })],
+              }),
+            ]
+          : []),
       ],
     })
   );

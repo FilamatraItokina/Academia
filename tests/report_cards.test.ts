@@ -43,6 +43,7 @@ const MOCK_DETAIL: ReportCardDetail = {
   isFinalTerm: false,
   academicYearId: 1,
   academicYearName: '2026-2027',
+  academicYearSlogan: 'Réussir ensemble',
   academicYearStatus: 'ACTIVE',
   generalAverage: 15.25,
   classAverage: 12.8,
@@ -832,6 +833,10 @@ describe('Bulletins scolaires — Cohortes niveau/série, Demi-A4 paysage & Bila
     expect(docXml).toContain('TITULAIRE DE CLASSE');
     expect(docXml).toContain('Mme Claire Bernard');
     expect(docXml).toContain('M. Henri Rakoto');
+    expect(docXml).toContain('Réussir ensemble');
     expect(docXml).not.toContain('ACA-SHOULD-NOT-APPEAR');
+
+    const annualDocx = await buildReportCardDocxBuffer(MOCK_FINAL_DETAIL, header);
+    expect(extractZipEntry(annualDocx, 'word/document.xml')).toContain('Réussir ensemble');
   });
 });

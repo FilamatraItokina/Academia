@@ -153,6 +153,7 @@ export const academicYears = sqliteTable(
   {
     id: integer('id').primaryKey({ autoIncrement: true }),
     name: text('name').notNull().unique(),
+    slogan: text('slogan'),
     startDate: text('start_date').notNull(),
     endDate: text('end_date').notNull(),
     status: text('status').notNull().default('DRAFT'), // DRAFT | ACTIVE | CLOSED
@@ -1211,4 +1212,3 @@ export const idempotencyKeys = sqliteTable(
     index('idempotency_keys_created_at_idx').on(table.createdAt),
   ]
 );
-

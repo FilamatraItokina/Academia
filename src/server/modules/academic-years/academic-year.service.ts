@@ -145,6 +145,7 @@ export async function createAcademicYear(
 
   const created = await repo.createAcademicYearWithTerms({
     name: input.name,
+    slogan: input.slogan ?? null,
     startDate: input.startDate,
     endDate: input.endDate,
     initialTerms,
@@ -385,6 +386,7 @@ export async function duplicateAcademicYear(
   const result = await repo.duplicateAcademicYearTransaction({
     sourceYearId,
     name: input.name,
+    slogan: input.slogan ?? null,
     startDate: input.startDate,
     endDate: input.endDate,
     initialTerms,

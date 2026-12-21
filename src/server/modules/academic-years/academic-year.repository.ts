@@ -124,6 +124,7 @@ async function hydrateAcademicYears(
     return {
       id: y.id,
       name: y.name,
+      slogan: y.slogan,
       startDate: y.startDate,
       endDate: y.endDate,
       status: y.status as AcademicYearStatus,
@@ -183,6 +184,7 @@ export async function findAcademicYearByName(name: string): Promise<AcademicYear
 
 export async function createAcademicYearWithTerms(input: {
   name: string;
+  slogan: string | null;
   startDate: string;
   endDate: string;
   initialTerms: Array<{
@@ -200,6 +202,7 @@ export async function createAcademicYearWithTerms(input: {
         .insert(academicYears)
         .values({
           name: input.name,
+          slogan: input.slogan,
           startDate: input.startDate,
           endDate: input.endDate,
           status: 'DRAFT',
@@ -234,13 +237,14 @@ export async function createAcademicYearWithTerms(input: {
 
 export async function updateAcademicYearRecord(
   id: number,
-  updates: { name?: string; startDate?: string; endDate?: string }
+  updates: { name?: string; slogan?: string | null; startDate?: string; endDate?: string }
 ): Promise<AcademicYearItem> {
   try {
     await db
       .update(academicYears)
       .set({
         ...(updates.name !== undefined ? { name: updates.name } : {}),
+        ...(updates.slogan !== undefined ? { slogan: updates.slogan } : {}),
         ...(updates.startDate !== undefined ? { startDate: updates.startDate } : {}),
         ...(updates.endDate !== undefined ? { endDate: updates.endDate } : {}),
         updatedAt: new Date(),
@@ -454,6 +458,7 @@ export async function deleteAcademicYearTransaction(id: number): Promise<void> {
 export async function duplicateAcademicYearTransaction(input: {
   sourceYearId: number;
   name: string;
+  slogan: string | null;
   startDate: string;
   endDate: string;
   initialTerms: Array<{
@@ -476,6 +481,7 @@ export async function duplicateAcademicYearTransaction(input: {
         .insert(academicYears)
         .values({
           name: input.name,
+          slogan: input.slogan,
           startDate: input.startDate,
           endDate: input.endDate,
           status: 'DRAFT',

@@ -25,6 +25,7 @@ export interface AcademicYearStats {
 export interface AcademicYearItem {
   id: number;
   name: string;
+  slogan: string | null;
   startDate: string;
   endDate: string;
   status: AcademicYearStatus;

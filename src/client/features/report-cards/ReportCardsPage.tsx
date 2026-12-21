@@ -1072,6 +1072,11 @@ function StaffReportCardsView() {
                 </p>
                 <p className="text-[11px] text-indigo-200">{detail.termName}</p>
                 <p className="text-[10px] text-slate-300">Année {detail.academicYearName}</p>
+                {detail.academicYearSlogan && (
+                  <p className="text-[10px] italic text-indigo-100 max-w-44 whitespace-normal">
+                    {detail.academicYearSlogan}
+                  </p>
+                )}
               </div>
             </div>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 -mt-3">

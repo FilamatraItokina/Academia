@@ -34,6 +34,7 @@ import type { AcademicYearItem, TermItem } from '../../types/api.ts';
 const yearFormSchema = z
   .object({
     name: z.string().trim().min(4, 'Libellé requis (ex: 2026-2027).').max(40),
+    slogan: z.string().trim().max(160, 'Le slogan doit faire au maximum 160 caractères.'),
     startDate: z.string().min(10, 'Date de début requise.'),
     endDate: z.string().min(10, 'Date de fin requise.'),
     autoGeneratePeriods: z.enum(['TRIMESTER', 'SEMESTER', 'BIMESTER', 'NONE']),
@@ -63,6 +64,7 @@ type TermFormValues = z.infer<typeof termFormSchema>;
 const duplicateFormSchema = z
   .object({
     name: z.string().trim().min(4, 'Libellé requis (ex: 2027-2028).').max(40),
+    slogan: z.string().trim().max(160, 'Le slogan doit faire au maximum 160 caractères.'),
     startDate: z.string().min(10, 'Date de rentrée requise.'),
     endDate: z.string().min(10, 'Date de fin requise.'),
     periodMode: z.enum(['COPY_SHIFTED', 'TRIMESTER', 'SEMESTER', 'BIMESTER', 'NONE']),
@@ -275,6 +277,7 @@ export function AcademicYearsPage() {
     resolver: zodResolver(yearFormSchema),
     defaultValues: {
       name: '2026-2027',
+      slogan: '',
       startDate: '2026-09-01',
       endDate: '2027-06-30',
       autoGeneratePeriods: 'TRIMESTER',
@@ -296,6 +299,7 @@ export function AcademicYearsPage() {
     resolver: zodResolver(duplicateFormSchema),
     defaultValues: {
       name: '',
+      slogan: '',
       startDate: '',
       endDate: '',
       periodMode: 'COPY_SHIFTED',
@@ -311,6 +315,7 @@ export function AcademicYearsPage() {
     const latestYear = yearsQuery.data?.items[0];
     yearForm.reset({
       name: latestYear ? suggestNextYearNameClient(latestYear.name) : '2026-2027',
+      slogan: '',
       startDate: latestYear ? shiftIsoDateClient(latestYear.startDate, 1) : '2026-09-01',
       endDate: latestYear ? shiftIsoDateClient(latestYear.endDate, 1) : '2027-06-30',
       autoGeneratePeriods: 'TRIMESTER',
@@ -322,6 +327,7 @@ export function AcademicYearsPage() {
     setEditingYear(year);
     yearForm.reset({
       name: year.name,
+      slogan: year.slogan ?? '',
       startDate: year.startDate,
       endDate: year.endDate,
       autoGeneratePeriods: 'NONE',
@@ -371,6 +377,7 @@ export function AcademicYearsPage() {
     setDuplicateSourceYear(year);
     duplicateForm.reset({
       name: suggestNextYearNameClient(year.name),
+      slogan: year.slogan ?? '',
       startDate: shiftIsoDateClient(year.startDate, 1),
       endDate: shiftIsoDateClient(year.endDate, 1),
       periodMode: year.terms.length > 0 ? 'COPY_SHIFTED' : 'TRIMESTER',
@@ -392,6 +399,7 @@ export function AcademicYearsPage() {
           method: 'PATCH',
           body: JSON.stringify({
             name: values.name,
+            slogan: values.slogan,
             startDate: values.startDate,
             endDate: values.endDate,
           }),
@@ -781,6 +789,12 @@ export function AcademicYearsPage() {
                         )}
                       </div>
 
+                      {year.slogan && (
+                        <p className="text-xs italic text-indigo-700 dark:text-indigo-300">
+                          {year.slogan}
+                        </p>
+                      )}
+
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-400 font-mono tabular-nums">
                         <span>
                           {formatDisplayDate(year.startDate)} → {formatDisplayDate(year.endDate)}
@@ -1097,6 +1111,24 @@ export function AcademicYearsPage() {
                 {yearForm.formState.errors.name && (
                   <p className="mt-1 text-xs text-red-700 dark:text-red-400">
                     {yearForm.formState.errors.name.message}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Slogan de l’année (facultatif)
+                </label>
+                <input
+                  type="text"
+                  maxLength={160}
+                  placeholder="Ex. : Ensemble vers la réussite"
+                  {...yearForm.register('slogan')}
+                  className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-[#161D29] text-slate-900 dark:text-slate-100 border border-[#DFDBD0] dark:border-[#252E3F] rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+                {yearForm.formState.errors.slogan && (
+                  <p className="mt-1 text-xs text-red-700 dark:text-red-400">
+                    {yearForm.formState.errors.slogan.message}
                   </p>
                 )}
               </div>
@@ -1516,6 +1548,24 @@ export function AcademicYearsPage() {
                 {duplicateForm.formState.errors.name && (
                   <p className="mt-1 text-xs text-red-700 dark:text-red-400">
                     {duplicateForm.formState.errors.name.message}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Slogan de la nouvelle année (facultatif)
+                </label>
+                <input
+                  type="text"
+                  maxLength={160}
+                  placeholder="Ex. : Ensemble vers la réussite"
+                  {...duplicateForm.register('slogan')}
+                  className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-[#161D29] text-slate-900 dark:text-slate-100 border border-[#DFDBD0] dark:border-[#252E3F] rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+                {duplicateForm.formState.errors.slogan && (
+                  <p className="mt-1 text-xs text-red-700 dark:text-red-400">
+                    {duplicateForm.formState.errors.slogan.message}
                   </p>
                 )}
               </div>
