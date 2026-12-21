@@ -43,8 +43,8 @@ function resolveMigrationsFolder(): string {
   return migrationsFolder;
 }
 
-/** Résout l'unique fichier SQLite de cette installation Academia. */
-export function resolveSqliteDatabasePath(): string {
+/** Chemin configuré par l'administrateur, avant détection d'une ancienne base école. */
+export function resolveConfiguredSqliteDatabasePath(): string {
   const raw =
     process.env.SQLITE_DB_PATH?.trim() ||
     process.env.DATABASE_URL?.trim() ||
@@ -57,6 +57,45 @@ export function resolveSqliteDatabasePath(): string {
     return path.isAbsolute(stripped) ? stripped : path.resolve(projectRoot, stripped);
   }
   return path.isAbsolute(raw) ? raw : path.resolve(projectRoot, raw);
+}
+
+/**
+ * Détecte l'ancienne base par établissement afin de ne pas rendre invisibles
+ * les données créées par les versions multi-écoles. Si plusieurs bases existent,
+ * l'administrateur doit choisir explicitement avec ACADEMIA_LEGACY_SCHOOL_ID.
+ */
+export function resolveSqliteDatabasePath(): string {
+  const configuredPath = resolveConfiguredSqliteDatabasePath();
+  if (configuredPath === ':memory:') return configuredPath;
+
+  const legacyDirectory = path.join(path.dirname(configuredPath), 'schools');
+  if (!fs.existsSync(legacyDirectory)) return configuredPath;
+
+  const legacyIds = fs.readdirSync(legacyDirectory)
+    .map((name) => /^school-(\\d+)\\.db$/.exec(name)?.[1])
+    .filter((value): value is string => Boolean(value))
+    .map(Number)
+    .sort((a, b) => a - b);
+
+  if (legacyIds.length === 0) return configuredPath;
+
+  const configuredId = process.env.ACADEMIA_LEGACY_SCHOOL_ID?.trim();
+  if (configuredId) {
+    const id = Number(configuredId);
+    if (!Number.isInteger(id) || !legacyIds.includes(id)) {
+      throw new Error(`ACADEMIA_LEGACY_SCHOOL_ID invalide. Bases disponibles : ${legacyIds.join(', ')}.`);
+    }
+    return path.join(legacyDirectory, `school-${id}.db`);
+  }
+
+  if (legacyIds.length > 1) {
+    throw new Error(
+      `Plusieurs anciennes bases d'établissement ont été détectées (${legacyIds.join(', ')}). ` +
+      'Définissez ACADEMIA_LEGACY_SCHOOL_ID après avoir choisi l’établissement à conserver.'
+    );
+  }
+
+  return path.join(legacyDirectory, `school-${legacyIds[0]}.db`);
 }
 
 /** Compatibilité temporaire : il n'existe plus de chemin par établissement. */
@@ -122,11 +161,67 @@ export const registryDb: AppDatabase = new Proxy({} as AppDatabase, {
 export const sqliteClient: Client = registrySqliteClient;
 export const db: AppDatabase = registryDb;
 
+async function migrateLegacySchoolMetadata(): Promise<void> {
+  const configuredPath = resolveConfiguredSqliteDatabasePath();
+  const activePath = resolveSqliteDatabasePath();
+  if (configuredPath === ':memory:' || configuredPath === activePath || !fs.existsSync(configuredPath)) {
+    return;
+  }
+
+  const activeSchoolIdMatch = /school-(\\d+)\\.db$/.exec(activePath);
+  const selectedSchoolId = Number(activeSchoolIdMatch?.[1] ?? 1);
+  const legacyRegistry = createClient({ url: resolveSqliteConnectionUrl(configuredPath) });
+  try {
+    const tableCheck = await legacyRegistry.execute(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'schools' LIMIT 1"
+    );
+    if (tableCheck.rows.length === 0) return;
+
+    const rows = await legacyRegistry.execute({
+      sql: 'SELECT * FROM schools WHERE id = ? LIMIT 1',
+      args: [selectedSchoolId],
+    });
+    if (rows.rows.length === 0) return;
+
+    const existing = await registrySqliteClient.execute('SELECT id FROM schools LIMIT 1');
+    if (existing.rows.length > 0) return;
+
+    const school = rows.rows[0] as Record<string, unknown>;
+    await registrySqliteClient.execute({
+      sql: `INSERT INTO schools (
+        id, name, normalized_name, password_hash, app_name, app_icon_url,
+        school_type, academic_system, grading_scale, currency, address, phone,
+        email, is_active, created_at, updated_at
+      ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      args: [
+        school.name,
+        school.normalized_name,
+        school.password_hash,
+        school.app_name,
+        school.app_icon_url,
+        school.school_type,
+        school.academic_system,
+        school.grading_scale,
+        school.currency,
+        school.address,
+        school.phone,
+        school.email,
+        school.is_active,
+        school.created_at,
+        school.updated_at,
+      ],
+    });
+  } finally {
+    legacyRegistry.close();
+  }
+}
+
 async function runMigrations(): Promise<void> {
   await registrySqliteClient.execute('PRAGMA foreign_keys = ON');
   await registrySqliteClient.execute('PRAGMA journal_mode = WAL');
   await registrySqliteClient.execute('PRAGMA busy_timeout = 5000');
   await migrate(registryDb, { migrationsFolder: resolveMigrationsFolder() });
+  await migrateLegacySchoolMetadata();
   await registrySqliteClient.execute('PRAGMA foreign_keys = ON');
   const violations = await registrySqliteClient.execute('PRAGMA foreign_key_check');
   if (violations.rows.length > 0) {
