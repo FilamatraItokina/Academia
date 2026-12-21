@@ -72,7 +72,7 @@ export function resolveSqliteDatabasePath(): string {
   if (!fs.existsSync(legacyDirectory)) return configuredPath;
 
   const legacyIds = fs.readdirSync(legacyDirectory)
-    .map((name) => /^school-(\\d+)\\.db$/.exec(name)?.[1])
+    .map((name) => /^school-(\d+)\.db$/.exec(name)?.[1])
     .filter((value): value is string => Boolean(value))
     .map(Number)
     .sort((a, b) => a - b);
@@ -168,7 +168,7 @@ async function migrateLegacySchoolMetadata(): Promise<void> {
     return;
   }
 
-  const activeSchoolIdMatch = /school-(\\d+)\\.db$/.exec(activePath);
+  const activeSchoolIdMatch = /school-(\d+)\.db$/.exec(activePath);
   const selectedSchoolId = Number(activeSchoolIdMatch?.[1] ?? 1);
   const legacyRegistry = createClient({ url: resolveSqliteConnectionUrl(configuredPath) });
   try {
