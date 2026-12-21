@@ -193,7 +193,9 @@ schoolsRouter.post('/register', async (req, res, next) => {
       })
       .returning();
 
-    const { user } = await runWithSchoolDatabase(schoolRow.id, async () => {
+    let createdAdminId: number | null = null;
+    try {
+      const { user } = await runWithSchoolDatabase(schoolRow.id, async () => {
       await ensureFoundationSeeded();
 
       const existingSettings = await db.select().from(schoolSettings).limit(1);
@@ -231,6 +233,7 @@ schoolsRouter.post('/register', async (req, res, next) => {
         lastName: data.adminLastName,
         passwordHash: adminPasswordHash,
       });
+      createdAdminId = createdUser.id;
 
       await recordAuditEvent({
         actorUserId: createdUser.id,
@@ -247,11 +250,18 @@ schoolsRouter.post('/register', async (req, res, next) => {
 
     const token = issueLocalSessionToken(user.id, user.email);
 
-    res.status(201).json({
-      token,
-      user,
-      school: toSchoolSummary(schoolRow),
-    });
+      res.status(201).json({
+        token,
+        user,
+        school: toSchoolSummary(schoolRow),
+      });
+    } catch (error) {
+      if (createdAdminId !== null) {
+        await db.delete(users).where(eq(users.id, createdAdminId)).catch(() => undefined);
+      }
+      await db.delete(schools).where(eq(schools.id, 1)).catch(() => undefined);
+      throw error;
+    }
   } catch (error) {
     next(error);
   }
