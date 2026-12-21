@@ -1,10 +1,7 @@
 import { eq } from 'drizzle-orm';
 import type { NextFunction, Request, Response } from 'express';
-import type { DecodedIdToken } from 'firebase-admin/auth';
-import { registryDb, runWithSchoolDatabase } from '../../db/index.ts';
+import { db } from '../../db/index.ts';
 import { schools } from '../../db/schema.ts';
-import { adminAuth } from '../../lib/firebase-admin.ts';
-import { recordAuditEvent } from '../modules/audit/audit.service.ts';
 import {
   isLocalSessionToken,
   isSchoolSessionToken,
@@ -15,13 +12,11 @@ import type { SchoolSummary } from '../modules/schools/school.routes.ts';
 import * as userRepo from '../modules/users/user.repository.ts';
 import type { UserWithRoles } from '../modules/users/user.types.ts';
 import { ForbiddenError, UnauthorizedError } from '../shared/errors.ts';
-import { isSafeHttpsImageUrl } from '../shared/sanitize.ts';
 import { handleIdempotency } from './idempotency.ts';
 
 declare global {
   namespace Express {
     interface Request {
-      firebaseUser?: DecodedIdToken;
       currentUser?: UserWithRoles;
       schoolId?: number;
       currentSchool?: SchoolSummary;
@@ -45,24 +40,34 @@ export async function requireAuth(
       throw new UnauthorizedError('Jeton d’authentification invalide.');
     }
 
-    // Multi-school session token: strictly isolates the entire request into schoolId's DB
+    // Les anciennes sessions school.* restent temporairement lisibles, mais
+    // toutes les données sont désormais dans l'unique base SQLite locale.
     if (isSchoolSessionToken(token)) {
-      const schoolPayload = verifySchoolSessionToken(token);
-      if (!schoolPayload) {
+      const payload = verifySchoolSessionToken(token);
+      if (!payload) {
         throw new UnauthorizedError('Session expirée ou jeton invalide.');
       }
 
-      const [schoolRow] = await registryDb
+      const [schoolRow] = await db
         .select()
         .from(schools)
-        .where(eq(schools.id, schoolPayload.schoolId))
+        .where(eq(schools.id, payload.schoolId))
         .limit(1);
 
       if (!schoolRow || !schoolRow.isActive) {
         throw new ForbiddenError('Établissement introuvable ou désactivé.');
       }
 
-      const schoolSummary: SchoolSummary = {
+      const user = await userRepo.findUserById(payload.userId);
+      if (!user || user.email.toLowerCase() !== payload.email) {
+        throw new UnauthorizedError('Compte utilisateur introuvable.');
+      }
+      if (!user.isActive) {
+        throw new ForbiddenError('Ce compte utilisateur est désactivé.');
+      }
+
+      req.schoolId = schoolRow.id;
+      req.currentSchool = {
         id: schoolRow.id,
         name: schoolRow.name,
         appName: schoolRow.appName || schoolRow.name,
@@ -78,109 +83,30 @@ export async function requireAuth(
         createdAt: schoolRow.createdAt,
         updatedAt: schoolRow.updatedAt,
       };
-
-      await runWithSchoolDatabase(schoolRow.id, async () => {
-        const schoolUser = await userRepo.findUserById(schoolPayload.userId);
-        if (!schoolUser || schoolUser.email.toLowerCase() !== schoolPayload.email) {
-          next(new UnauthorizedError('Compte utilisateur introuvable pour cette école.'));
-          return;
-        }
-        if (!schoolUser.isActive) {
-          next(
-            new ForbiddenError(
-              'Ce compte est désactivé ou en attente d’activation par un administrateur.'
-            )
-          );
-          return;
-        }
-
-        req.schoolId = schoolRow.id;
-        req.currentSchool = schoolSummary;
-        req.currentUser = schoolUser;
-
-        const replayed = await handleIdempotency(req, res, next);
-        if (!replayed) {
-          next();
-        }
-      });
-      return;
-    }
-
-    if (process.env.LOCAL_SINGLE_PC_MODE === 'true' && isLocalSessionToken(token)) {
-      const localPayload = verifyLocalSessionToken(token);
-      if (!localPayload) {
-        throw new UnauthorizedError('Session locale expirée ou jeton invalide.');
+      req.currentUser = user;
+    } else if (isLocalSessionToken(token)) {
+      // L'authentification locale est le mécanisme standard, pas un mode optionnel.
+      const payload = verifyLocalSessionToken(token);
+      if (!payload) {
+        throw new UnauthorizedError('Session expirée ou jeton invalide.');
       }
 
-      const localUser = await userRepo.findUserById(localPayload.userId);
-      if (!localUser || localUser.email.toLowerCase() !== localPayload.email) {
-        throw new UnauthorizedError('Compte local introuvable ou invalide.');
+      const user = await userRepo.findUserById(payload.userId);
+      if (!user || user.email.toLowerCase() !== payload.email) {
+        throw new UnauthorizedError('Compte utilisateur introuvable ou invalide.');
       }
-      if (!localUser.isActive) {
-        throw new ForbiddenError(
-          'Ce compte est désactivé ou en attente d’activation par un administrateur.'
-        );
+      if (!user.isActive) {
+        throw new ForbiddenError('Ce compte utilisateur est désactivé.');
       }
-
-      req.currentUser = localUser;
-      const replayed = await handleIdempotency(req, res, next);
-      if (!replayed) {
-        next();
-      }
-      return;
-    }
-
-    if (!adminAuth) {
-      throw new UnauthorizedError('Authentification distante indisponible en mode hors ligne.');
-    }
-
-    let decoded: DecodedIdToken;
-    try {
-      decoded = await adminAuth.verifyIdToken(token);
-    } catch {
-      throw new UnauthorizedError('Session expirée ou jeton invalide.');
-    }
-
-    if (!decoded.email || decoded.email_verified !== true) {
+      req.currentUser = user;
+    } else {
       throw new UnauthorizedError(
-        'Le compte authentifié doit disposer d’une adresse e-mail vérifiée.'
+        'Jeton invalide. Academia utilise exclusivement les comptes locaux de cette installation.'
       );
     }
 
-    const safeAvatarUrl =
-      decoded.picture && isSafeHttpsImageUrl(decoded.picture) ? decoded.picture : undefined;
-
-    const { user, isNewBootstrapUser } = await userRepo.syncFirebaseUser({
-      uid: decoded.uid,
-      email: decoded.email,
-      displayName: decoded.name,
-      avatarUrl: safeAvatarUrl,
-    });
-
-    if (isNewBootstrapUser) {
-      await recordAuditEvent({
-        actorUserId: user.id,
-        actorEmail: user.email,
-        action: 'BOOTSTRAP_ROLE_ASSIGNED',
-        entityType: 'user',
-        entityId: user.id,
-        details: { email: user.email, roleCodes: user.roles.map((role) => role.code) },
-        ipAddress: req.ip,
-      });
-    }
-
-    if (!user.isActive) {
-      throw new ForbiddenError(
-        'Ce compte est désactivé ou en attente d’activation par un administrateur.'
-      );
-    }
-
-    req.firebaseUser = decoded;
-    req.currentUser = user;
     const replayed = await handleIdempotency(req, res, next);
-    if (!replayed) {
-      next();
-    }
+    if (!replayed) next();
   } catch (error) {
     next(error);
   }
