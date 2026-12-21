@@ -5,7 +5,6 @@ import { resolveSqliteDatabasePath } from '../../../db/index.ts';
 
 const SCRYPT_OPTIONS = { N: 16384, r: 8, p: 1 } as const;
 const LOCAL_TOKEN_PREFIX = 'local.';
-const SCHOOL_TOKEN_PREFIX = 'school.';
 const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60;
 
 let cachedProcessSecret: Buffer | null = null;
@@ -74,8 +73,6 @@ export function verifyLocalPassword(password: string, storedHash: string): boole
 export interface LocalSessionPayload {
   sub: number;
   email: string;
-  schoolId?: number;
-  schoolName?: string;
   iat: number;
   exp: number;
 }
@@ -142,59 +139,7 @@ export function issueLocalSessionToken(userId: number, email: string): string {
   });
 }
 
-export function issueSchoolSessionToken(params: {
-  userId: number;
-  email: string;
-  schoolId: number;
-  schoolName: string;
-}): string {
-  const now = Math.floor(Date.now() / 1000);
-  return signPayload(SCHOOL_TOKEN_PREFIX, {
-    sub: params.userId,
-    email: params.email.trim().toLowerCase(),
-    schoolId: params.schoolId,
-    schoolName: params.schoolName,
-    iat: now,
-    exp: now + SESSION_TTL_SECONDS,
-  });
-}
-
 export function isLocalSessionToken(token: string): boolean {
   return token.startsWith(LOCAL_TOKEN_PREFIX);
 }
 
-export function isSchoolSessionToken(token: string): boolean {
-  return token.startsWith(SCHOOL_TOKEN_PREFIX);
-}
-
-export function verifyLocalSessionToken(token: string): { userId: number; email: string } | null {
-  const parsed = verifyPrefixedToken(LOCAL_TOKEN_PREFIX, token);
-  if (!parsed) return null;
-  return {
-    userId: parsed.sub,
-    email: parsed.email.toLowerCase(),
-  };
-}
-
-export function verifySchoolSessionToken(token: string): {
-  userId: number;
-  email: string;
-  schoolId: number;
-  schoolName: string;
-} | null {
-  const parsed = verifyPrefixedToken(SCHOOL_TOKEN_PREFIX, token);
-  if (
-    !parsed ||
-    typeof parsed.schoolId !== 'number' ||
-    !Number.isInteger(parsed.schoolId) ||
-    parsed.schoolId <= 0
-  ) {
-    return null;
-  }
-  return {
-    userId: parsed.sub,
-    email: parsed.email.toLowerCase(),
-    schoolId: parsed.schoolId,
-    schoolName: typeof parsed.schoolName === 'string' ? parsed.schoolName : '',
-  };
-}
