@@ -126,7 +126,6 @@ schoolsRouter.get('/local-status', async (_req, res, next) => {
         isActive: schools.isActive,
       })
       .from(schools)
-      .where(eq(schools.isActive, true))
       .orderBy(asc(schools.id));
 
     const publicSchools = rows.map((row) => ({
