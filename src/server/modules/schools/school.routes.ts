@@ -2,7 +2,7 @@ import { asc, eq } from 'drizzle-orm';
 import { randomBytes } from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
-import { db, registryDb, runWithSchoolDatabase } from '../../../db/index.ts';
+import { db, runWithSchoolDatabase } from '../../../db/index.ts';
 import { roles, schools, schoolSettings, userRoles, users } from '../../../db/schema.ts';
 import { ensureFoundationSeeded, ROLE_CODES } from '../../config/rbac.ts';
 import { requireAuth, requirePermission } from '../../middleware/auth.ts';
@@ -15,7 +15,7 @@ import {
 import { recordAuditEvent } from '../audit/audit.service.ts';
 import {
   hashLocalPassword,
-  issueSchoolSessionToken,
+  issueLocalSessionToken,
   verifyLocalPassword,
 } from '../auth/local-auth.ts';
 import * as userRepo from '../users/user.repository.ts';
@@ -116,7 +116,7 @@ export const schoolsRouter = Router();
 
 schoolsRouter.get('/local-status', async (_req, res, next) => {
   try {
-    const rows = await registryDb
+    const rows = await db
       .select({
         id: schools.id,
         name: schools.name,
@@ -157,7 +157,7 @@ schoolsRouter.post('/register', async (req, res, next) => {
     const displayName = data.name.trim().replace(/\s+/g, ' ');
     const normalizedName = normalizeSchoolName(displayName);
 
-    const existing = await registryDb
+    const existing = await db
       .select({ id: schools.id })
       .from(schools)
       .limit(1);
@@ -171,8 +171,9 @@ schoolsRouter.post('/register', async (req, res, next) => {
     // Le schéma historique exige encore password_hash ; il reçoit un secret aléatoire
     // inutilisable comme mot de passe partagé et qui n'est jamais exposé à l'API.
     const passwordHash = hashLocalPassword(randomBytes(32).toString('hex'));
+    const adminPasswordHash = hashLocalPassword(data.password);
     const resolvedAppName = data.appName.trim().replace(/\s+/g, ' ') || displayName;
-    const [schoolRow] = await registryDb
+    const [schoolRow] = await db
       .insert(schools)
       .values({
         id: 1,
@@ -228,7 +229,7 @@ schoolsRouter.post('/register', async (req, res, next) => {
         email: data.adminEmail,
         firstName: data.adminFirstName,
         lastName: data.adminLastName,
-        passwordHash,
+        passwordHash: adminPasswordHash,
       });
 
       await recordAuditEvent({
@@ -244,12 +245,7 @@ schoolsRouter.post('/register', async (req, res, next) => {
       return { user: createdUser };
     });
 
-    const token = issueSchoolSessionToken({
-      userId: user.id,
-      email: user.email,
-      schoolId: schoolRow.id,
-      schoolName: schoolRow.name,
-    });
+    const token = issueLocalSessionToken(user.id, user.email);
 
     res.status(201).json({
       token,
@@ -267,86 +263,48 @@ schoolsRouter.post('/login-user', async (req, res, next) => {
     if (!parsed.success) {
       throw new ValidationError('Identifiants invalides.', parsed.error.flatten());
     }
-
-    const [schoolRow] = await registryDb
-      .select()
-      .from(schools)
-      .where(eq(schools.isActive, true))
-      .orderBy(asc(schools.id))
-      .limit(1);
-    if (!schoolRow) {
-      throw new UnauthorizedError('Aucun établissement inscrit sur cet ordinateur.');
+    const [schoolRow] = await db.select().from(schools).where(eq(schools.id, 1)).limit(1);
+    if (!schoolRow || !schoolRow.isActive) {
+      throw new UnauthorizedError('Installation Academia non initialisée.');
     }
-    if (!schoolRow.isActive) {
-      throw new ForbiddenError('Cet établissement est temporairement désactivé.');
+    await ensureFoundationSeeded();
+    const match = await userRepo.findLocalCredentialByEmail(parsed.data.email);
+    if (!match || !verifyLocalPassword(parsed.data.password, match.passwordHash)) {
+      throw new UnauthorizedError('Adresse e-mail ou mot de passe incorrect.');
     }
-
+    if (!match.user.isActive) {
+      throw new ForbiddenError('Ce compte utilisateur est désactivé. Contactez la direction.');
+    }
     const staffRoleCodes = new Set<string>(Object.values(ROLE_CODES));
-    const user = await runWithSchoolDatabase(schoolRow.id, async () => {
-      await ensureFoundationSeeded();
-
-      const match = await userRepo.findLocalCredentialByEmail(parsed.data.email);
-      if (!match || !verifyLocalPassword(parsed.data.password, match.passwordHash)) {
-        throw new UnauthorizedError('Adresse e-mail ou mot de passe incorrect.');
-      }
-
-      if (!match.user.isActive) {
-        throw new ForbiddenError('Ce compte utilisateur est désactivé. Contactez la direction.');
-      }
-
-      const hasStaffRole = match.user.roles.some((r) => staffRoleCodes.has(r.code));
-      if (!hasStaffRole) {
-        throw new ForbiddenError('Ce compte ne dispose d’aucun rôle du personnel actif.');
-      }
-
-      await userRepo.recordUserLoginTimestamp(match.user.id);
-      const hydrated = (await userRepo.findUserById(match.user.id)) ?? match.user;
-
-      await recordAuditEvent({
-        actorUserId: hydrated.id,
-        actorEmail: hydrated.email,
-        action: 'AUTH_LOGIN',
-        entityType: 'user',
-        entityId: hydrated.id,
-        details: {
-          schoolName: schoolRow.name,
-          mode: 'local_user_password',
-          roles: hydrated.roles.map((r) => r.code),
-        },
-        ipAddress: req.ip,
-      });
-
-      return hydrated;
-    });
-
-    const token = issueSchoolSessionToken({
-      userId: user.id,
-      email: user.email,
-      schoolId: schoolRow.id,
-      schoolName: schoolRow.name,
-    });
-
-    res.json({
-      token,
-      user,
-      school: toSchoolSummary(schoolRow),
-    });
-  } catch (error) {
-    next(error);
-  }
-});
-
-schoolsRouter.get('/current', requireAuth, async (req, res, next) => {
-  try {
-    if (!req.currentSchool) {
-      res.json({ school: null });
-      return;
+    if (!match.user.roles.some((role) => staffRoleCodes.has(role.code))) {
+      throw new ForbiddenError('Ce compte ne dispose d’aucun rôle du personnel actif.');
     }
-    res.json({ school: req.currentSchool });
+    await userRepo.recordUserLoginTimestamp(match.user.id);
+    const user = (await userRepo.findUserById(match.user.id)) ?? match.user;
+    await recordAuditEvent({
+      actorUserId: user.id,
+      actorEmail: user.email,
+      action: 'AUTH_LOGIN',
+      entityType: 'user',
+      entityId: user.id,
+      details: { mode: 'local_user_password', roles: user.roles.map((role) => role.code) },
+      ipAddress: req.ip,
+    });
+    res.json({ token: issueLocalSessionToken(user.id, user.email), user, school: toSchoolSummary(schoolRow) });
   } catch (error) {
     next(error);
   }
 });
+
+schoolsRouter.get('/current', requireAuth, async (_req, res, next) => {
+  try {
+    const [schoolRow] = await db.select().from(schools).where(eq(schools.id, 1)).limit(1);
+    res.json({ school: schoolRow ? toSchoolSummary(schoolRow) : null });
+  } catch (error) {
+    next(error);
+  }
+});
+
 
 schoolsRouter.patch(
   '/branding',
@@ -354,18 +312,15 @@ schoolsRouter.patch(
   requirePermission('settings:manage'),
   async (req, res, next) => {
     try {
-      if (!req.schoolId) {
-        throw new ValidationError('Aucune session d’établissement active.');
-      }
       const parsed = updateBrandingSchema.safeParse(req.body);
       if (!parsed.success) {
         throw new ValidationError('Identité visuelle invalide.', parsed.error.flatten());
       }
 
-      const [existing] = await registryDb
+      const [existing] = await db
         .select()
         .from(schools)
-        .where(eq(schools.id, req.schoolId))
+        .where(eq(schools.id, 1))
         .limit(1);
 
       if (!existing) {
@@ -376,7 +331,7 @@ schoolsRouter.patch(
         parsed.data.appName.trim().replace(/\s+/g, ' ') || existing.name;
       const nextAppIconUrl = parsed.data.appIconUrl.trim();
 
-      const [updated] = await registryDb
+      const [updated] = await db
         .update(schools)
         .set({
           appName: nextAppName,
