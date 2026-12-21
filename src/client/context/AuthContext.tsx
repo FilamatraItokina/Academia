@@ -14,7 +14,6 @@ import {
   ApiClientError,
   getLocalAccessToken,
   persistSessionToken,
-  setLocalAccessToken,
 } from '../services/apiClient.ts';
 import {
   clearUserOfflineCaches,
@@ -73,13 +72,6 @@ interface AuthContextValue {
   updateSchoolBranding: (payload: { appName: string; appIconUrl: string }) => Promise<SchoolSummary>;
   signInSchoolUser: (email: string, password: string) => Promise<void>;
   switchSchool: () => Promise<void>;
-  signInWithLocalPassword: (email: string, password: string) => Promise<void>;
-  setupLocalAdmin: (payload: {
-    email: string;
-    firstName: string;
-    lastName: string;
-    password: string;
-  }) => Promise<void>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
   hasPermission: (code: string) => boolean;
@@ -164,15 +156,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (isDesktop()) {
         await initBackendBaseUrl();
       }
-      const [modeRes, localRes, schoolsStatusRes] = await Promise.all([
+      const [modeRes, schoolsStatusRes] = await Promise.all([
         apiFetch<{
           openTestAccess: boolean;
           localSinglePcMode: boolean;
           multiSchoolEnabled?: boolean;
         }>('/auth/mode'),
-        apiFetch<{ localSinglePcMode: boolean; needsSetup: boolean }>('/auth/local-status').catch(
-          () => ({ localSinglePcMode: false, needsSetup: false })
-        ),
         apiFetch<{ hasSchool: boolean; schools: LocalSchoolPublic[] }>('/schools/local-status').catch(
           () => ({ hasSchool: false, schools: [] })
         ),
@@ -180,8 +169,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setRegisteredSchools(Array.isArray(schoolsStatusRes.schools) ? schoolsStatusRes.schools : []);
       setAuthMode({
         openTestAccess: Boolean(modeRes.openTestAccess),
-        localSinglePcMode: Boolean(modeRes.localSinglePcMode || localRes.localSinglePcMode),
-        needsLocalSetup: Boolean(localRes.needsSetup),
+        localSinglePcMode: false,
+        needsLocalSetup: false,
         multiSchoolEnabled: false,
         ready: true,
       });
@@ -218,7 +207,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setProfile(null);
         setSchool(null);
         setAuthError(err.message);
-        if (getLocalAccessToken()?.startsWith('school.')) {
+        if (getLocalAccessToken()) {
           await persistSessionToken(null);
           setIsSchoolSession(false);
           saveLastScope(null);
@@ -364,82 +353,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [establishSchoolSession]
   );
 
-  const establishLocalSession = useCallback(
-    async (token: string, user: UserProfile) => {
-      setLocalAccessToken(token);
-      setIsLocalSession(true);
-      setIsSchoolSession(false);
-      setSchool(null);
-      const localUid = `local:${user.id}`;
-      activeUidRef.current = localUid;
-      setActiveCacheScopeKey(localUid);
-      hydrateUserQueryCache(queryClient, localUid);
-      writeCachedProfile(localUid, user);
-      setProfile(user);
-      setAuthError(null);
-      setAuthMode((prev) => ({
-        ...prev,
-        localSinglePcMode: true,
-        needsLocalSetup: false,
-        ready: true,
-      }));
-    },
-    [queryClient]
-  );
-
-  const setupLocalAdmin = useCallback(
-    async (payload: {
-      email: string;
-      firstName: string;
-      lastName: string;
-      password: string;
-    }) => {
-      setAuthError(null);
-      setLoading(true);
-      try {
-        const res = await apiFetch<{ token: string; user: UserProfile }>('/auth/local-setup', {
-          method: 'POST',
-          body: JSON.stringify(payload),
-        });
-        await establishLocalSession(res.token, res.user);
-      } catch (err) {
-        setAuthError(
-          err instanceof ApiClientError
-            ? err.message
-            : 'Impossible de créer le compte administrateur local.'
-        );
-        throw err;
-      } finally {
-        setLoading(false);
-      }
-    },
-    [establishLocalSession]
-  );
-
-  const signInWithLocalPassword = useCallback(
-    async (email: string, password: string) => {
-      setAuthError(null);
-      setLoading(true);
-      try {
-        const res = await apiFetch<{ token: string; user: UserProfile }>('/auth/local-login', {
-          method: 'POST',
-          body: JSON.stringify({ email, password }),
-        });
-        await establishLocalSession(res.token, res.user);
-      } catch (err) {
-        setAuthError(
-          err instanceof ApiClientError
-            ? err.message
-            : 'Connexion locale impossible. Vérifiez vos identifiants.'
-        );
-        throw err;
-      } finally {
-        setLoading(false);
-      }
-    },
-    [establishLocalSession]
-  );
-
   const switchSchool = useCallback(async () => {
     await persistSessionToken(null);
     saveLastScope(null);
@@ -497,8 +410,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         updateSchoolBranding,
         signInSchoolUser,
         switchSchool,
-        signInWithLocalPassword,
-        setupLocalAdmin,
         signOut,
         refreshProfile: () => loadBackendProfile(activeUidRef.current),
         hasPermission,
