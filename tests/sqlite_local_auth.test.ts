@@ -10,7 +10,8 @@ describe('SQLite Mono-School Authentication & Route Security Flow', () => {
   let server: http.Server;
   let baseUrl: string;
   let closeDbFn: (() => Promise<void>) | undefined;
-  let clearLoginAttemptsFn: (() => void) | undefined;
+  let clearLoginAttemptsFn: (() => Promise<void>) | undefined;
+  let clearRevokedJtisFn: (() => void) | undefined;
   const previousEnv = {
     SQLITE_DB_PATH: process.env.SQLITE_DB_PATH,
     ACADEMIA_DESKTOP_ELECTRON: process.env.ACADEMIA_DESKTOP_ELECTRON,
@@ -25,12 +26,14 @@ describe('SQLite Mono-School Authentication & Route Security Flow', () => {
     const { ensureFoundationSeeded } = await import('../src/server/config/rbac.ts');
     const { createApiApp } = await import('../src/server/app.ts');
     const { clearLoginAttemptsForTest } = await import('../src/server/modules/schools/school.routes.ts');
+    const { clearRevokedJtisForTest } = await import('../src/server/modules/auth/local-auth.ts');
 
     closeDbFn = closeDatabase;
     clearLoginAttemptsFn = clearLoginAttemptsForTest;
-    clearLoginAttemptsFn();
+    clearRevokedJtisFn = clearRevokedJtisForTest;
     await initializeSqliteDatabase();
     await ensureFoundationSeeded();
+    await clearLoginAttemptsFn();
 
     const app = createApiApp();
     server = http.createServer(app);
@@ -87,6 +90,20 @@ describe('SQLite Mono-School Authentication & Route Security Flow', () => {
     });
     expect(weakSetup.status).toBe(400);
 
+    // Common offline password rejected on initial registration
+    const commonSetup = await fetch(`${baseUrl}/api/v1/schools/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Lycée Test Sécurité',
+        adminFirstName: 'Marc',
+        adminLastName: 'Lefèvre',
+        adminEmail: 'directeur@ecole.local',
+        password: 'Academia2026',
+      }),
+    });
+    expect(commonSetup.status).toBe(400);
+
     // Valid initial registration succeeds
     const setupRes = await fetch(`${baseUrl}/api/v1/schools/register`, {
       method: 'POST',
@@ -96,7 +113,7 @@ describe('SQLite Mono-School Authentication & Route Security Flow', () => {
         adminFirstName: 'Marc',
         adminLastName: 'Lefèvre',
         adminEmail: 'directeur@ecole.local',
-        password: 'MotDePasseSolide!2026',
+        password: 'CampusSecure#2026',
       }),
     });
     expect(setupRes.status).toBe(201);
@@ -200,6 +217,44 @@ describe('SQLite Mono-School Authentication & Route Security Flow', () => {
     });
     expect(forbiddenRcPatch.status).toBe(403);
 
+    // Role change revokes active session of affected user
+    const secretaryCreatedBody = (await createSecretaryRes.json()) as { id?: number; user?: { id: number } };
+    const secretaryUserId = secretaryCreatedBody.id ?? secretaryCreatedBody.user?.id;
+    expect(secretaryUserId).toBeGreaterThan(0);
+    const roleChangeRes = await fetch(`${baseUrl}/api/v1/users/${secretaryUserId}`, {
+      method: 'PATCH',
+      headers: {
+        Authorization: `Bearer ${setupBody.token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ roleCodes: ['SUPERVISOR'] }),
+    });
+    expect(roleChangeRes.status).toBe(200);
+    const secretaryAfterRoleChange = await fetch(`${baseUrl}/api/v1/auth/me`, {
+      headers: { Authorization: `Bearer ${secretaryToken}` },
+    });
+    expect(secretaryAfterRoleChange.status).toBe(401);
+
+    // Account deactivation revokes active session
+    const deactivateRes = await fetch(`${baseUrl}/api/v1/users/${secretaryUserId}`, {
+      method: 'PATCH',
+      headers: {
+        Authorization: `Bearer ${setupBody.token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ isActive: false }),
+    });
+    expect(deactivateRes.status).toBe(200);
+    const deactivatedLogin = await fetch(`${baseUrl}/api/v1/schools/login-user`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'secretariat@ecole.local',
+        password: 'SecretaryPassword2026',
+      }),
+    });
+    expect(deactivatedLogin.status).toBe(401);
+
     // Change password invalidates old token and returns a valid rotated token
     const oldAdminToken = setupBody.token;
     const changePwdRes = await fetch(`${baseUrl}/api/v1/auth/change-password`, {
@@ -209,8 +264,8 @@ describe('SQLite Mono-School Authentication & Route Security Flow', () => {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        currentPassword: 'MotDePasseSolide!2026',
-        newPassword: 'NouveauPassword!2027',
+        currentPassword: 'CampusSecure#2026',
+        newPassword: 'SalleDesProfs!2027',
       }),
     });
     expect(changePwdRes.status).toBe(200);
@@ -226,19 +281,22 @@ describe('SQLite Mono-School Authentication & Route Security Flow', () => {
     });
     expect(newTokenCheck.status).toBe(200);
 
-    // Logout revokes the active token server-side
+    // Logout revokes the active token server-side AND persists across memory clear (simulated restart)
     const logoutRes = await fetch(`${baseUrl}/api/v1/auth/logout`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${newAdminToken}` },
     });
     expect(logoutRes.status).toBe(204);
 
+    // Simulate server restart by clearing in-memory revoked JTI cache
+    clearRevokedJtisFn?.();
+
     const afterLogoutCheck = await fetch(`${baseUrl}/api/v1/auth/me`, {
       headers: { Authorization: `Bearer ${newAdminToken}` },
     });
     expect(afterLogoutCheck.status).toBe(401);
 
-    // Brute-force lockout after 5 failed login attempts
+    // Brute-force lockout after 5 failed login attempts (persisted in SQLite with progressive backoff)
     for (let i = 0; i < 5; i += 1) {
       const failRes = await fetch(`${baseUrl}/api/v1/schools/login-user`, {
         method: 'POST',
@@ -255,10 +313,10 @@ describe('SQLite Mono-School Authentication & Route Security Flow', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         email: 'directeur@ecole.local',
-        password: 'NouveauPassword!2027',
+        password: 'SalleDesProfs!2027',
       }),
     });
     expect(lockedRes.status).toBe(429);
-    clearLoginAttemptsFn?.();
+    await clearLoginAttemptsFn?.();
   });
 });

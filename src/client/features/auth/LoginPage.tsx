@@ -104,8 +104,8 @@ export function LoginPage() {
       setValidationError('Veuillez renseigner les informations du responsable principal.');
       return;
     }
-    if (regPassword.length < 8) {
-      setValidationError('Le mot de passe doit contenir au moins 8 caractères.');
+    if (regPassword.length < 10) {
+      setValidationError('Le mot de passe doit contenir au moins 10 caractères.');
       return;
     }
     if (regPassword !== regConfirmPassword) {
@@ -603,12 +603,12 @@ export function LoginPage() {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
                         <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                          Mot de passe (min. 8) *
+                          Mot de passe (min. 10) *
                         </label>
                         <input
                           type="password"
                           required
-                          minLength={8}
+                          minLength={10}
                           value={regPassword}
                           onChange={(e) => setRegPassword(e.target.value)}
                           className={INPUT_CLASS}
@@ -621,7 +621,7 @@ export function LoginPage() {
                         <input
                           type="password"
                           required
-                          minLength={8}
+                          minLength={10}
                           value={regConfirmPassword}
                           onChange={(e) => setRegConfirmPassword(e.target.value)}
                           className={INPUT_CLASS}

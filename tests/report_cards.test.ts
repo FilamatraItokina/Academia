@@ -15,7 +15,9 @@ import {
   buildQrVerificationText,
   computeVerificationSeal,
   generateVerificationCode,
+  parseQrVerificationText,
   verifySealConstantTime,
+  verifySealWithKeyRing,
 } from '../src/server/modules/report-cards/report-card.authenticity.ts';
 import type { ReportCardDetail } from '../src/server/modules/report-cards/report-card.types.ts';
 
@@ -58,6 +60,8 @@ const MOCK_DETAIL: ReportCardDetail = {
   verificationCode: null,
   verificationSeal: null,
   verificationQrText: null,
+  signatureVersion: 2,
+  signingKeyId: 'v2-primary',
   createdAt: '2026-12-19T10:00:00.000Z',
   updatedAt: '2026-12-20T10:00:00.000Z',
   subjects: [
@@ -443,9 +447,19 @@ describe('Bulletins scolaires — Cohortes niveau/série, Demi-A4 paysage & Bila
         { assessmentId: assessments[5].id, studentId: stL.id, score: '17' },
       ]);
 
+      const [adminUser] = await db
+        .insert(schema.users)
+        .values({
+          email: 'admin@test.local',
+          firstName: 'Admin',
+          lastName: 'Test',
+          isActive: true,
+        })
+        .returning();
+
       const actor = {
-        id: 1,
-        email: 'admin@test.local',
+        id: adminUser.id,
+        email: adminUser.email,
         roleCodes: ['ADMIN'],
         permissions: ['report_cards:manage', 'report_cards:read'],
       };
@@ -503,18 +517,19 @@ describe('Bulletins scolaires — Cohortes niveau/série, Demi-A4 paysage & Bila
     }
   });
 
-  it('generates unambiguous verification codes, deterministic HMAC seals, and offline QR summaries', () => {
+  it('generates high-entropy codes, full 256-bit HMAC-SHA256 seals, privacy-preserving QR payloads, and supports V1 compatibility & key rotation', () => {
     const seen = new Set<string>();
     for (let i = 0; i < 40; i += 1) {
       const code = generateVerificationCode('2026-2027');
-      expect(code).toMatch(/^ACA-2026-[A-HJ-NP-Z2-9]{6}-[A-HJ-NP-Z2-9]{4}$/);
+      expect(code).toMatch(/^ACA-2026-[A-HJ-NP-Z2-9]{8}-[A-HJ-NP-Z2-9]{6}$/);
       expect(code.slice(9)).not.toMatch(/[0OI1]/);
       seen.add(code);
     }
     expect(seen.size).toBe(40);
 
-    const secret = 'test-signing-secret-value-for-unit-tests';
-    const code = 'ACA-2026-K7M4XP-9Q2B';
+    const secret = 'test-signing-secret-value-for-unit-tests-256bit';
+    const rotatedSecret = 'new-rotated-signing-secret-value-for-unit-tests';
+    const code = 'ACA-2026-K7M4XP9A-9Q2B7C';
     const payload = {
       schoolName: 'Lycée Académia',
       academicYearName: '2026-2027',
@@ -533,6 +548,7 @@ describe('Bulletins scolaires — Cohortes niveau/série, Demi-A4 paysage & Bila
       validatedDate: '2026-12-20',
     };
 
+    // V2 full untruncated 256-bit HMAC-SHA256 (64 hex chars in 8 groups of 8)
     const seal1 = computeVerificationSeal(secret, code, payload);
     const seal2 = computeVerificationSeal(secret, code, payload);
     const tamperedSeal = computeVerificationSeal(secret, code, {
@@ -540,20 +556,38 @@ describe('Bulletins scolaires — Cohortes niveau/série, Demi-A4 paysage & Bila
       generalAverage: 18.5,
     });
 
-    expect(seal1).toMatch(/^([A-F0-9]{4}-){7}[A-F0-9]{4}$/);
+    expect(seal1).toMatch(/^([A-F0-9]{8}-){7}[A-F0-9]{8}$/);
+    expect(seal1.replace(/-/g, '')).toHaveLength(64);
     expect(seal1).toBe(seal2);
     expect(verifySealConstantTime(seal1, seal2)).toBe(true);
     expect(verifySealConstantTime(seal1, tamperedSeal)).toBe(false);
 
-    const qrText = buildQrVerificationText(payload, code, seal1);
-    expect(qrText).toContain('ACADEMIA - BULLETIN OFFICIEL');
-    expect(qrText).toContain(code);
-    expect(qrText).toContain('15.25/20');
-    expect(qrText).toContain('2e/54');
-    expect(qrText).toContain('1 abs. / 2 ret.');
-    expect(qrText).toContain(seal1);
+    // Privacy-preserving QR: ZERO student PII, ZERO grades, ZERO school details
+    const qrText = buildQrVerificationText(payload, code, seal1, null, 20, {
+      version: 2,
+      keyId: 'v2-2026',
+    });
+    expect(qrText).toContain('ACADEMIA:RC:V2');
+    expect(qrText).toContain(`CODE:${code}`);
+    expect(qrText).toContain(`SIG:${seal1}`);
+    expect(qrText).toContain('KID:v2-2026');
+    expect(qrText).not.toContain('Martin');
+    expect(qrText).not.toContain('Camille');
+    expect(qrText).not.toContain('ELV-2026-0001');
+    expect(qrText).not.toContain('Terminale S1');
+    expect(qrText).not.toContain('15.25');
+    expect(qrText).not.toContain('Lycée Académia');
     expect(qrText).not.toMatch(/https?:\/\//i);
 
+    const parsedQr = parseQrVerificationText(qrText);
+    expect(parsedQr).toEqual({
+      version: 2,
+      code,
+      seal: seal1,
+      keyId: 'v2-2026',
+    });
+
+    // Annual summary QR must also contain zero PII
     const annualQrText = buildQrVerificationText(payload, code, seal1, {
       annualAverage: 15.18,
       annualRank: 1,
@@ -562,9 +596,50 @@ describe('Bulletins scolaires — Cohortes niveau/série, Demi-A4 paysage & Bila
       totalLates: 2,
       annualHonorMention: 'Félicitations du conseil',
     });
-    expect(annualQrText).toContain('ACADEMIA - BILAN ANNUEL OFFICIEL');
-    expect(annualQrText).toContain('15.18/20');
-    expect(annualQrText).toContain('3 abs. / 2 ret.');
+    expect(annualQrText).not.toContain('Martin');
+    expect(annualQrText).not.toContain('15.18');
+    expect(annualQrText).not.toContain('Félicitations');
+
+    // Legacy V1 compatibility (128-bit truncated seal)
+    const legacyV1Seal = computeVerificationSeal(secret, code, payload, 1);
+    expect(legacyV1Seal).toMatch(/^([A-F0-9]{4}-){7}[A-F0-9]{4}$/);
+    const v1Check = verifySealWithKeyRing({
+      code,
+      payload,
+      actualSeal: legacyV1Seal,
+      version: 1,
+      signingKeyId: 'legacy',
+      keys: [
+        { keyId: 'v2-2027', secret: rotatedSecret },
+        { keyId: 'legacy', secret },
+      ],
+    });
+    expect(v1Check).toEqual({ matched: true, matchedKeyId: 'legacy' });
+
+    // Key rotation verifies old V2 card signed with previous secret
+    const rotatedCheck = verifySealWithKeyRing({
+      code,
+      payload,
+      actualSeal: seal1,
+      version: 2,
+      signingKeyId: 'v2-2026',
+      keys: [
+        { keyId: 'v2-2027', secret: rotatedSecret },
+        { keyId: 'v2-2026', secret },
+      ],
+    });
+    expect(rotatedCheck).toEqual({ matched: true, matchedKeyId: 'v2-2026' });
+
+    // Forged seal rejected by key ring
+    const forgedCheck = verifySealWithKeyRing({
+      code,
+      payload,
+      actualSeal: tamperedSeal,
+      version: 2,
+      signingKeyId: 'v2-2026',
+      keys: [{ keyId: 'v2-2026', secret }],
+    });
+    expect(forgedCheck.matched).toBe(false);
   });
 
   it('embeds verification QR code in PDF and DOCX only for validated cards (never drafts)', async () => {
@@ -708,20 +783,71 @@ describe('Bulletins scolaires — Cohortes niveau/série, Demi-A4 paysage & Bila
       expect(draftDetail.verificationCode).toBeNull();
       expect(draftDetail.verificationQrDataUrl).toBeNull();
 
-      // Validate -> issues unique code, seal, and QR data URL
+      // Validate -> issues unique V2 code, full 256-bit seal, and zero-PII QR data URL
       const validated = await rcService.validateReportCard(cardId, actor);
       expect(validated.status).toBe('VALIDATED');
-      expect(validated.verificationCode).toMatch(/^ACA-2026-/);
-      expect(validated.verificationSeal).toMatch(/^([A-F0-9]{4}-){7}[A-F0-9]{4}$/);
+      expect(validated.signatureVersion).toBe(2);
+      expect(validated.verificationCode).toMatch(/^ACA-2026-[A-HJ-NP-Z2-9]{8}-[A-HJ-NP-Z2-9]{6}$/);
+      expect(validated.verificationSeal).toMatch(/^([A-F0-9]{8}-){7}[A-F0-9]{8}$/);
+      expect(validated.verificationQrText).not.toContain('Martin');
+      expect(validated.verificationQrText).not.toContain('15.5');
       expect(validated.verificationQrDataUrl).toMatch(/^data:image\/png;base64,/);
 
       const firstCode = validated.verificationCode!;
+      const firstSeal = validated.verificationSeal!;
 
-      // Verify genuine code (case-insensitive)
-      const okCheck = await rcService.verifyReportCardByCode(firstCode.toLowerCase(), actor);
+      // Verify genuine code (case-insensitive) — staff detailed view
+      const okCheck = await rcService.verifyReportCardByCode(firstCode.toLowerCase(), actor, firstSeal);
       expect(okCheck.status).toBe('VALID');
       expect(okCheck.card?.sealMatches).toBe(true);
+      expect(okCheck.card?.signatureVersion).toBe(2);
       expect(okCheck.card?.generalAverage).toBe(15.5);
+
+      // Verify forged seal -> TAMPERED
+      const forgedSealCheck = await rcService.verifyReportCardByCode(firstCode, actor, '0'.repeat(64));
+      expect(forgedSealCheck.status).toBe('TAMPERED');
+      expect(forgedSealCheck.card?.sealMatches).toBe(false);
+
+      // Minimal public verification exposes ZERO student PII
+      const publicCheck = await rcService.verifyReportCardPublicly(firstCode, firstSeal, '127.0.0.1');
+      expect(publicCheck.status).toBe('VALID');
+      expect(publicCheck.signatureVersion).toBe(2);
+      expect('card' in (publicCheck as unknown as Record<string, unknown>)).toBe(false);
+      expect(JSON.stringify(publicCheck)).not.toContain('Martin');
+      expect(JSON.stringify(publicCheck)).not.toContain('15.5');
+
+      // Detailed HTTP route remains strictly authenticated (401 without Bearer token)
+      const { createApiApp } = await import('../src/server/app.ts');
+      const http = await import('node:http');
+      const apiServer = http.createServer(createApiApp());
+      await new Promise<void>((resolve) => apiServer.listen(0, '127.0.0.1', () => resolve()));
+      try {
+        const addr = apiServer.address() as { port: number };
+        const unauthDetail = await fetch(`http://127.0.0.1:${addr.port}/api/v1/report-cards/verify?code=${encodeURIComponent(firstCode)}`);
+        expect(unauthDetail.status).toBe(401);
+        const pubRes = await fetch(`http://127.0.0.1:${addr.port}/api/v1/report-cards/public/verify?code=${encodeURIComponent(firstCode)}`);
+        expect(pubRes.status).toBe(200);
+        const pubBody = (await pubRes.json()) as Record<string, unknown>;
+        expect(pubBody.status).toBe('VALID');
+        expect(pubBody.card).toBeUndefined();
+      } finally {
+        await new Promise<void>((resolve, reject) => apiServer.close((err) => (err ? reject(err) : resolve())));
+      }
+
+      // Secret separation guard: signing secret must never match session secret
+      const prevSession = process.env.LOCAL_SESSION_SECRET;
+      const prevSign = process.env.REPORT_CARD_SIGNING_SECRET;
+      try {
+        process.env.LOCAL_SESSION_SECRET = 'identical-secret-value-for-negative-test-32c';
+        process.env.REPORT_CARD_SIGNING_SECRET = 'identical-secret-value-for-negative-test-32c';
+        const rcRepo = await import('../src/server/modules/report-cards/report-card.repository.ts');
+        await expect(rcRepo.getSigningKeyRing()).rejects.toThrow(/strictement différent/);
+      } finally {
+        if (prevSession === undefined) delete process.env.LOCAL_SESSION_SECRET;
+        else process.env.LOCAL_SESSION_SECRET = prevSession;
+        if (prevSign === undefined) delete process.env.REPORT_CARD_SIGNING_SECRET;
+        else process.env.REPORT_CARD_SIGNING_SECRET = prevSign;
+      }
 
       // Simulate out-of-band DB tampering on generalAverage
       await db
@@ -732,7 +858,7 @@ describe('Bulletins scolaires — Cohortes niveau/série, Demi-A4 paysage & Bila
       expect(tamperedCheck.status).toBe('TAMPERED');
       expect(tamperedCheck.card?.sealMatches).toBe(false);
 
-      // Restore average & reopen -> clears active code and marks old code REVOKED
+      // Restore average & reopen -> clears active code and persists revocation in revoked_report_card_codes
       await db
         .update(schema.reportCards)
         .set({ generalAverage: '15.50' })
@@ -743,14 +869,18 @@ describe('Bulletins scolaires — Cohortes niveau/série, Demi-A4 paysage & Bila
 
       const revokedCheck = await rcService.verifyReportCardByCode(firstCode, actor);
       expect(revokedCheck.status).toBe('REVOKED');
+      const publicRevoked = await rcService.verifyReportCardPublicly(firstCode);
+      expect(publicRevoked.status).toBe('REVOKED');
 
-      // Re-validate -> generates a fresh distinct code
+      // Re-validate -> generates a fresh distinct V2 code, while old code remains REVOKED
       const revalidated = await rcService.validateReportCard(cardId, actor);
-      expect(revalidated.verificationCode).toMatch(/^ACA-2026-/);
+      expect(revalidated.verificationCode).toMatch(/^ACA-2026-[A-HJ-NP-Z2-9]{8}-[A-HJ-NP-Z2-9]{6}$/);
       expect(revalidated.verificationCode).not.toBe(firstCode);
+      const stillRevoked = await rcService.verifyReportCardPublicly(firstCode);
+      expect(stillRevoked.status).toBe('REVOKED');
 
       // Unknown code -> NOT_FOUND
-      const missingCheck = await rcService.verifyReportCardByCode('ACA-2026-ZZZZZZ-ZZZZ', actor);
+      const missingCheck = await rcService.verifyReportCardByCode('ACA-2026-ZZZZZZZZ-ZZZZZZ', actor);
       expect(missingCheck.status).toBe('NOT_FOUND');
     } finally {
       await closeDatabase();

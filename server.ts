@@ -2,6 +2,7 @@ import 'dotenv/config';
 import express from 'express';
 import fs from 'node:fs';
 import http from 'node:http';
+import https from 'node:https';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,10 +21,32 @@ export interface StartServerOptions {
 }
 
 export interface StartedServerHandle {
-  server: http.Server;
+  server: http.Server | https.Server;
   url: string;
   port: number;
+  tlsEnabled: boolean;
   close: () => Promise<void>;
+}
+
+function isLoopbackHost(host: string): boolean {
+  const normalized = host.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  return normalized === '127.0.0.1' || normalized === 'localhost' || normalized === '::1';
+}
+
+function resolveTlsOptions(): { key: Buffer; cert: Buffer; minVersion: 'TLSv1.2' } | null {
+  const certPath = process.env.ACADEMIA_TLS_CERT_PATH?.trim();
+  const keyPath = process.env.ACADEMIA_TLS_KEY_PATH?.trim();
+  if (!certPath && !keyPath) return null;
+  if (!certPath || !keyPath) {
+    throw new Error(
+      'Configuration TLS incomplète : ACADEMIA_TLS_CERT_PATH et ACADEMIA_TLS_KEY_PATH doivent être définis ensemble.'
+    );
+  }
+  return {
+    cert: fs.readFileSync(certPath),
+    key: fs.readFileSync(keyPath),
+    minVersion: 'TLSv1.2',
+  };
 }
 
 export async function startServer(options: StartServerOptions = {}): Promise<StartedServerHandle> {
@@ -37,12 +60,36 @@ export async function startServer(options: StartServerOptions = {}): Promise<Sta
   const embeddedDesktop =
     options.embeddedDesktop ?? process.env.ACADEMIA_ELECTRON_EMBEDDED === 'true';
   const isProduction = process.env.NODE_ENV === 'production' || embeddedDesktop;
+  const host =
+    options.host ??
+    process.env.ACADEMIA_BIND_HOST?.trim() ??
+    (embeddedDesktop ? '127.0.0.1' : '0.0.0.0');
+
+  const tlsOptions = resolveTlsOptions();
+  const tlsEnabled = Boolean(tlsOptions);
+  if (isProduction && !isLoopbackHost(host) && !tlsEnabled) {
+    if (process.env.ACADEMIA_ALLOW_INSECURE_LAN_HTTP === 'true') {
+      console.warn(
+        `[SÉCURITÉ] Le serveur écoute en HTTP non chiffré sur ${host}. ` +
+          'Activez TLS (ACADEMIA_TLS_CERT_PATH / ACADEMIA_TLS_KEY_PATH) ou un reverse proxy HTTPS dès que possible. ' +
+          'Ne jamais exposer ce port sur Internet.'
+      );
+    } else {
+      throw new Error(
+        `Refus de démarrer en production en HTTP non chiffré sur ${host}. ` +
+          'Configurez ACADEMIA_TLS_CERT_PATH et ACADEMIA_TLS_KEY_PATH (recommandé), liez le serveur sur 127.0.0.1 derrière un reverse proxy HTTPS, ' +
+          'ou définissez explicitement ACADEMIA_ALLOW_INSECURE_LAN_HTTP=true sur un LAN privé isolé.'
+      );
+    }
+  }
 
   await initializeSqliteDatabase();
   await ensureFoundationSeeded();
 
   const app = createApiApp();
-  const server = http.createServer(app);
+  const server = tlsOptions
+    ? https.createServer(tlsOptions, app)
+    : http.createServer(app);
 
   const htmlSecurityHeaders = (res: import('express').Response) => {
     const csp = [
@@ -128,7 +175,6 @@ export async function startServer(options: StartServerOptions = {}): Promise<Sta
     });
   }
 
-  const host = options.host ?? (embeddedDesktop ? '127.0.0.1' : '0.0.0.0');
   const actualPort = await new Promise<number>((resolve, reject) => {
     const onError = (err: Error) => {
       server.off('listening', onListening);
@@ -144,8 +190,9 @@ export async function startServer(options: StartServerOptions = {}): Promise<Sta
     server.listen(PORT, host);
   });
 
-  const url = `http://${host}:${actualPort}`;
-  console.log(`Académia server listening on ${url}`);
+  const protocol = tlsEnabled ? 'https' : 'http';
+  const url = `${protocol}://${host}:${actualPort}`;
+  console.log(`Académia server listening on ${url}${tlsEnabled ? ' (TLS)' : ''}`);
 
   let closingPromise: Promise<void> | null = null;
   const close = () => {
@@ -201,7 +248,7 @@ export async function startServer(options: StartServerOptions = {}): Promise<Sta
     process.on('SIGINT', () => shutdown('SIGINT'));
   }
 
-  return { server, url, port: actualPort, close };
+  return { server, url, port: actualPort, tlsEnabled, close };
 }
 
 const isDirectExecution =

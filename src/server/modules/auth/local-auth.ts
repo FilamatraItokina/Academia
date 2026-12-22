@@ -1,12 +1,64 @@
 import { createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { resolveSqliteDatabasePath } from '../../../db/index.ts';
+import { eq, lt } from 'drizzle-orm';
+import { db, resolveSqliteDatabasePath } from '../../../db/index.ts';
+import { revokedSessionJtis } from '../../../db/schema.ts';
 
 const SCRYPT_OPTIONS = { N: 16384, r: 8, p: 1 } as const;
 const LOCAL_TOKEN_PREFIX = 'local.';
 const SESSION_TTL_SECONDS = 12 * 60 * 60; // 12 heures max
 const MAX_REVOKED_JTIS = 50000;
+const REVOCATION_PRUNE_INTERVAL_MS = 10 * 60 * 1000;
+let lastRevocationPruneMs = 0;
+
+const COMMON_WEAK_PASSWORDS = new Set([
+  'password',
+  'password1',
+  'password123',
+  'passw0rd',
+  'p@ssword',
+  'p@ssw0rd',
+  'motdepasse',
+  'motdepasse1',
+  'motdepasse123',
+  'azerty',
+  'azerty123',
+  'azertyuiop',
+  'qwerty',
+  'qwerty123',
+  'qwertyuiop',
+  'admin',
+  'admin123',
+  'admin1234',
+  'administrator',
+  'academia',
+  'academia123',
+  'academia2025',
+  'academia2026',
+  'welcome',
+  'welcome123',
+  'bonjour',
+  'bonjour123',
+  'letmein',
+  'changeme',
+  'secret',
+  'school',
+  'ecole',
+  'lycee',
+  'college',
+  'direction',
+  'directeur',
+  'professeur',
+  'secretaire',
+  '12345678',
+  '123456789',
+  '1234567890',
+  '0987654321',
+  'abcdefgh',
+  'abcdefghi',
+  'abcdefghij',
+]);
 
 let cachedProcessSecret: Buffer | null = null;
 const revokedJtis = new Map<string, number>(); // jti -> exp (epoch seconds)
@@ -52,17 +104,81 @@ export function isSessionJtiRevoked(jti: string): boolean {
 
 export function clearRevokedJtisForTest(): void {
   revokedJtis.clear();
+  lastRevocationPruneMs = 0;
+}
+
+async function maybePruneExpiredRevokedJtis(nowSec: number): Promise<void> {
+  const nowMs = Date.now();
+  if (nowMs - lastRevocationPruneMs < REVOCATION_PRUNE_INTERVAL_MS) return;
+  lastRevocationPruneMs = nowMs;
+  await db
+    .delete(revokedSessionJtis)
+    .where(lt(revokedSessionJtis.expiresAt, nowSec))
+    .catch(() => undefined);
+}
+
+export async function persistRevokedSessionJti(
+  jti: string,
+  exp: number,
+  userId?: number | null
+): Promise<void> {
+  if (!jti || typeof exp !== 'number') return;
+  const nowSec = Math.floor(Date.now() / 1000);
+  revokeSessionTokenJti(jti, exp);
+  if (exp <= nowSec) return;
+  await maybePruneExpiredRevokedJtis(nowSec);
+  await db
+    .insert(revokedSessionJtis)
+    .values({
+      jti,
+      userId: userId ?? null,
+      expiresAt: Math.trunc(exp),
+      revokedAt: new Date(),
+    })
+    .onConflictDoNothing({ target: revokedSessionJtis.jti });
+}
+
+export async function isSessionJtiRevokedPersistent(jti: string): Promise<boolean> {
+  if (!jti) return true;
+  if (isSessionJtiRevoked(jti)) return true;
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  await maybePruneExpiredRevokedJtis(nowSec);
+  const rows = await db
+    .select({ expiresAt: revokedSessionJtis.expiresAt })
+    .from(revokedSessionJtis)
+    .where(eq(revokedSessionJtis.jti, jti))
+    .limit(1);
+
+  if (rows.length === 0) return false;
+  if (rows[0].expiresAt <= nowSec) {
+    await db.delete(revokedSessionJtis).where(eq(revokedSessionJtis.jti, jti)).catch(() => undefined);
+    return false;
+  }
+  revokedJtis.set(jti, rows[0].expiresAt);
+  return true;
 }
 
 export function validatePasswordStrength(password: string): string | null {
-  if (password.length < 8) {
-    return 'Le mot de passe doit contenir au moins 8 caractères.';
+  if (password.length < 10) {
+    return 'Le mot de passe doit contenir au moins 10 caractères.';
   }
   if (password.length > 128) {
     return 'Le mot de passe ne doit pas dépasser 128 caractères.';
   }
   if (!/[A-Za-zÀ-ÿ]/.test(password) || !/\d/.test(password)) {
     return 'Le mot de passe doit contenir au moins une lettre et un chiffre.';
+  }
+  if (new Set(password).size < 4 || /(.)\1{4,}/.test(password)) {
+    return 'Le mot de passe est trop simple (caractères trop répétitifs).';
+  }
+  const normalized = password.trim().toLowerCase();
+  const baseWord = normalized.replace(/[\d!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?]+$/g, '');
+  if (
+    COMMON_WEAK_PASSWORDS.has(normalized) ||
+    (baseWord.length >= 4 && COMMON_WEAK_PASSWORDS.has(baseWord))
+  ) {
+    return 'Ce mot de passe est trop courant ou prévisible. Choisissez une phrase plus robuste.';
   }
   return null;
 }

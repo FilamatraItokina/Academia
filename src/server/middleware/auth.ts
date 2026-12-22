@@ -1,7 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 import {
   isLocalSessionToken,
-  isSessionJtiRevoked,
+  isSessionJtiRevokedPersistent,
   verifyLocalSessionToken,
 } from '../modules/auth/local-auth.ts';
 import * as userRepo from '../modules/users/user.repository.ts';
@@ -36,7 +36,7 @@ export async function requireAuth(
     }
 
     const payload = verifyLocalSessionToken(token);
-    if (!payload || isSessionJtiRevoked(payload.jti)) {
+    if (!payload || (await isSessionJtiRevokedPersistent(payload.jti))) {
       throw new UnauthorizedError('Session expirée ou révoquée.');
     }
 

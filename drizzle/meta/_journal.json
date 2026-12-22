@@ -64,6 +64,27 @@
       "when": 1797884400000,
       "tag": "0008_add_user_token_version",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1797970800000,
+      "tag": "0009_report_card_authenticity_v2",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1798057200000,
+      "tag": "0010_auth_security_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1798143600000,
+      "tag": "0011_idempotency_hardening",
+      "breakpoints": true
     }
   ]
 }

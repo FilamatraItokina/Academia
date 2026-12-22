@@ -92,8 +92,8 @@ export function ProfilePage() {
 
   const handlePasswordSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (newPassword.length < 8) {
-      setFeedback({ type: 'error', text: 'Le nouveau mot de passe doit contenir au moins 8 caractères.' });
+    if (newPassword.length < 10) {
+      setFeedback({ type: 'error', text: 'Le nouveau mot de passe doit contenir au moins 10 caractères.' });
       return;
     }
     if (newPassword !== confirmNewPassword) {
@@ -252,12 +252,12 @@ export function ProfilePage() {
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  Nouveau mot de passe (8+ car.)
+                  Nouveau mot de passe (10+ car.)
                 </label>
                 <input
                   type="password"
                   required
-                  minLength={8}
+                  minLength={10}
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
@@ -270,7 +270,7 @@ export function ProfilePage() {
                 <input
                   type="password"
                   required
-                  minLength={8}
+                  minLength={10}
                   value={confirmNewPassword}
                   onChange={(e) => setConfirmNewPassword(e.target.value)}
                   className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"

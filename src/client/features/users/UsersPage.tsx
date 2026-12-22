@@ -30,8 +30,8 @@ const userFormSchema = z.object({
   localPassword: z
     .string()
     .trim()
-    .refine((v) => v === '' || v.length >= 8, {
-      message: 'Minimum 8 caractères si renseigné.',
+    .refine((v) => v === '' || v.length >= 10, {
+      message: 'Minimum 10 caractères si renseigné.',
     })
     .optional(),
 });
@@ -868,11 +868,11 @@ export function UsersPage() {
 
             <div>
               <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                Nouveau mot de passe (8 caractères minimum)
+                Nouveau mot de passe (10 caractères minimum)
               </label>
               <input
                 type="password"
-                minLength={8}
+                minLength={10}
                 value={nextLocalPassword}
                 onChange={(e) => setNextLocalPassword(e.target.value)}
                 className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
@@ -889,7 +889,7 @@ export function UsersPage() {
               </button>
               <button
                 type="button"
-                disabled={nextLocalPassword.length < 8 || setLocalPasswordMutation.isPending}
+                disabled={nextLocalPassword.length < 10 || setLocalPasswordMutation.isPending}
                 onClick={() =>
                   setLocalPasswordMutation.mutate({
                     userId: passwordTarget.id,

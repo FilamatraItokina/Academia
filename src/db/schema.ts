@@ -1023,6 +1023,8 @@ export const reportCards = sqliteTable(
     verificationCode: text('verification_code'),
     verificationSeal: text('verification_seal'),
     verificationQrText: text('verification_qr_text'),
+    signatureVersion: integer('signature_version').notNull().default(1),
+    signingKeyId: text('signing_key_id').notNull().default('legacy'),
     createdAt: integer('created_at', { mode: 'timestamp_ms' })
       .default(nowMsSql)
       .$defaultFn(() => new Date())
@@ -1038,6 +1040,47 @@ export const reportCards = sqliteTable(
     uniqueIndex('report_cards_verification_code_uidx').on(table.verificationCode),
     index('report_cards_class_term_idx').on(table.classId, table.termId),
   ]
+);
+
+export const revokedReportCardCodes = sqliteTable(
+  'revoked_report_card_codes',
+  {
+    code: text('code').primaryKey(),
+    reportCardId: integer('report_card_id'),
+    reason: text('reason').notNull().default('REOPENED'),
+    revokedAt: integer('revoked_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .notNull(),
+  },
+  (table) => [index('revoked_report_card_codes_card_idx').on(table.reportCardId)]
+);
+
+export const revokedSessionJtis = sqliteTable(
+  'revoked_session_jtis',
+  {
+    jti: text('jti').primaryKey(),
+    userId: integer('user_id').references(() => users.id, { onDelete: 'cascade' }),
+    expiresAt: integer('expires_at').notNull(), // epoch seconds
+    revokedAt: integer('revoked_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .notNull(),
+  },
+  (table) => [index('revoked_session_jtis_expires_idx').on(table.expiresAt)]
+);
+
+export const loginAttempts = sqliteTable(
+  'login_attempts',
+  {
+    attemptKey: text('attempt_key').primaryKey(),
+    email: text('email').notNull(),
+    ipAddress: text('ip_address').notNull(),
+    failures: integer('failures').notNull().default(0),
+    lockedUntil: integer('locked_until').notNull().default(0), // epoch ms
+    lastSeenAt: integer('last_seen_at').notNull().default(0), // epoch ms
+  },
+  (table) => [index('login_attempts_locked_idx').on(table.lockedUntil)]
 );
 
 export const reportCardSubjectRemarks = sqliteTable(
@@ -1197,19 +1240,23 @@ export const idempotencyKeys = sqliteTable(
   'idempotency_keys',
   {
     key: text('key').notNull(),
-    schoolId: integer('school_id').notNull().default(0),
     userId: integer('user_id').notNull().default(0),
     method: text('method').notNull(),
     path: text('path').notNull(),
-    statusCode: integer('status_code').notNull(),
-    responseBody: text('response_body').notNull(),
+    requestHash: text('request_hash').notNull(),
+    state: text('state').notNull().default('IN_PROGRESS'),
+    statusCode: integer('status_code'),
+    responseBody: text('response_body'),
+    expiresAt: integer('expires_at').notNull(),
+    lockedUntil: integer('locked_until'),
     createdAt: integer('created_at', { mode: 'timestamp_ms' })
       .default(nowMsSql)
       .$defaultFn(() => new Date())
       .notNull(),
   },
   (table) => [
-    primaryKey({ columns: [table.key, table.schoolId, table.userId] }),
+    primaryKey({ columns: [table.key, table.userId, table.method, table.path] }),
     index('idempotency_keys_created_at_idx').on(table.createdAt),
+    index('idempotency_keys_expires_at_idx').on(table.expiresAt),
   ]
 );

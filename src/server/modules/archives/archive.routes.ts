@@ -54,7 +54,7 @@ async function buildSchoolHeader(
       .where(eq(schools.id, 1))
       .limit(1),
   ]);
-  const currentSchool = schoolRows[0];
+  const schoolRow = schoolRows[0];
   const scopeLabel = await describeArchiveScope(scope);
   const now = new Date();
   const generatedAtLabel = `${now.toISOString().slice(0, 10)} à ${now.toISOString().slice(11, 16)}`;
@@ -64,11 +64,11 @@ async function buildSchoolHeader(
     'Administrateur';
 
   return {
-    schoolName: settings.schoolName || currentSchool?.name || 'Académia',
-    address: settings.address || currentSchool?.address || '',
-    phone: settings.phone || currentSchool?.phone || '',
-    email: settings.email || currentSchool?.email || '',
-    appIconUrl: currentSchool?.appIconUrl || undefined,
+    schoolName: settings.schoolName || schoolRow?.name || 'Académia',
+    address: settings.address || schoolRow?.address || '',
+    phone: settings.phone || schoolRow?.phone || '',
+    email: settings.email || schoolRow?.email || '',
+    appIconUrl: schoolRow?.appIconUrl || undefined,
     scopeLabel,
     generatedAtLabel,
     generatedBy,

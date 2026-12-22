@@ -202,6 +202,7 @@ export function createApiApp() {
   app.use('/api/v1/events', eventsRouter);
   app.use('/api/v1/subjects', subjectsRouter);
   app.use('/api/v1/grades', gradesRouter);
+  app.use('/api/v1/report-cards/public/verify', exportLimiter, noStoreCacheMiddleware);
   app.use('/api/v1/report-cards/class/pdf', exportLimiter);
   app.get('/api/v1/report-cards/:id/pdf', exportLimiter);
   app.get('/api/v1/report-cards/:id/docx', exportLimiter);

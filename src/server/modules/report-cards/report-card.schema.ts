@@ -29,7 +29,8 @@ export const verifyReportCardCodeSchema = z.object({
     .string()
     .trim()
     .min(6, 'Veuillez saisir un code de vérification complet.')
-    .max(40, 'Code de vérification invalide.'),
+    .max(64, 'Code de vérification invalide.'),
+  seal: z.string().trim().max(96, 'Sceau cryptographique invalide.').optional(),
 });
 
 export type ClassReportCardsQuery = z.infer<typeof classReportCardsQuerySchema>;

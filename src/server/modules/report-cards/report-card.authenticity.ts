@@ -4,6 +4,8 @@ import QRCode from 'qrcode';
 // Unambiguous uppercase alphanumeric alphabet (excludes 0, O, 1, I)
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
+export const CURRENT_SIGNATURE_VERSION = 2;
+
 export interface AuthenticityPayload {
   schoolName: string;
   academicYearName: string;
@@ -31,12 +33,29 @@ export interface AnnualAuthenticitySummary {
   annualHonorMention: string;
 }
 
+export interface SigningKeyEntry {
+  keyId: string;
+  secret: string;
+}
+
+export interface ParsedQrVerificationPayload {
+  version: number;
+  code: string;
+  seal: string;
+  keyId?: string;
+}
+
 function sanitizeField(val: string, maxLen = 60): string {
   return val
     .replace(/[\r\n\t]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, maxLen);
+}
+
+function sanitizeKeyId(val: string): string {
+  const cleaned = val.trim().replace(/[^A-Za-z0-9._-]/g, '');
+  return cleaned.slice(0, 48) || 'v2-primary';
 }
 
 function randomFromAlphabet(length: number): string {
@@ -52,15 +71,25 @@ export function normalizeVerificationCode(raw: string): string {
   return raw.trim().toUpperCase().replace(/\s+/g, '');
 }
 
+export function normalizeSeal(raw: string): string {
+  return raw.trim().toUpperCase().replace(/\s+/g, '');
+}
+
 export function generateVerificationCode(academicYearName: string): string {
   const yearMatch = academicYearName.match(/20\d{2}/);
   const year = yearMatch ? yearMatch[0] : String(new Date().getFullYear());
-  return `ACA-${year}-${randomFromAlphabet(6)}-${randomFromAlphabet(4)}`;
+  // 14 unambiguous characters (~70 bits entropy) to resist guessing/enumeration
+  return `ACA-${year}-${randomFromAlphabet(8)}-${randomFromAlphabet(6)}`;
 }
 
-function buildCanonicalSigningString(code: string, payload: AuthenticityPayload): string {
+function buildCanonicalSigningString(
+  code: string,
+  payload: AuthenticityPayload,
+  version: number
+): string {
+  const prefix = version >= 2 ? 'ACADEMIA_RC_V2' : 'ACADEMIA_RC_V1';
   return [
-    'ACADEMIA_RC_V1',
+    prefix,
     normalizeVerificationCode(code),
     sanitizeField(payload.schoolName, 120),
     sanitizeField(payload.academicYearName, 32),
@@ -79,86 +108,123 @@ function buildCanonicalSigningString(code: string, payload: AuthenticityPayload)
   ].join('|');
 }
 
+function formatHexGroups(hex: string, groupSize: number): string {
+  const groups: string[] = [];
+  for (let i = 0; i < hex.length; i += groupSize) {
+    groups.push(hex.slice(i, i + groupSize));
+  }
+  return groups.join('-');
+}
+
 export function computeVerificationSeal(
   secret: string,
   code: string,
-  payload: AuthenticityPayload
+  payload: AuthenticityPayload,
+  version: number = CURRENT_SIGNATURE_VERSION
 ): string {
-  const canonical = buildCanonicalSigningString(code, payload);
-  const hex = crypto
+  const canonical = buildCanonicalSigningString(code, payload, version);
+  const fullHex = crypto
     .createHmac('sha256', secret)
     .update(canonical, 'utf8')
     .digest('hex')
-    .slice(0, 32)
     .toUpperCase();
-  return [
-    hex.slice(0, 4),
-    hex.slice(4, 8),
-    hex.slice(8, 12),
-    hex.slice(12, 16),
-    hex.slice(16, 20),
-    hex.slice(20, 24),
-    hex.slice(24, 28),
-    hex.slice(28, 32),
-  ].join('-');
+
+  if (version >= 2) {
+    // Full 256-bit HMAC-SHA256 (64 hex characters in 8 readable groups of 8)
+    return formatHexGroups(fullHex, 8);
+  }
+  // Legacy V1 compatibility (128-bit truncated HMAC in 8 groups of 4)
+  return formatHexGroups(fullHex.slice(0, 32), 4);
 }
 
 export function verifySealConstantTime(expected: string, actual: string): boolean {
-  const a = Buffer.from(expected.trim().toUpperCase(), 'utf8');
-  const b = Buffer.from(actual.trim().toUpperCase(), 'utf8');
-  if (a.length !== b.length) return false;
+  const a = Buffer.from(normalizeSeal(expected), 'utf8');
+  const b = Buffer.from(normalizeSeal(actual), 'utf8');
+  if (a.length === 0 || b.length === 0 || a.length !== b.length) return false;
   return crypto.timingSafeEqual(a, b);
 }
 
+export function verifySealWithKeyRing(params: {
+  code: string;
+  payload: AuthenticityPayload;
+  actualSeal: string;
+  version: number;
+  signingKeyId?: string | null;
+  keys: SigningKeyEntry[];
+}): { matched: boolean; matchedKeyId: string | null } {
+  const preferredId = params.signingKeyId?.trim();
+  const ordered = [...params.keys].sort((a, b) => {
+    if (preferredId && a.keyId === preferredId) return -1;
+    if (preferredId && b.keyId === preferredId) return 1;
+    return 0;
+  });
+
+  let matchedKeyId: string | null = null;
+  for (const entry of ordered) {
+    if (!entry.secret || entry.secret.length < 32) continue;
+    const expected = computeVerificationSeal(entry.secret, params.code, params.payload, params.version);
+    if (verifySealConstantTime(expected, params.actualSeal) && matchedKeyId === null) {
+      matchedKeyId = entry.keyId;
+    }
+  }
+  return { matched: matchedKeyId !== null, matchedKeyId };
+}
+
+/**
+ * Privacy-preserving offline QR payload:
+ * contains NO personal student or school information — only the opaque verification code,
+ * format version, key identifier, and full cryptographic HMAC-SHA256 signature.
+ */
 export function buildQrVerificationText(
-  payload: AuthenticityPayload,
+  _payload: AuthenticityPayload,
   code: string,
   seal: string,
-  annualSummary?: AnnualAuthenticitySummary | null,
-  gradingScale = 20
+  _annualSummary?: AnnualAuthenticitySummary | null,
+  _gradingScale = 20,
+  options?: { version?: number; keyId?: string }
 ): string {
-  const scale = Number.isFinite(gradingScale) && gradingScale > 0 ? gradingScale : 20;
-  const avgStr =
-    payload.generalAverage !== null ? `${payload.generalAverage.toFixed(2)}/${scale}` : 'N/A';
-  const rankStr =
-    payload.rank !== null ? `${payload.rank}e/${payload.totalStudents}` : 'Non classe';
+  const version = options?.version ?? CURRENT_SIGNATURE_VERSION;
   const lines = [
-    annualSummary ? 'ACADEMIA - BILAN ANNUEL OFFICIEL' : 'ACADEMIA - BULLETIN OFFICIEL',
-    `Etab.: ${sanitizeField(payload.schoolName, 48)}`,
-    `Code: ${normalizeVerificationCode(code)}`,
-    `Annee: ${sanitizeField(payload.academicYearName, 20)} | ${sanitizeField(payload.termName, 28)}`,
-    `Eleve: ${sanitizeField(`${payload.studentLastName} ${payload.studentFirstName}`, 44)} (${sanitizeField(payload.studentMatricule, 24)})`,
-    `Classe: ${sanitizeField(payload.className, 28)}${payload.cohortLabel ? ` (${sanitizeField(payload.cohortLabel, 24)})` : ''}`,
-    `Moy.: ${avgStr} | Rang: ${rankStr}`,
-    `Assiduite: ${payload.absencesCount} abs. / ${payload.latesCount} ret.`,
+    `ACADEMIA:RC:V${version}`,
+    `CODE:${normalizeVerificationCode(code)}`,
+    `SIG:${normalizeSeal(seal)}`,
   ];
-
-  if (annualSummary) {
-    const annAvg =
-      annualSummary.annualAverage !== null
-        ? `${annualSummary.annualAverage.toFixed(2)}/${scale}`
-        : 'N/A';
-    const annRank =
-      annualSummary.annualRank !== null
-        ? `${annualSummary.annualRank}e/${annualSummary.cohortTotalStudents}`
-        : 'Non classe';
-    lines.push(`Moy. ann.: ${annAvg} | Rang ann.: ${annRank}`);
-    lines.push(
-      `Assiduite ann.: ${annualSummary.totalAbsences} abs. / ${annualSummary.totalLates} ret.`
-    );
+  if (options?.keyId) {
+    lines.push(`KID:${sanitizeKeyId(options.keyId)}`);
   }
-
-  const mention = sanitizeField(
-    annualSummary?.annualHonorMention || payload.honorMention,
-    40
-  );
-  if (mention) {
-    lines.push(`Mention: ${mention}`);
-  }
-
-  lines.push(`Valide le: ${sanitizeField(payload.validatedDate, 10)}`);
-  lines.push(`Sceau: ${seal}`);
   return lines.join('\n');
+}
+
+export function parseQrVerificationText(raw: string): ParsedQrVerificationPayload | null {
+  if (!raw || typeof raw !== 'string') return null;
+  const lines = raw
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (lines.length < 3) return null;
+
+  const headerMatch = /^ACADEMIA:RC:V(\d+)$/i.exec(lines[0]);
+  if (!headerMatch) return null;
+  const version = Number(headerMatch[1]);
+  if (!Number.isInteger(version) || version < 1) return null;
+
+  let code = '';
+  let seal = '';
+  let keyId: string | undefined;
+
+  for (let i = 1; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (line.toUpperCase().startsWith('CODE:')) {
+      code = normalizeVerificationCode(line.slice(5));
+    } else if (line.toUpperCase().startsWith('SIG:')) {
+      seal = normalizeSeal(line.slice(4));
+    } else if (line.toUpperCase().startsWith('KID:')) {
+      keyId = sanitizeKeyId(line.slice(4));
+    }
+  }
+
+  if (!code || !seal) return null;
+  return { version, code, seal, keyId };
 }
 
 export async function renderQrCodePngBuffer(

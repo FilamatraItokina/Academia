@@ -4,9 +4,22 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import {
+  isLoopbackHostname,
+  isPlainObject,
+  isSafeBrandingIconDataUrl,
+  isTrustedStartupSenderUrl,
+  MAX_IPC_BRANDING_NAME_LENGTH,
+  MAX_SAVE_FILE_BYTES,
+  normalizeRemoteServerUrl,
+  sanitizeSaveFileName,
+  sanitizeScopeKey,
+  validateConfigPatch,
+  validatePort,
+  validateSecureTokenInput,
+} from './security-utils.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const MAX_SAVE_FILE_BYTES = 50 * 1024 * 1024;
 const MAX_CACHE_FILE_BYTES = 5 * 1024 * 1024;
 const REMOTE_HEALTH_TIMEOUT_MS = 4500;
 const configuredServerUrl = String(process.env.ACADEMIA_SERVER_URL || '').trim();
@@ -51,64 +64,11 @@ function getOutboxPath() {
   return path.join(resolvedDataDir, 'outbox.json');
 }
 
-function sanitizeScopeKey(raw) {
-  return String(raw || 'default')
-    .replace(/[^a-zA-Z0-9._:-]/g, '_')
-    .slice(0, 120);
-}
-
-function validatePort(rawPort) {
-  const port = Number(rawPort);
-  if (!Number.isInteger(port) || (port !== 0 && (port < 1024 || port > 65535))) {
-    throw new Error('Port invalide : choisissez 0 (automatique) ou un entier entre 1024 et 65535.');
-  }
-  return port;
-}
-
-function isBlockedMetadataHost(hostname) {
-  const lower = String(hostname || '')
-    .trim()
-    .toLowerCase()
-    .replace(/^\[|\]$/g, '');
-  if (!lower) return true;
-  if (lower === 'metadata.google.internal' || lower === 'metadata.goog') {
-    return true;
-  }
-  if (lower.startsWith('169.254.') || lower.startsWith('fe80:')) {
-    return true;
-  }
-  return false;
-}
-
-function normalizeRemoteServerUrl(rawUrl) {
-  const trimmed = String(rawUrl || '').trim();
-  if (!trimmed) {
-    throw new Error('Veuillez saisir l’adresse du serveur de l’école (ex. : http://192.168.1.25:3000).');
-  }
-  const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `http://${trimmed}`;
-  let parsed;
-  try {
-    parsed = new URL(withScheme);
-  } catch {
-    throw new Error('Adresse du serveur invalide. Exemple : http://192.168.1.25:3000');
-  }
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-    throw new Error('Seuls les protocoles http:// et https:// sont autorisés.');
-  }
-  if (parsed.username || parsed.password) {
-    throw new Error('L’adresse du serveur ne doit pas contenir d’identifiants.');
-  }
-  if (!parsed.hostname) {
-    throw new Error('Nom d’hôte ou adresse IP manquant.');
-  }
-  if (isBlockedMetadataHost(parsed.hostname)) {
-    throw new Error('Cette adresse réseau (lien local / métadonnées) n’est pas autorisée.');
-  }
-  return parsed.origin;
-}
-
-function getLocalLanUrls(port) {
+function getLocalLanUrls(port, scheme = undefined) {
   const safePort = Number.isInteger(Number(port)) && Number(port) > 0 ? Number(port) : 3000;
+  const resolvedScheme =
+    scheme ||
+    (process.env.ACADEMIA_TLS_CERT_PATH && process.env.ACADEMIA_TLS_KEY_PATH ? 'https' : 'http');
   const interfaces = os.networkInterfaces();
   const urls = [];
   const seen = new Set();
@@ -118,7 +78,7 @@ function getLocalLanUrls(port) {
       if (!info || info.internal || info.family !== 'IPv4') continue;
       if (seen.has(info.address)) continue;
       seen.add(info.address);
-      urls.push(`http://${info.address}:${safePort}`);
+      urls.push(`${resolvedScheme}://${info.address}:${safePort}`);
     }
   }
   return urls;
@@ -133,6 +93,14 @@ async function testRemoteServer(rawUrl) {
       ok: false,
       error: err instanceof Error ? err.message : 'Adresse du serveur invalide.',
     };
+  }
+
+  let insecureHttp = false;
+  try {
+    const parsedOrigin = new URL(origin);
+    insecureHttp = parsedOrigin.protocol === 'http:' && !isLoopbackHostname(parsedOrigin.hostname);
+  } catch {
+    insecureHttp = false;
   }
 
   const controller = new AbortController();
@@ -159,7 +127,7 @@ async function testRemoteServer(rawUrl) {
     if (!data || data.status !== 'ok' || data.engine !== 'sqlite') {
       return { ok: false, url: origin, error: 'Cette adresse ne correspond pas à un serveur Académia valide.' };
     }
-    return { ok: true, url: origin };
+    return { ok: true, url: origin, insecureHttp };
   } catch (err) {
     const isAbort = err && err.name === 'AbortError';
     return {
@@ -238,29 +206,33 @@ async function loadConfig() {
 }
 
 async function saveConfig(patch) {
+  const safePatch = validateConfigPatch(patch);
   const next = { ...currentConfig };
-  if (patch.mode !== undefined) {
-    next.mode = patch.mode === 'lan' ? 'lan' : 'local';
+  if (safePatch.mode !== undefined) {
+    next.mode = safePatch.mode === 'lan' ? 'lan' : 'local';
   }
-  if (patch.port !== undefined) {
-    next.port = validatePort(patch.port);
+  if (safePatch.port !== undefined) {
+    next.port = validatePort(safePatch.port);
   }
-  if (patch.shareOnLan !== undefined) {
-    next.shareOnLan = Boolean(patch.shareOnLan);
+  if (safePatch.shareOnLan !== undefined) {
+    next.shareOnLan = Boolean(safePatch.shareOnLan);
   }
-  if (patch.remoteUrl !== undefined) {
-    const raw = String(patch.remoteUrl || '').trim();
+  if (safePatch.remoteUrl !== undefined) {
+    const raw = typeof safePatch.remoteUrl === 'string' ? safePatch.remoteUrl.trim() : '';
     next.remoteUrl = raw ? normalizeRemoteServerUrl(raw) : '';
   }
-  if (patch.askPortOnStartup !== undefined) {
-    next.askPortOnStartup = Boolean(patch.askPortOnStartup);
+  if (safePatch.askPortOnStartup !== undefined) {
+    next.askPortOnStartup = Boolean(safePatch.askPortOnStartup);
   }
   if (next.mode === 'lan' && !next.remoteUrl) {
     throw new Error('Veuillez indiquer l’adresse du serveur de l’école.');
   }
   currentConfig = next;
-  await fs.mkdir(resolvedDataDir, { recursive: true });
-  await fs.writeFile(getConfigPath(), JSON.stringify(currentConfig, null, 2), 'utf8');
+  await fs.mkdir(resolvedDataDir, { recursive: true, mode: 0o700 });
+  await fs.writeFile(getConfigPath(), JSON.stringify(currentConfig, null, 2), {
+    encoding: 'utf8',
+    mode: 0o600,
+  });
   return currentConfig;
 }
 
@@ -395,7 +367,7 @@ function assertTrustedIpcSender(event, channelGroup) {
       throw new Error('Expéditeur IPC non autorisé.');
     }
     const expectedStartupUrl = pathToFileURL(path.join(__dirname, 'startup.html')).href;
-    if (!senderUrl.startsWith(expectedStartupUrl)) {
+    if (!isTrustedStartupSenderUrl(senderUrl, expectedStartupUrl)) {
       throw new Error('Origine de la fenêtre de démarrage non autorisée.');
     }
     return;
@@ -415,11 +387,11 @@ function registerIpcHandlers() {
   });
   ipcMain.handle('startup:check-port', (event, port, shareOnLan) => {
     assertTrustedIpcSender(event, 'startup');
-    return checkPortAvailable(Number(port), shareOnLan ? '0.0.0.0' : '127.0.0.1');
+    return checkPortAvailable(validatePort(port), Boolean(shareOnLan) ? '0.0.0.0' : '127.0.0.1');
   });
   ipcMain.handle('startup:get-lan-addresses', (event, port) => {
     assertTrustedIpcSender(event, 'startup');
-    return getLocalLanUrls(Number(port));
+    return getLocalLanUrls(validatePort(port));
   });
   ipcMain.handle('startup:test-remote', (event, url) => {
     assertTrustedIpcSender(event, 'startup');
@@ -507,13 +479,13 @@ function registerIpcHandlers() {
 
   ipcMain.handle('desktop:save-config', async (event, patch) => {
     assertTrustedIpcSender(event, 'desktop');
-    const saved = await saveConfig(patch || {});
+    const saved = await saveConfig(patch);
     return buildConfigPayload(saved);
   });
 
   ipcMain.handle('desktop:check-port', (event, port, shareOnLan) => {
     assertTrustedIpcSender(event, 'desktop');
-    return checkPortAvailable(Number(port), shareOnLan ? '0.0.0.0' : '127.0.0.1');
+    return checkPortAvailable(validatePort(port), Boolean(shareOnLan) ? '0.0.0.0' : '127.0.0.1');
   });
 
   ipcMain.handle('desktop:test-remote', (event, url) => {
@@ -675,12 +647,13 @@ function registerIpcHandlers() {
 
   ipcMain.handle('desktop:set-token', async (event, token) => {
     assertTrustedIpcSender(event, 'desktop');
-    if (!token || !safeStorage.isEncryptionAvailable()) {
+    const safeToken = validateSecureTokenInput(token);
+    if (!safeToken || !safeStorage.isEncryptionAvailable()) {
       await fs.unlink(getTokenPath()).catch(() => undefined);
       return false;
     }
-    await fs.mkdir(resolvedDataDir, { recursive: true });
-    const encrypted = safeStorage.encryptString(String(token));
+    await fs.mkdir(resolvedDataDir, { recursive: true, mode: 0o700 });
+    const encrypted = safeStorage.encryptString(safeToken);
     await fs.writeFile(getTokenPath(), encrypted, { mode: 0o600 });
     return true;
   });
@@ -698,12 +671,12 @@ function registerIpcHandlers() {
 
   ipcMain.handle('desktop:write-cache', async (event, data) => {
     assertTrustedIpcSender(event, 'desktop');
-    if (!data || typeof data !== 'object') return false;
+    if (!isPlainObject(data)) return false;
     const serialized = JSON.stringify(data.payload ?? null);
     if (Buffer.byteLength(serialized, 'utf8') > MAX_CACHE_FILE_BYTES) {
       return false;
     }
-    await fs.mkdir(getCacheDir(), { recursive: true });
+    await fs.mkdir(getCacheDir(), { recursive: true, mode: 0o700 });
     const file = resolveSafeCacheFile(data.scopeKey);
     await fs.writeFile(file, serialized, { encoding: 'utf8', mode: 0o600 });
     return true;
@@ -711,7 +684,7 @@ function registerIpcHandlers() {
 
   ipcMain.handle('desktop:clear-cache', async (event, scopeKey) => {
     assertTrustedIpcSender(event, 'desktop');
-    if (!scopeKey) {
+    if (scopeKey === undefined || scopeKey === null || scopeKey === '') {
       await fs.rm(getCacheDir(), { recursive: true, force: true }).catch(() => undefined);
       return true;
     }
@@ -733,7 +706,7 @@ function registerIpcHandlers() {
 
   ipcMain.handle('desktop:write-outbox', async (event, items) => {
     assertTrustedIpcSender(event, 'desktop');
-    await fs.mkdir(resolvedDataDir, { recursive: true });
+    await fs.mkdir(resolvedDataDir, { recursive: true, mode: 0o700 });
     const safeItems = Array.isArray(items) ? items : [];
     const serialized = JSON.stringify(safeItems, null, 2);
     if (Buffer.byteLength(serialized, 'utf8') > MAX_CACHE_FILE_BYTES) {
@@ -745,17 +718,20 @@ function registerIpcHandlers() {
 
   ipcMain.handle('desktop:set-branding', (event, branding) => {
     assertTrustedIpcSender(event, 'desktop');
-    if (!mainWindow || !branding || typeof branding !== 'object') {
+    if (!mainWindow || !isPlainObject(branding)) {
       return false;
     }
-    const rawName = typeof branding.appName === 'string' ? branding.appName.trim() : '';
+    const rawName =
+      typeof branding.appName === 'string'
+        ? branding.appName.trim().slice(0, MAX_IPC_BRANDING_NAME_LENGTH)
+        : '';
     const title = rawName ? `${rawName} — Gestion Scolaire` : 'Académia — Gestion Scolaire';
     mainWindow.setTitle(title);
 
     const rawIcon = typeof branding.appIconUrl === 'string' ? branding.appIconUrl.trim() : '';
     if (process.platform !== 'darwin') {
       try {
-        if (rawIcon.startsWith('data:image/')) {
+        if (rawIcon && isSafeBrandingIconDataUrl(rawIcon)) {
           const img = nativeImage.createFromDataURL(rawIcon);
           if (!img.isEmpty()) {
             mainWindow.setIcon(img);
@@ -772,11 +748,11 @@ function registerIpcHandlers() {
 
   ipcMain.handle('desktop:save-binary-file', async (event, payload) => {
     assertTrustedIpcSender(event, 'desktop');
-    if (!payload || typeof payload !== 'object') {
+    if (!isPlainObject(payload)) {
       throw new Error('Paramètres de sauvegarde invalides.');
     }
 
-    const defaultFileName = sanitizeFileName(payload.defaultFileName);
+    const defaultFileName = sanitizeSaveFileName(payload.defaultFileName);
     const rawBytes = payload.bytes;
     let buffer;
     if (rawBytes instanceof Uint8Array) {
@@ -806,7 +782,7 @@ function registerIpcHandlers() {
       return false;
     }
 
-    await fs.writeFile(result.filePath, buffer);
+    await fs.writeFile(result.filePath, buffer, { mode: 0o600 });
     return true;
   });
 }
@@ -827,6 +803,19 @@ async function createStartupWindow() {
       sandbox: true,
       devTools: !app.isPackaged,
     },
+  });
+
+  startupWindow.webContents.session.setPermissionRequestHandler((_wc, _permission, callback) => {
+    callback(false);
+  });
+
+  startupWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+
+  const startupUrl = pathToFileURL(path.join(__dirname, 'startup.html')).href;
+  startupWindow.webContents.on('will-navigate', (event, url) => {
+    if (!isTrustedStartupSenderUrl(url, startupUrl)) {
+      event.preventDefault();
+    }
   });
 
   startupWindow.webContents.on('will-attach-webview', (event) => {

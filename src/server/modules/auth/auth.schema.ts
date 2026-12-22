@@ -16,7 +16,7 @@ export const localSetupSchema = z.object({
   lastName: z.string().trim().min(1, 'Nom requis.').max(80),
   password: z
     .string()
-    .min(8, 'Le mot de passe doit contenir au moins 8 caractères.')
+    .min(10, 'Le mot de passe doit contenir au moins 10 caractères.')
     .max(128, 'Le mot de passe ne doit pas dépasser 128 caractères.'),
 });
 
@@ -29,7 +29,7 @@ export const localPasswordSchema = z.object({
   currentPassword: z.string().max(128).optional(),
   newPassword: z
     .string()
-    .min(8, 'Le nouveau mot de passe doit contenir au moins 8 caractères.')
+    .min(10, 'Le nouveau mot de passe doit contenir au moins 10 caractères.')
     .max(128, 'Le nouveau mot de passe ne doit pas dépasser 128 caractères.'),
 });
 
@@ -37,7 +37,7 @@ export const changePasswordSchema = z.object({
   currentPassword: z.string().min(1, 'Mot de passe actuel requis.').max(128),
   newPassword: z
     .string()
-    .min(8, 'Le nouveau mot de passe doit contenir au moins 8 caractères.')
+    .min(10, 'Le nouveau mot de passe doit contenir au moins 10 caractères.')
     .max(128, 'Le nouveau mot de passe ne doit pas dépasser 128 caractères.'),
 });
 

@@ -1,6 +1,8 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import { and, asc, desc, eq, gte, inArray, isNull, lte } from 'drizzle-orm';
-import { db } from '../../../db/index.ts';
+import { db, resolveSqliteDatabasePath } from '../../../db/index.ts';
 import {
   academicYears,
   auditLogs,
@@ -9,6 +11,7 @@ import {
   levels,
   reportCards,
   reportCardSubjectRemarks,
+  revokedReportCardCodes,
   schools,
   schoolSettings,
   series,
@@ -18,6 +21,7 @@ import {
   teachers,
   terms,
 } from '../../../db/schema.ts';
+import type { SigningKeyEntry } from './report-card.authenticity.ts';
 import type {
   ReportCardDetail,
   ReportCardItem,
@@ -79,10 +83,75 @@ export async function getSchoolHeaderSettings() {
   };
 }
 
-export async function getOrCreateSigningSecret(): Promise<string> {
+function parsePreviousSigningKeys(raw: string | undefined): SigningKeyEntry[] {
+  const trimmed = raw?.trim();
+  if (!trimmed) return [];
+  const entries: SigningKeyEntry[] = [];
+  if (trimmed.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(trimmed) as Record<string, unknown>;
+      for (const [k, v] of Object.entries(parsed)) {
+        if (typeof v === 'string' && v.trim().length >= 32) {
+          entries.push({ keyId: k.trim() || 'prev', secret: v.trim() });
+        }
+      }
+      return entries;
+    } catch {
+      return [];
+    }
+  }
+  for (const part of trimmed.split(',')) {
+    const seg = part.trim();
+    if (!seg) continue;
+    const colon = seg.indexOf(':');
+    if (colon > 0) {
+      const keyId = seg.slice(0, colon).trim();
+      const secret = seg.slice(colon + 1).trim();
+      if (secret.length >= 32) entries.push({ keyId: keyId || 'prev', secret });
+    } else if (seg.length >= 32) {
+      entries.push({ keyId: `prev-${entries.length + 1}`, secret: seg });
+    }
+  }
+  return entries;
+}
+
+function getFileSigningSecretPath(): string | null {
+  const dbPath = resolveSqliteDatabasePath();
+  if (dbPath === ':memory:') return null;
+  return path.join(path.dirname(dbPath), '.academia-report-card-secret');
+}
+
+function readOrCreateFileSigningSecret(): string | null {
+  const secretPath = getFileSigningSecretPath();
+  if (!secretPath) return null;
+  try {
+    if (fs.existsSync(secretPath)) {
+      const raw = fs.readFileSync(secretPath, 'utf8').trim();
+      if (raw.length >= 32) {
+        return raw;
+      }
+    }
+    fs.mkdirSync(path.dirname(secretPath), { recursive: true });
+    const generated = crypto.randomBytes(32).toString('hex');
+    fs.writeFileSync(secretPath, generated, { mode: 0o600 });
+    return generated;
+  } catch {
+    return null;
+  }
+}
+
+export async function getSigningKeyRing(): Promise<{
+  active: SigningKeyEntry;
+  verificationKeys: SigningKeyEntry[];
+}> {
+  const sessionSecret = process.env.LOCAL_SESSION_SECRET?.trim();
   const envSecret = process.env.REPORT_CARD_SIGNING_SECRET?.trim();
-  if (envSecret && envSecret.length >= 32) {
-    return envSecret;
+  const envKeyId = process.env.REPORT_CARD_SIGNING_KEY_ID?.trim() || 'v2-primary';
+
+  if (envSecret && envSecret.length >= 32 && sessionSecret && envSecret === sessionSecret) {
+    throw new Error(
+      'Configuration invalide : REPORT_CARD_SIGNING_SECRET doit être strictement différent de LOCAL_SESSION_SECRET.'
+    );
   }
 
   const rows = await db
@@ -92,28 +161,53 @@ export async function getOrCreateSigningSecret(): Promise<string> {
     })
     .from(schoolSettings)
     .limit(1);
+  const legacyDbSecret = rows[0]?.secret?.trim() || '';
 
-  const row = rows[0];
-  if (!row) {
-    // Fallback for isolated in-memory unit tests without seeded settings
-    const generated = crypto.randomBytes(32).toString('hex');
-    const inserted = await db
-      .insert(schoolSettings)
-      .values({ reportCardSigningSecret: generated })
-      .returning({ secret: schoolSettings.reportCardSigningSecret });
-    return inserted[0]?.secret || generated;
+  let active: SigningKeyEntry;
+  if (envSecret && envSecret.length >= 32) {
+    active = { keyId: envKeyId, secret: envSecret };
+  } else {
+    const fileSecret = readOrCreateFileSigningSecret();
+    if (fileSecret && (!sessionSecret || fileSecret !== sessionSecret)) {
+      active = { keyId: envKeyId, secret: fileSecret };
+    } else if (legacyDbSecret.length >= 32) {
+      active = { keyId: 'legacy-db', secret: legacyDbSecret };
+    } else {
+      const generated = crypto.randomBytes(32).toString('hex');
+      if (rows[0]) {
+        await db
+          .update(schoolSettings)
+          .set({ reportCardSigningSecret: generated, updatedAt: new Date() })
+          .where(eq(schoolSettings.id, rows[0].id));
+      } else {
+        await db.insert(schoolSettings).values({ reportCardSigningSecret: generated });
+      }
+      active = { keyId: 'legacy-db', secret: generated };
+    }
   }
 
-  if (row.secret && row.secret.trim().length >= 32) {
-    return row.secret.trim();
+  const verificationKeys: SigningKeyEntry[] = [active];
+  const seenSecrets = new Set([active.secret]);
+
+  for (const prev of parsePreviousSigningKeys(process.env.REPORT_CARD_PREVIOUS_SECRETS)) {
+    if (!seenSecrets.has(prev.secret)) {
+      verificationKeys.push(prev);
+      seenSecrets.add(prev.secret);
+    }
   }
 
-  const generated = crypto.randomBytes(32).toString('hex');
-  await db
-    .update(schoolSettings)
-    .set({ reportCardSigningSecret: generated, updatedAt: new Date() })
-    .where(eq(schoolSettings.id, row.id));
-  return generated;
+  // Keep legacy DB secret available for verifying historical V1 cards after rotation
+  if (legacyDbSecret.length >= 32 && !seenSecrets.has(legacyDbSecret)) {
+    verificationKeys.push({ keyId: 'legacy', secret: legacyDbSecret });
+    seenSecrets.add(legacyDbSecret);
+  }
+
+  return { active, verificationKeys };
+}
+
+export async function getOrCreateSigningSecret(): Promise<string> {
+  const { active } = await getSigningKeyRing();
+  return active.secret;
 }
 
 export interface CohortClassRow {
@@ -394,6 +488,8 @@ function mapReportCardItemRow(
     verificationCode: r.rc.verificationCode ?? null,
     verificationSeal: r.rc.verificationSeal ?? null,
     verificationQrText: r.rc.verificationQrText ?? null,
+    signatureVersion: r.rc.signatureVersion ?? 1,
+    signingKeyId: r.rc.signingKeyId ?? 'legacy',
     createdAt: r.rc.createdAt.toISOString(),
     updatedAt: r.rc.updatedAt.toISOString(),
   };
@@ -888,6 +984,8 @@ export async function setReportCardStatus(
     verificationCode: string;
     verificationSeal: string;
     verificationQrText: string;
+    signatureVersion: number;
+    signingKeyId: string;
     validatedAt: Date;
   }
 ): Promise<void> {
@@ -904,6 +1002,10 @@ export async function setReportCardStatus(
         status === 'VALIDATED' ? (authenticity?.verificationSeal ?? null) : null,
       verificationQrText:
         status === 'VALIDATED' ? (authenticity?.verificationQrText ?? null) : null,
+      signatureVersion:
+        status === 'VALIDATED' ? (authenticity?.signatureVersion ?? 2) : 1,
+      signingKeyId:
+        status === 'VALIDATED' ? (authenticity?.signingKeyId ?? 'v2-primary') : 'legacy',
       updatedAt: new Date(),
     })
     .where(eq(reportCards.id, id));
@@ -915,6 +1017,8 @@ export async function persistCardAuthenticityFields(
     verificationCode: string;
     verificationSeal: string;
     verificationQrText: string;
+    signatureVersion: number;
+    signingKeyId: string;
   }
 ): Promise<void> {
   await db
@@ -923,9 +1027,27 @@ export async function persistCardAuthenticityFields(
       verificationCode: authenticity.verificationCode,
       verificationSeal: authenticity.verificationSeal,
       verificationQrText: authenticity.verificationQrText,
+      signatureVersion: authenticity.signatureVersion,
+      signingKeyId: authenticity.signingKeyId,
       updatedAt: new Date(),
     })
     .where(eq(reportCards.id, id));
+}
+
+export async function recordRevokedVerificationCode(
+  normalizedCode: string,
+  reportCardId: number | null,
+  reason: 'REOPENED' | 'DELETED' | 'REISSUED' = 'REOPENED'
+): Promise<void> {
+  await db
+    .insert(revokedReportCardCodes)
+    .values({
+      code: normalizedCode,
+      reportCardId,
+      reason,
+      revokedAt: new Date(),
+    })
+    .onConflictDoNothing({ target: revokedReportCardCodes.code });
 }
 
 export async function findDraftCardIdsForClassTerm(
@@ -980,7 +1102,24 @@ export async function findReportCardItemByVerificationCode(
 
 export async function findRevokedVerificationAudit(
   normalizedCode: string
-): Promise<{ revokedAt: string; studentMatricule?: string; termName?: string } | null> {
+): Promise<{ revokedAt: string; reason?: string; studentMatricule?: string; termName?: string } | null> {
+  const persisted = await db
+    .select({
+      revokedAt: revokedReportCardCodes.revokedAt,
+      reason: revokedReportCardCodes.reason,
+    })
+    .from(revokedReportCardCodes)
+    .where(eq(revokedReportCardCodes.code, normalizedCode))
+    .limit(1);
+
+  if (persisted.length > 0) {
+    return {
+      revokedAt: persisted[0].revokedAt.toISOString(),
+      reason: persisted[0].reason,
+    };
+  }
+
+  // Fallback for historical revocations recorded before migration 0009
   const rows = await db
     .select({
       details: auditLogs.details,

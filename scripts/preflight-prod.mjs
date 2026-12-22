@@ -91,6 +91,29 @@ export function validateProductionEnv(env) {
     errors.push('REPORT_CARD_SIGNING_SECRET doit contenir au moins 32 caractères.');
   }
 
+  if (sessionSecret && signingSecret && sessionSecret === signingSecret) {
+    errors.push('REPORT_CARD_SIGNING_SECRET doit être distinct de LOCAL_SESSION_SECRET.');
+  }
+
+  const tlsCert = (env.ACADEMIA_TLS_CERT_PATH ?? '').trim();
+  const tlsKey = (env.ACADEMIA_TLS_KEY_PATH ?? '').trim();
+  if ((tlsCert && !tlsKey) || (!tlsCert && tlsKey)) {
+    errors.push('ACADEMIA_TLS_CERT_PATH et ACADEMIA_TLS_KEY_PATH doivent être définis ensemble.');
+  } else if (tlsCert && tlsKey) {
+    if (!fs.existsSync(tlsCert)) {
+      errors.push(`Certificat TLS introuvable (${tlsCert}).`);
+    }
+    if (!fs.existsSync(tlsKey)) {
+      errors.push(`Clé privée TLS introuvable (${tlsKey}).`);
+    }
+  }
+
+  if ((env.TRUST_PROXY ?? '').trim().toLowerCase() === 'true') {
+    warnings.push(
+      'TRUST_PROXY=true fait confiance à tous les proxies : préférez un nombre de sauts (ex. 1) ou une adresse IP/sous-réseau précis.'
+    );
+  }
+
   if (env.APP_DOMAIN && env.APP_DOMAIN.includes('votre-etablissement.fr')) {
     errors.push('APP_DOMAIN contient encore le domaine d’exemple.');
   }

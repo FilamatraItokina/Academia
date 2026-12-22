@@ -3,7 +3,7 @@ import * as auditRepo from './audit.repository.ts';
 import type { ListAuditLogsQuery } from './audit.schema.ts';
 import type { AuditLogInput, AuditLogItem } from './audit.types.ts';
 
-const SENSITIVE_KEY_PATTERN = /(password|passwordhash|secret|token|authorization|apikey|api_key|credential)/i;
+const SENSITIVE_KEY_PATTERN = /(password|passwordhash|secret|token|authorization|apikey|api_key|credential|passphrase|medicalnotes|medical_notes)/i;
 const MAX_REDACT_DEPTH = 6;
 
 export function redactAuditDetails(value: unknown, depth = 0): unknown {

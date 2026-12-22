@@ -8,14 +8,14 @@ Ce dépôt est organisé par branches fonctionnelles afin que plusieurs dévelop
 | --- | --- |
 | `main` | Branche principale de production intégrant l'ensemble des fonctionnalités validées |
 | `develop` | Branche d'intégration continue pour les développements en cours |
-| `feat/core-auth-rbac` | Socle technique, schéma PostgreSQL, authentification Firebase, RBAC, utilisateurs, rôles, audit, paramètres & UI de base |
+| `feat/core-auth-rbac` | Socle technique, schéma SQLite, authentification locale individuelle, RBAC, utilisateurs, rôles, audit, paramètres & UI de base |
 | `feat/academic-structure` | Années scolaires, trimestres, niveaux, séries, salles, classes & catalogue des matières |
 | `feat/school-directory` | Annuaire élèves & inscriptions, enseignants, parents & tuteurs légaux |
 | `feat/attendance-events` | Suivi des présences/absences en temps réel (SSE) & calendrier des événements scolaires |
 | `feat/grades-report-cards` | Évaluations, saisie des notes, moyennes pondérées, bulletins scolaires & export PDF |
 | `feat/dashboard-analytics` | Tableau de bord KPI & graphiques Recharts (effectifs, enseignants, présences, moyennes) |
 | `feat/offline-pwa` | Mode hors ligne PWA, cache local isolé par utilisateur & installation applicative |
-| `feat/demo-seed` | Script idempotent de génération de données de démonstration (`npm run seed`) |
+| `feat/demo-seed` | Script idempotent de génération de données de démonstration (`bun run seed`) |
 
 ## Publier toutes les branches sur GitHub
 
@@ -39,7 +39,7 @@ git push -u origin --all
    ```
 3. Vérifier la compilation, le typage et les tests avant d'ouvrir une Pull Request :
    ```bash
-   npm run lint
-   npm run test
-   npm run build
+   bun run lint
+   bun run test
+   bun run build
    ```

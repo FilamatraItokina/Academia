@@ -8,19 +8,10 @@ import * as schema from './schema.ts';
 
 type AppDatabase = LibSQLDatabase<typeof schema>;
 
-interface SingleDatabaseContext {
-  schoolId: number;
-  dbPath: string;
-  client: Client;
-  db: AppDatabase;
-  initPromise?: Promise<void>;
-}
-
 declare global {
   var _sqliteClient: Client | undefined;
   var _sqliteInitPromise: Promise<void> | undefined;
   var _drizzleDb: AppDatabase | undefined;
-  var _singleDatabaseContext: SingleDatabaseContext | undefined;
 }
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -105,19 +96,6 @@ export function resolveActiveDatabasePath(): string {
 
 export function getActiveDatabaseScopeKey(): string {
   return 'default';
-}
-
-/** L'installation étant mono-école, l'identifiant n'est plus un contexte de base. */
-export function getActiveSchoolId(): number | null {
-  return null;
-}
-
-/** Compatibilité des anciens appels : tous les identifiants pointent vers la base unique. */
-export function resolveSchoolDatabasePath(schoolId: number): string {
-  if (!Number.isInteger(Math.trunc(schoolId)) || Math.trunc(schoolId) <= 0) {
-    throw new Error('Identifiant d’école invalide.');
-  }
-  return resolveSqliteDatabasePath();
 }
 
 export function resolveSqliteConnectionUrl(targetPath?: string): string {
@@ -237,10 +215,29 @@ async function migrateLegacySchoolMetadata(): Promise<void> {
   }
 }
 
+export function enforceSqliteFilePermissions(targetPath?: string): void {
+  const dbPath = targetPath ?? resolveSqliteDatabasePath();
+  if (dbPath === ':memory:') return;
+  try {
+    const dataDir = path.dirname(dbPath);
+    if (fs.existsSync(dataDir)) {
+      fs.chmodSync(dataDir, 0o700);
+    }
+    for (const candidate of [dbPath, `${dbPath}-wal`, `${dbPath}-shm`]) {
+      if (fs.existsSync(candidate)) {
+        fs.chmodSync(candidate, 0o600);
+      }
+    }
+  } catch {
+    // Best effort: Windows filesystems or read-only mounts ignore POSIX chmod.
+  }
+}
+
 async function runMigrations(): Promise<void> {
   await registrySqliteClient.execute('PRAGMA foreign_keys = ON');
   await registrySqliteClient.execute('PRAGMA journal_mode = WAL');
   await registrySqliteClient.execute('PRAGMA busy_timeout = 5000');
+  await registrySqliteClient.execute('PRAGMA secure_delete = ON');
   await migrate(registryDb, { migrationsFolder: resolveMigrationsFolder() });
   await migrateLegacySchoolMetadata();
   await registrySqliteClient.execute('PRAGMA foreign_keys = ON');
@@ -248,34 +245,7 @@ async function runMigrations(): Promise<void> {
   if (violations.rows.length > 0) {
     throw new Error(`La base SQLite contient ${violations.rows.length} violation(s) de clé étrangère.`);
   }
-}
-
-export async function getOrInitSchoolDatabase(schoolId: number): Promise<SingleDatabaseContext> {
-  if (!Number.isInteger(Math.trunc(schoolId)) || Math.trunc(schoolId) <= 0) {
-    throw new Error('Identifiant d’école invalide.');
-  }
-  if (!global._singleDatabaseContext) {
-    global._singleDatabaseContext = {
-      schoolId: 1,
-      dbPath: resolveSqliteDatabasePath(),
-      client: createSqliteClient(),
-      db: createDrizzleDb(),
-    };
-  }
-  if (!global._singleDatabaseContext.initPromise) {
-    global._singleDatabaseContext.initPromise = initializeSqliteDatabase();
-  }
-  await global._singleDatabaseContext.initPromise;
-  return global._singleDatabaseContext;
-}
-
-/** Les anciens appels sont conservés, mais n'ouvrent plus de base séparée. */
-export async function runWithSchoolDatabase<T>(
-  _schoolId: number,
-  fn: () => Promise<T> | T
-): Promise<T> {
-  await initializeSqliteDatabase();
-  return await fn();
+  enforceSqliteFilePermissions();
 }
 
 export async function initializeSqliteDatabase(): Promise<void> {
@@ -299,7 +269,6 @@ export async function closeDatabase(): Promise<void> {
   }
   global._sqliteInitPromise = undefined;
   global._drizzleDb = undefined;
-  global._singleDatabaseContext = undefined;
 }
 
 /** Ferme l'unique connexion avant remplacement atomique du fichier SQLite. */
@@ -311,10 +280,5 @@ export async function resetActiveDatabaseConnection(): Promise<string> {
   }
   global._sqliteInitPromise = undefined;
   global._drizzleDb = undefined;
-  global._singleDatabaseContext = undefined;
   return dbPath;
-}
-
-export async function reopenDatabaseAfterReplace(_schoolId: number | null): Promise<void> {
-  await initializeSqliteDatabase();
 }

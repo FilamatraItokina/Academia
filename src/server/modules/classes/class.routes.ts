@@ -402,6 +402,7 @@ classesRouter.get(
   '/:id/students',
   requireAuth,
   requirePermission('classes:read'),
+  requirePermission('students:read'),
   async (req, res, next) => {
     try {
       const id = Number(req.params.id);

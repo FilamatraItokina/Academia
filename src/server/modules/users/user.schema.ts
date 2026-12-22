@@ -21,7 +21,7 @@ export const createUserSchema = z.object({
     .min(1, 'Au moins un rôle doit être attribué.'),
   localPassword: z
     .string()
-    .min(8, 'Le mot de passe local doit contenir au moins 8 caractères.')
+    .min(10, 'Le mot de passe local doit contenir au moins 10 caractères.')
     .max(128)
     .optional(),
 });
@@ -37,7 +37,7 @@ export const updateUserSchema = z.object({
 export const setUserLocalPasswordSchema = z.object({
   password: z
     .string()
-    .min(8, 'Le mot de passe doit contenir au moins 8 caractères.')
+    .min(10, 'Le mot de passe doit contenir au moins 10 caractères.')
     .max(128, 'Le mot de passe ne doit pas dépasser 128 caractères.'),
 });
 

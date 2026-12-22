@@ -98,6 +98,8 @@ export interface ReportCardItem {
   verificationCode: string | null;
   verificationSeal: string | null;
   verificationQrText: string | null;
+  signatureVersion: number;
+  signingKeyId: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -111,6 +113,16 @@ export interface ReportCardDetail extends ReportCardItem {
 }
 
 export type ReportCardVerificationStatus = 'VALID' | 'REVOKED' | 'TAMPERED' | 'NOT_FOUND';
+
+export interface PublicReportCardVerificationResult {
+  status: ReportCardVerificationStatus;
+  code: string;
+  message: string;
+  signatureVersion?: number;
+  validatedAt?: string | null;
+  revokedAt?: string | null;
+  academicYearName?: string | null;
+}
 
 export interface ReportCardVerificationResult {
   status: ReportCardVerificationStatus;
@@ -134,6 +146,8 @@ export interface ReportCardVerificationResult {
     honorMention: string;
     validatedAt: string | null;
     verificationSeal: string | null;
+    signatureVersion: number;
+    signingKeyId: string;
     sealMatches: boolean;
   };
 }

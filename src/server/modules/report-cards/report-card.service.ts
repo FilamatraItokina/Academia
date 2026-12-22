@@ -12,10 +12,12 @@ import * as subjectRepo from '../subjects/subject.repository.ts';
 import {
   buildQrVerificationText,
   computeVerificationSeal,
+  CURRENT_SIGNATURE_VERSION,
   generateVerificationCode,
   normalizeVerificationCode,
   renderQrCodeDataUrl,
   verifySealConstantTime,
+  verifySealWithKeyRing,
   type AnnualAuthenticitySummary,
   type AuthenticityPayload,
 } from './report-card.authenticity.ts';
@@ -33,6 +35,7 @@ import type {
 } from './report-card.schema.ts';
 import type {
   ClassReportCardsResponse,
+  PublicReportCardVerificationResult,
   ReportCardAnnualPeriodRow,
   ReportCardAnnualSubjectSummary,
   ReportCardAnnualSummary,
@@ -553,24 +556,32 @@ async function generateAuthenticityBundle(
   verificationCode: string;
   verificationSeal: string;
   verificationQrText: string;
+  signatureVersion: number;
+  signingKeyId: string;
 }> {
-  const secret = await repo.getOrCreateSigningSecret();
+  const { active } = await repo.getSigningKeyRing();
   const validatedDate = validatedAt.toISOString().slice(0, 10);
   const payload = buildAuthenticityPayload(card, schoolName, validatedDate);
 
   let code = generateVerificationCode(card.academicYearName);
-  // Extremely low collision probability; retry once if needed
   const existing = await repo.findReportCardItemByVerificationCode(code);
-  if (existing) {
+  const revoked = await repo.findRevokedVerificationAudit(code);
+  if (existing || revoked) {
     code = generateVerificationCode(card.academicYearName);
   }
 
-  const seal = computeVerificationSeal(secret, code, payload);
-  const qrText = buildQrVerificationText(payload, code, seal);
+  const version = CURRENT_SIGNATURE_VERSION;
+  const seal = computeVerificationSeal(active.secret, code, payload, version);
+  const qrText = buildQrVerificationText(payload, code, seal, null, 20, {
+    version,
+    keyId: active.keyId,
+  });
   return {
     verificationCode: code,
     verificationSeal: seal,
     verificationQrText: qrText,
+    signatureVersion: version,
+    signingKeyId: active.keyId,
   };
 }
 
@@ -613,7 +624,12 @@ async function ensureValidatedCardAuthenticity(
       payload,
       working.verificationCode,
       working.verificationSeal,
-      annSummary
+      annSummary,
+      20,
+      {
+        version: working.signatureVersion || CURRENT_SIGNATURE_VERSION,
+        keyId: working.signingKeyId || undefined,
+      }
     );
   }
 
@@ -963,6 +979,13 @@ export async function reopenReportCard(
   }
 
   const previousCode = detail.verificationCode;
+  if (previousCode) {
+    await repo.recordRevokedVerificationCode(
+      normalizeVerificationCode(previousCode),
+      id,
+      'REOPENED'
+    );
+  }
   await repo.setReportCardStatus(id, 'DRAFT', null);
 
   await recordAuditEvent({
@@ -996,6 +1019,14 @@ export async function deleteReportCard(
   if (detail.status === 'VALIDATED') {
     throw new ForbiddenError(
       'Ce bulletin est validé. Repassez-le en brouillon avant de le supprimer.'
+    );
+  }
+
+  if (detail.verificationCode) {
+    await repo.recordRevokedVerificationCode(
+      normalizeVerificationCode(detail.verificationCode),
+      id,
+      'DELETED'
     );
   }
 
@@ -1056,53 +1087,60 @@ export async function validateAllClassCards(
   return { validatedCount };
 }
 
-export async function verifyReportCardByCode(
-  rawCode: string,
-  actor: ActorContext
-): Promise<ReportCardVerificationResult> {
-  if (!isStaffReader(actor)) {
-    throw new ForbiddenError('Accès réservé au personnel de l’établissement.');
-  }
-
+async function evaluateReportCardIntegrity(rawCode: string, suppliedSeal?: string) {
   const code = normalizeVerificationCode(rawCode);
   const card = await repo.findReportCardItemByVerificationCode(code);
 
   if (!card) {
     const revoked = await repo.findRevokedVerificationAudit(code);
-    await recordAuditEvent({
-      actorUserId: actor.id,
-      actorEmail: actor.email,
-      action: 'REPORT_CARD_VERIFIED',
-      entityType: 'REPORT_CARD',
-      entityId: code,
-      details: { result: revoked ? 'REVOKED' : 'NOT_FOUND' },
-      ipAddress: actor.ipAddress,
-    });
-
     if (revoked) {
       return {
-        status: 'REVOKED',
+        status: 'REVOKED' as const,
         code,
         revokedAt: revoked.revokedAt,
-        message: `Ce bulletin a été repassé en brouillon le ${revoked.revokedAt.slice(0, 10)}. Ce code n’est plus valide.`,
+        message: `Ce bulletin a été révoqué le ${revoked.revokedAt.slice(0, 10)}. Ce code n’est plus valide.`,
+        card: null,
+        school: null,
+        sealMatches: false,
       };
     }
-
     return {
-      status: 'NOT_FOUND',
+      status: 'NOT_FOUND' as const,
       code,
+      revokedAt: null,
       message: 'Aucun bulletin officiel ne correspond à ce code de vérification.',
+      card: null,
+      school: null,
+      sealMatches: false,
     };
   }
 
   const school = await repo.getSchoolHeaderSettings();
-  const secret = await repo.getOrCreateSigningSecret();
+  const { verificationKeys } = await repo.getSigningKeyRing();
   const validatedDate = (card.validatedAt || '').slice(0, 10);
   const payload = buildAuthenticityPayload(card, school.schoolName, validatedDate);
-  const expectedSeal = computeVerificationSeal(secret, code, payload);
-  const sealMatches = Boolean(
-    card.verificationSeal && verifySealConstantTime(expectedSeal, card.verificationSeal)
-  );
+  const version = card.signatureVersion >= 2 ? card.signatureVersion : 1;
+
+  const dbSealCheck = card.verificationSeal
+    ? verifySealWithKeyRing({
+        code,
+        payload,
+        actualSeal: card.verificationSeal,
+        version,
+        signingKeyId: card.signingKeyId,
+        keys: verificationKeys,
+      })
+    : { matched: false, matchedKeyId: null };
+
+  const suppliedSealMatches =
+    suppliedSeal && suppliedSeal.trim().length > 0
+      ? Boolean(
+          card.verificationSeal &&
+            verifySealConstantTime(card.verificationSeal, suppliedSeal)
+        )
+      : true;
+
+  const sealMatches = dbSealCheck.matched && suppliedSealMatches;
 
   let status: ReportCardVerificationResult['status'] = 'VALID';
   let message = 'Bulletin authentique, validé et intègre.';
@@ -1115,38 +1153,106 @@ export async function verifyReportCardByCode(
     message = 'Attention : le sceau cryptographique ne correspond plus aux données enregistrées.';
   }
 
+  return { status, code, message, revokedAt: null, card, school, sealMatches };
+}
+
+export async function verifyReportCardPublicly(
+  rawCode: string,
+  suppliedSeal?: string,
+  ipAddress?: string
+): Promise<PublicReportCardVerificationResult> {
+  const result = await evaluateReportCardIntegrity(rawCode, suppliedSeal);
+
+  await recordAuditEvent({
+    action: 'REPORT_CARD_PUBLIC_VERIFIED',
+    entityType: 'REPORT_CARD',
+    entityId: result.card ? String(result.card.id) : result.code,
+    details: { result: result.status, sealMatches: result.sealMatches },
+    ipAddress,
+  });
+
+  if (result.status === 'REVOKED') {
+    return {
+      status: 'REVOKED',
+      code: result.code,
+      message: result.message,
+      revokedAt: result.revokedAt,
+    };
+  }
+
+  if (result.status === 'NOT_FOUND' || !result.card) {
+    return {
+      status: 'NOT_FOUND',
+      code: result.code,
+      message: result.message,
+    };
+  }
+
+  // Strictly minimal response: ZERO student PII, class, grade, or rank
+  return {
+    status: result.status,
+    code: result.code,
+    message: result.message,
+    signatureVersion: result.card.signatureVersion,
+    validatedAt: result.card.validatedAt,
+    academicYearName: result.card.academicYearName,
+  };
+}
+
+export async function verifyReportCardByCode(
+  rawCode: string,
+  actor: ActorContext,
+  suppliedSeal?: string
+): Promise<ReportCardVerificationResult> {
+  if (!isStaffReader(actor)) {
+    throw new ForbiddenError('Accès réservé au personnel de l’établissement.');
+  }
+
+  const result = await evaluateReportCardIntegrity(rawCode, suppliedSeal);
+
   await recordAuditEvent({
     actorUserId: actor.id,
     actorEmail: actor.email,
     action: 'REPORT_CARD_VERIFIED',
     entityType: 'REPORT_CARD',
-    entityId: String(card.id),
-    details: { code, result: status, sealMatches },
+    entityId: result.card ? String(result.card.id) : result.code,
+    details: { code: result.code, result: result.status, sealMatches: result.sealMatches },
     ipAddress: actor.ipAddress,
   });
 
+  if (!result.card || !result.school) {
+    return {
+      status: result.status,
+      code: result.code,
+      ...(result.revokedAt ? { revokedAt: result.revokedAt } : {}),
+      message: result.message,
+    };
+  }
+
   return {
-    status,
-    code,
-    message,
+    status: result.status,
+    code: result.code,
+    message: result.message,
     card: {
-      id: card.id,
-      schoolName: school.schoolName,
-      academicYearName: card.academicYearName,
-      termName: card.termName,
-      studentFullName: `${card.studentLastName} ${card.studentFirstName}`,
-      studentMatricule: card.studentMatricule,
-      className: card.className,
-      cohortLabel: card.cohortLabel,
-      generalAverage: card.generalAverage,
-      rank: card.rank,
-      totalStudents: card.totalStudents,
-      absencesCount: card.absencesCount,
-      latesCount: card.latesCount,
-      honorMention: card.honorMention,
-      validatedAt: card.validatedAt,
-      verificationSeal: card.verificationSeal,
-      sealMatches,
+      id: result.card.id,
+      schoolName: result.school.schoolName,
+      academicYearName: result.card.academicYearName,
+      termName: result.card.termName,
+      studentFullName: `${result.card.studentLastName} ${result.card.studentFirstName}`,
+      studentMatricule: result.card.studentMatricule,
+      className: result.card.className,
+      cohortLabel: result.card.cohortLabel,
+      generalAverage: result.card.generalAverage,
+      rank: result.card.rank,
+      totalStudents: result.card.totalStudents,
+      absencesCount: result.card.absencesCount,
+      latesCount: result.card.latesCount,
+      honorMention: result.card.honorMention,
+      validatedAt: result.card.validatedAt,
+      verificationSeal: result.card.verificationSeal,
+      signatureVersion: result.card.signatureVersion,
+      signingKeyId: result.card.signingKeyId,
+      sealMatches: result.sealMatches,
     },
   };
 }

@@ -2,7 +2,7 @@ name: CI Checks
 
 on:
   push:
-    branches: [main, develop]
+    branches: [main, develop, 'security/**']
   pull_request:
     branches: [main, develop]
 
@@ -15,15 +15,29 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.5
       - name: Install dependencies
         run: bun install --frozen-lockfile
+      - name: Syntax check Electron and operational scripts
+        run: |
+          node --check electron/main.mjs
+          node --check electron/security-utils.mjs
+          node --check scripts/preflight-prod.mjs
+          node --check scripts/reset-admin-password.mjs
       - name: TypeScript lint check
         run: bun run lint
       - name: Run test suite
         run: bun run test
       - name: Production frontend build
         run: bun run build
+      - name: Desktop bundle build check
+        run: bun run build:desktop
+      - name: Dependency vulnerability report
+        run: bun audit || true

@@ -249,11 +249,16 @@ describe('Security Hardening & Access Control', () => {
     expect(items[0].label).toBe('ok');
   });
 
-  it('enforces password strength and supports jti token revocation', () => {
+  it('enforces strong password policy (length, complexity, common denylist) and supports jti token revocation', () => {
     expect(validatePasswordStrength('short1')).not.toBeNull();
+    expect(validatePasswordStrength('Pass12345')).not.toBeNull(); // < 10 chars
     expect(validatePasswordStrength('onlyletters')).not.toBeNull();
-    expect(validatePasswordStrength('123456789')).not.toBeNull();
-    expect(validatePasswordStrength('MotDePasse2026')).toBeNull();
+    expect(validatePasswordStrength('1234567890')).not.toBeNull();
+    expect(validatePasswordStrength('aaaaaaaaa1')).not.toBeNull();
+    expect(validatePasswordStrength('MotDePasse2026')).not.toBeNull(); // common word
+    expect(validatePasswordStrength('Password1234')).not.toBeNull(); // common word
+    expect(validatePasswordStrength('Academia2026')).not.toBeNull(); // app name
+    expect(validatePasswordStrength('CourDeMaths#2026')).toBeNull();
 
     clearRevokedJtisForTest();
     const token = issueLocalSessionToken(42, 'admin@ecole.local', 3);

@@ -986,7 +986,7 @@ export function SettingsPage() {
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  Nouveau mot de passe (min. 8)
+                  Nouveau mot de passe (min. 10)
                 </label>
                 <input
                   type="password"
@@ -1014,10 +1014,10 @@ export function SettingsPage() {
                 disabled={passwordBusy}
                 onClick={async () => {
                   setPasswordFeedback(null);
-                  if (!currentSchoolPassword || newSchoolPassword.length < 8) {
+                  if (!currentSchoolPassword || newSchoolPassword.length < 10) {
                     setPasswordFeedback({
                       type: 'error',
-                      text: 'Renseignez le mot de passe actuel et un nouveau mot de passe d’au moins 8 caractères.',
+                      text: 'Renseignez le mot de passe actuel et un nouveau mot de passe d’au moins 10 caractères.',
                     });
                     return;
                   }

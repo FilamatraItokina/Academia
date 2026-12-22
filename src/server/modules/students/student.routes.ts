@@ -1,6 +1,6 @@
 import { Router } from 'express';
-import { requireAuth, requirePermission } from '../../middleware/auth.ts';
-import { ValidationError } from '../../shared/errors.ts';
+import { hasPermission, requireAuth, requirePermission } from '../../middleware/auth.ts';
+import { ForbiddenError, ValidationError } from '../../shared/errors.ts';
 import {
   createEnrollmentSchema,
   createStudentSchema,
@@ -24,6 +24,14 @@ studentsRouter.get(
         throw new ValidationError('Critères de recherche invalides.', parsed.error.flatten());
       }
       const result = await service.listStudents(parsed.data);
+      const canReadMedical = hasPermission(req.currentUser!, 'students:medical_read');
+      if (!canReadMedical) {
+        res.json({
+          ...result,
+          items: result.items.map((item) => ({ ...item, medicalNotes: '' })),
+        });
+        return;
+      }
       res.json(result);
     } catch (error) {
       next(error);
@@ -83,12 +91,24 @@ studentsRouter.post(
       if (!parsed.success) {
         throw new ValidationError('Données élève invalides.', parsed.error.flatten());
       }
+      if (
+        parsed.data.medicalNotes &&
+        !hasPermission(req.currentUser!, 'students:medical_write')
+      ) {
+        throw new ForbiddenError(
+          'Permission requise (students:medical_write) pour renseigner des notes médicales.'
+        );
+      }
       const created = await service.createStudent(parsed.data, {
         id: req.currentUser!.id,
         email: req.currentUser!.email,
         ipAddress: req.ip,
       });
-      res.status(201).json(created);
+      res.status(201).json(
+        hasPermission(req.currentUser!, 'students:medical_read')
+          ? created
+          : { ...created, medicalNotes: '' }
+      );
     } catch (error) {
       next(error);
     }
@@ -104,7 +124,11 @@ studentsRouter.get(
       const id = Number(req.params.id);
       if (!Number.isInteger(id) || id <= 0) throw new ValidationError('Identifiant invalide.');
       const dossier = await service.getStudentDossier(id);
-      res.json(dossier);
+      res.json(
+        hasPermission(req.currentUser!, 'students:medical_read')
+          ? dossier
+          : { ...dossier, medicalNotes: '' }
+      );
     } catch (error) {
       next(error);
     }
@@ -123,12 +147,24 @@ studentsRouter.patch(
       if (!parsed.success) {
         throw new ValidationError('Données de mise à jour invalides.', parsed.error.flatten());
       }
+      if (
+        parsed.data.medicalNotes !== undefined &&
+        !hasPermission(req.currentUser!, 'students:medical_write')
+      ) {
+        throw new ForbiddenError(
+          'Permission requise (students:medical_write) pour modifier des notes médicales.'
+        );
+      }
       const updated = await service.updateStudent(id, parsed.data, {
         id: req.currentUser!.id,
         email: req.currentUser!.email,
         ipAddress: req.ip,
       });
-      res.json(updated);
+      res.json(
+        hasPermission(req.currentUser!, 'students:medical_read')
+          ? updated
+          : { ...updated, medicalNotes: '' }
+      );
     } catch (error) {
       next(error);
     }

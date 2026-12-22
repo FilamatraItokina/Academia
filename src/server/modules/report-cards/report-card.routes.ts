@@ -101,6 +101,26 @@ reportCardsRouter.post(
   }
 );
 
+reportCardsRouter.get('/public/verify', async (req, res, next) => {
+  try {
+    const parsed = verifyReportCardCodeSchema.safeParse(req.query);
+    if (!parsed.success) {
+      throw new ValidationError(
+        'Veuillez fournir un code de vérification valide.',
+        parsed.error.flatten()
+      );
+    }
+    const result = await service.verifyReportCardPublicly(
+      parsed.data.code,
+      parsed.data.seal,
+      req.ip
+    );
+    res.json(result);
+  } catch (error) {
+    next(error);
+  }
+});
+
 reportCardsRouter.get(
   '/verify',
   requireAuth,
@@ -114,7 +134,11 @@ reportCardsRouter.get(
           parsed.error.flatten()
         );
       }
-      const result = await service.verifyReportCardByCode(parsed.data.code, buildActor(req));
+      const result = await service.verifyReportCardByCode(
+        parsed.data.code,
+        buildActor(req),
+        parsed.data.seal
+      );
       res.json(result);
     } catch (error) {
       next(error);

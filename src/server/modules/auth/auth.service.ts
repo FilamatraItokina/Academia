@@ -6,7 +6,7 @@ import type { ChangePasswordInput, UpdateProfileInput } from './auth.schema.ts';
 import {
   hashLocalPassword,
   issueLocalSessionToken,
-  revokeSessionTokenJti,
+  persistRevokedSessionJti,
   validatePasswordStrength,
   verifyLocalPassword,
 } from './local-auth.ts';
@@ -77,7 +77,7 @@ export async function logoutSession(
   ipAddress?: string | null
 ): Promise<void> {
   if (sessionJti && sessionExp) {
-    revokeSessionTokenJti(sessionJti, sessionExp);
+    await persistRevokedSessionJti(sessionJti, sessionExp, user.id);
   }
   await recordAuditEvent({
     actorUserId: user.id,

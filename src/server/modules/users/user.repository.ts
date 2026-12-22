@@ -505,6 +505,82 @@ export async function updateLocalCredentialAndRevokeSessions(
   });
 }
 
+export type DbTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+export async function createLocalAdminInTransaction(
+  tx: DbTransaction,
+  params: {
+    email: string;
+    firstName: string;
+    lastName: string;
+    passwordHash: string;
+  }
+): Promise<number> {
+  const normalizedEmail = params.email.trim().toLowerCase();
+  const existingCreds = await tx.select({ value: count() }).from(localCredentials);
+  if (Number(existingCreds[0]?.value ?? 0) > 0) {
+    throw new ConflictError('Un compte administrateur local est déjà configuré.');
+  }
+
+  const adminRoleRows = await tx
+    .select({ id: roles.id })
+    .from(roles)
+    .where(eq(roles.code, ROLE_CODES.ADMIN))
+    .limit(1);
+  if (adminRoleRows.length === 0) {
+    throw new Error('Rôle ADMIN introuvable.');
+  }
+  const adminRoleId = adminRoleRows[0].id;
+
+  const existingUsers = await tx
+    .select()
+    .from(users)
+    .where(eq(users.email, normalizedEmail))
+    .limit(1);
+
+  let targetUserId: number;
+  if (existingUsers.length > 0) {
+    targetUserId = existingUsers[0].id;
+    await tx
+      .update(users)
+      .set({
+        firstName: params.firstName,
+        lastName: params.lastName,
+        isActive: true,
+        lastLoginAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .where(eq(users.id, targetUserId));
+  } else {
+    const inserted = await tx
+      .insert(users)
+      .values({
+        email: normalizedEmail,
+        firstName: params.firstName,
+        lastName: params.lastName,
+        isActive: true,
+        lastLoginAt: new Date(),
+      })
+      .returning({ id: users.id });
+    targetUserId = inserted[0].id;
+  }
+
+  await tx
+    .insert(userRoles)
+    .values({ userId: targetUserId, roleId: adminRoleId })
+    .onConflictDoNothing();
+
+  await tx
+    .insert(localCredentials)
+    .values({ userId: targetUserId, passwordHash: params.passwordHash })
+    .onConflictDoUpdate({
+      target: localCredentials.userId,
+      set: { passwordHash: params.passwordHash, updatedAt: new Date() },
+    });
+
+  return targetUserId;
+}
+
 export async function createLocalAdminWithCredentials(params: {
   email: string;
   firstName: string;
@@ -512,72 +588,10 @@ export async function createLocalAdminWithCredentials(params: {
   passwordHash: string;
 }): Promise<UserWithRoles> {
   await ensureFoundationSeeded();
-  const normalizedEmail = params.email.trim().toLowerCase();
-
-  const userId = await db.transaction(async (tx) => {
-    const existingCreds = await tx.select({ value: count() }).from(localCredentials);
-    if (Number(existingCreds[0]?.value ?? 0) > 0) {
-      throw new ConflictError('Un compte administrateur local est déjà configuré.');
-    }
-
-    const adminRoleRows = await tx
-      .select({ id: roles.id })
-      .from(roles)
-      .where(eq(roles.code, ROLE_CODES.ADMIN))
-      .limit(1);
-    if (adminRoleRows.length === 0) {
-      throw new Error('Rôle ADMIN introuvable.');
-    }
-    const adminRoleId = adminRoleRows[0].id;
-
-    const existingUsers = await tx
-      .select()
-      .from(users)
-      .where(eq(users.email, normalizedEmail))
-      .limit(1);
-
-    let targetUserId: number;
-    if (existingUsers.length > 0) {
-      targetUserId = existingUsers[0].id;
-      await tx
-        .update(users)
-        .set({
-          firstName: params.firstName,
-          lastName: params.lastName,
-          isActive: true,
-          lastLoginAt: new Date(),
-          updatedAt: new Date(),
-        })
-        .where(eq(users.id, targetUserId));
-    } else {
-      const inserted = await tx
-        .insert(users)
-        .values({
-          email: normalizedEmail,
-          firstName: params.firstName,
-          lastName: params.lastName,
-          isActive: true,
-          lastLoginAt: new Date(),
-        })
-        .returning({ id: users.id });
-      targetUserId = inserted[0].id;
-    }
-
-    await tx
-      .insert(userRoles)
-      .values({ userId: targetUserId, roleId: adminRoleId })
-      .onConflictDoNothing();
-
-    await tx
-      .insert(localCredentials)
-      .values({ userId: targetUserId, passwordHash: params.passwordHash })
-      .onConflictDoUpdate({
-        target: localCredentials.userId,
-        set: { passwordHash: params.passwordHash, updatedAt: new Date() },
-      });
-
-    return targetUserId;
-  });
+  const userId = await db.transaction(
+    async (tx) => createLocalAdminInTransaction(tx, params),
+    { behavior: 'immediate' }
+  );
 
   const created = await findUserById(userId);
   if (!created) throw new Error('Compte administrateur local introuvable.');

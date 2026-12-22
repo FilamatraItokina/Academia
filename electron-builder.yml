@@ -6,6 +6,7 @@ directories:
   buildResources: electron/icons
 files:
   - electron/main.mjs
+  - electron/security-utils.mjs
   - electron/preload.cjs
   - electron/startup.html
   - electron/startup-preload.cjs
@@ -22,8 +23,6 @@ extraResources:
     to: dist
   - from: drizzle
     to: drizzle
-  - from: firebase-applet-config.json
-    to: firebase-applet-config.json
 win:
   icon: electron/icons/icon.ico
   executableName: academia
