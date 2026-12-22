@@ -869,7 +869,7 @@ async function createStartupWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
-      devTools: !app.isPackaged,
+      devTools: false,
     },
   });
 
@@ -915,7 +915,7 @@ async function createMainWindow() {
       nodeIntegration: false,
       sandbox: true,
       spellcheck: false,
-      devTools: !app.isPackaged,
+      devTools: false,
     },
   });
 
