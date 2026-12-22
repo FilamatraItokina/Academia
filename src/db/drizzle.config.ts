@@ -17,5 +17,5 @@ export default defineConfig({
   dbCredentials: {
     url: dbUrl,
   },
-  verbose: true,
+  verbose: false,
 });
