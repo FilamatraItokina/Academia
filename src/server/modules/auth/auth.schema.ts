@@ -33,8 +33,17 @@ export const localPasswordSchema = z.object({
     .max(128, 'Le nouveau mot de passe ne doit pas dépasser 128 caractères.'),
 });
 
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1, 'Mot de passe actuel requis.').max(128),
+  newPassword: z
+    .string()
+    .min(8, 'Le nouveau mot de passe doit contenir au moins 8 caractères.')
+    .max(128, 'Le nouveau mot de passe ne doit pas dépasser 128 caractères.'),
+});
+
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
 export type SessionAuditInput = z.infer<typeof sessionAuditSchema>;
 export type LocalSetupInput = z.infer<typeof localSetupSchema>;
 export type LocalLoginInput = z.infer<typeof localLoginSchema>;
 export type LocalPasswordInput = z.infer<typeof localPasswordSchema>;
+export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;

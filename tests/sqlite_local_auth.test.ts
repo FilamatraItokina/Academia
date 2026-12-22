@@ -5,28 +5,30 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-describe('SQLite & Local Desktop Authentication Flow', () => {
+describe('SQLite Mono-School Authentication & Route Security Flow', () => {
   let tempDir: string;
   let server: http.Server;
   let baseUrl: string;
   let closeDbFn: (() => Promise<void>) | undefined;
+  let clearLoginAttemptsFn: (() => void) | undefined;
   const previousEnv = {
     SQLITE_DB_PATH: process.env.SQLITE_DB_PATH,
-    LOCAL_SINGLE_PC_MODE: process.env.LOCAL_SINGLE_PC_MODE,
     ACADEMIA_DESKTOP_ELECTRON: process.env.ACADEMIA_DESKTOP_ELECTRON,
   };
 
   beforeAll(async () => {
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'academia-sqlite-test-'));
     process.env.SQLITE_DB_PATH = path.join(tempDir, `test-${crypto.randomUUID()}.db`);
-    process.env.LOCAL_SINGLE_PC_MODE = 'true';
     process.env.ACADEMIA_DESKTOP_ELECTRON = 'true';
 
     const { initializeSqliteDatabase, closeDatabase } = await import('../src/db/index.ts');
     const { ensureFoundationSeeded } = await import('../src/server/config/rbac.ts');
     const { createApiApp } = await import('../src/server/app.ts');
+    const { clearLoginAttemptsForTest } = await import('../src/server/modules/schools/school.routes.ts');
 
     closeDbFn = closeDatabase;
+    clearLoginAttemptsFn = clearLoginAttemptsForTest;
+    clearLoginAttemptsFn();
     await initializeSqliteDatabase();
     await ensureFoundationSeeded();
 
@@ -58,113 +60,152 @@ describe('SQLite & Local Desktop Authentication Flow', () => {
     }
   });
 
-  it('reports healthz as sqlite ok and detects initial local setup needed', async () => {
+  it('reports healthz as sqlite ok and detects initial setup needed', async () => {
     const healthRes = await fetch(`${baseUrl}/healthz`);
     expect(healthRes.status).toBe(200);
-    const health = (await healthRes.json()) as { status: string; engine: string };
-    expect(health).toEqual({ status: 'ok', database: 'ok', engine: 'sqlite' });
+    expect(await healthRes.json()).toEqual({ status: 'ok', database: 'ok', engine: 'sqlite' });
 
-    const statusRes = await fetch(`${baseUrl}/api/v1/auth/local-status`);
+    const statusRes = await fetch(`${baseUrl}/api/v1/schools/local-status`);
     expect(statusRes.status).toBe(200);
-    const status = (await statusRes.json()) as { localSinglePcMode: boolean; needsSetup: boolean };
-    expect(status).toEqual({ localSinglePcMode: true, needsSetup: true });
+    const status = (await statusRes.json()) as { hasSchool: boolean; schools: unknown[] };
+    expect(status.hasSchool).toBe(false);
+    expect(status.schools).toEqual([]);
   });
 
-  it('provisions first local admin, prevents duplicate setup, authenticates, and exports SQLite backup', async () => {
-    const setupRes = await fetch(`${baseUrl}/api/v1/auth/local-setup`, {
+  it('enforces single registration, password change revocation, logout revocation, ADMIN-only backup, privilege checks, and brute-force lockout', async () => {
+    // Weak password rejected on initial registration
+    const weakSetup = await fetch(`${baseUrl}/api/v1/schools/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        email: 'directeur@ecole.local',
-        firstName: 'Marc',
-        lastName: 'Lefèvre',
+        name: 'Lycée Test Sécurité',
+        adminFirstName: 'Marc',
+        adminLastName: 'Lefèvre',
+        adminEmail: 'directeur@ecole.local',
+        password: 'onlylettersonly',
+      }),
+    });
+    expect(weakSetup.status).toBe(400);
+
+    // Valid initial registration succeeds
+    const setupRes = await fetch(`${baseUrl}/api/v1/schools/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Lycée Test Sécurité',
+        adminFirstName: 'Marc',
+        adminLastName: 'Lefèvre',
+        adminEmail: 'directeur@ecole.local',
         password: 'MotDePasseSolide!2026',
       }),
     });
     expect(setupRes.status).toBe(201);
     const setupBody = (await setupRes.json()) as {
       token: string;
-      user: { email: string; roles: Array<{ code: string }>; permissions: string[] };
+      user: { id: number; email: string; roles: Array<{ code: string }> };
     };
     expect(setupBody.token.startsWith('local.')).toBe(true);
-    expect(setupBody.user.email).toBe('directeur@ecole.local');
     expect(setupBody.user.roles.map((r) => r.code)).toContain('ADMIN');
 
-    // Second setup attempt must be rejected with 409 Conflict
-    const secondSetupRes = await fetch(`${baseUrl}/api/v1/auth/local-setup`, {
+    // Second registration attempt is permanently refused (409)
+    const secondSetupRes = await fetch(`${baseUrl}/api/v1/schools/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        email: 'autre@ecole.local',
-        firstName: 'Pirate',
-        lastName: 'Test',
-        password: 'AutreMotDePasse123',
+        name: 'Autre École',
+        adminFirstName: 'Pirate',
+        adminLastName: 'Test',
+        adminEmail: 'pirate@ecole.local',
+        password: 'AutreMotDePasse2026',
       }),
     });
     expect(secondSetupRes.status).toBe(409);
 
-    // local-status should now report needsSetup: false
-    const statusAfter = await fetch(`${baseUrl}/api/v1/auth/local-status`);
-    expect((await statusAfter.json()) as { needsSetup: boolean }).toEqual({
-      localSinglePcMode: true,
-      needsSetup: false,
-    });
-
-    // Wrong password rejected
-    const badLoginRes = await fetch(`${baseUrl}/api/v1/auth/local-login`, {
+    // Create a PRINCIPAL user (has settings:manage but NOT ADMIN role)
+    const createPrincipalRes = await fetch(`${baseUrl}/api/v1/users`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        email: 'directeur@ecole.local',
-        password: 'MauvaisPassword',
-      }),
-    });
-    expect(badLoginRes.status).toBe(401);
-
-    // Correct password succeeds and returns bearer token
-    const loginRes = await fetch(`${baseUrl}/api/v1/auth/local-login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        email: 'directeur@ecole.local',
-        password: 'MotDePasseSolide!2026',
-      }),
-    });
-    expect(loginRes.status).toBe(200);
-    const loginBody = (await loginRes.json()) as { token: string; user: { email: string } };
-    expect(loginBody.token.startsWith('local.')).toBe(true);
-
-    // Authenticated request with local bearer token succeeds
-    const meRes = await fetch(`${baseUrl}/api/v1/auth/me`, {
-      headers: { Authorization: `Bearer ${loginBody.token}` },
-    });
-    expect(meRes.status).toBe(200);
-
-    // Allows local Electron desktop origin CORS preflight cleanly
-    const corsRes = await fetch(`${baseUrl}/api/v1/settings/runtime-info`, {
-      method: 'OPTIONS',
       headers: {
-        Origin: 'http://127.0.0.1:3000',
-        'Access-Control-Request-Method': 'GET',
-        'Access-Control-Request-Headers': 'authorization',
+        Authorization: `Bearer ${setupBody.token}`,
+        'Content-Type': 'application/json',
       },
+      body: JSON.stringify({
+        email: 'principal@ecole.local',
+        firstName: 'Claire',
+        lastName: 'Martin',
+        roleCodes: ['PRINCIPAL'],
+        localPassword: 'PrincipalPassword2026',
+      }),
     });
-    expect(corsRes.status).toBe(204);
-    expect(corsRes.headers.get('access-control-allow-origin')).toBe('http://127.0.0.1:3000');
+    expect(createPrincipalRes.status).toBe(201);
 
-    // Database backup export streams a valid SQLite file header ("SQLite format 3\0")
-    const backupRes = await fetch(`${baseUrl}/api/v1/settings/database-backup`, {
-      headers: { Authorization: `Bearer ${loginBody.token}` },
+    // Login as PRINCIPAL
+    const principalLogin = await fetch(`${baseUrl}/api/v1/schools/login-user`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'principal@ecole.local',
+        password: 'PrincipalPassword2026',
+      }),
     });
-    expect(backupRes.status).toBe(200);
-    const buf = Buffer.from(await backupRes.arrayBuffer());
+    expect(principalLogin.status).toBe(200);
+    const principalToken = ((await principalLogin.json()) as { token: string }).token;
+
+    // Non-ADMIN cannot export raw SQLite database backup
+    const forbiddenBackup = await fetch(`${baseUrl}/api/v1/settings/database-backup`, {
+      headers: { Authorization: `Bearer ${principalToken}` },
+    });
+    expect(forbiddenBackup.status).toBe(403);
+
+    // ADMIN can export valid SQLite backup
+    const adminBackup = await fetch(`${baseUrl}/api/v1/settings/database-backup`, {
+      headers: { Authorization: `Bearer ${setupBody.token}` },
+    });
+    expect(adminBackup.status).toBe(200);
+    const buf = Buffer.from(await adminBackup.arrayBuffer());
     expect(buf.subarray(0, 15).toString('utf8')).toBe('SQLite format 3');
 
-    // Change password and verify new password works
-    const pwdRes = await fetch(`${baseUrl}/api/v1/auth/local-password`, {
+    // Verify PATCH /report-cards/:id rejects SECRETARY (has report_cards:read but NOT report_cards:manage)
+    const createSecretaryRes = await fetch(`${baseUrl}/api/v1/users`, {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${loginBody.token}`,
+        Authorization: `Bearer ${setupBody.token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        email: 'secretariat@ecole.local',
+        firstName: 'Jean',
+        lastName: 'Rakoto',
+        roleCodes: ['SECRETARY'],
+        localPassword: 'SecretaryPassword2026',
+      }),
+    });
+    expect(createSecretaryRes.status).toBe(201);
+    const secretaryLogin = await fetch(`${baseUrl}/api/v1/schools/login-user`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'secretariat@ecole.local',
+        password: 'SecretaryPassword2026',
+      }),
+    });
+    expect(secretaryLogin.status).toBe(200);
+    const secretaryToken = ((await secretaryLogin.json()) as { token: string }).token;
+    const forbiddenRcPatch = await fetch(`${baseUrl}/api/v1/report-cards/1`, {
+      method: 'PATCH',
+      headers: {
+        Authorization: `Bearer ${secretaryToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ councilRemark: 'Tentative non autorisée' }),
+    });
+    expect(forbiddenRcPatch.status).toBe(403);
+
+    // Change password invalidates old token and returns a valid rotated token
+    const oldAdminToken = setupBody.token;
+    const changePwdRes = await fetch(`${baseUrl}/api/v1/auth/change-password`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${oldAdminToken}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
@@ -172,9 +213,44 @@ describe('SQLite & Local Desktop Authentication Flow', () => {
         newPassword: 'NouveauPassword!2027',
       }),
     });
-    expect(pwdRes.status).toBe(204);
+    expect(changePwdRes.status).toBe(200);
+    const newAdminToken = ((await changePwdRes.json()) as { token: string }).token;
 
-    const newLoginRes = await fetch(`${baseUrl}/api/v1/auth/local-login`, {
+    const oldTokenCheck = await fetch(`${baseUrl}/api/v1/auth/me`, {
+      headers: { Authorization: `Bearer ${oldAdminToken}` },
+    });
+    expect(oldTokenCheck.status).toBe(401);
+
+    const newTokenCheck = await fetch(`${baseUrl}/api/v1/auth/me`, {
+      headers: { Authorization: `Bearer ${newAdminToken}` },
+    });
+    expect(newTokenCheck.status).toBe(200);
+
+    // Logout revokes the active token server-side
+    const logoutRes = await fetch(`${baseUrl}/api/v1/auth/logout`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${newAdminToken}` },
+    });
+    expect(logoutRes.status).toBe(204);
+
+    const afterLogoutCheck = await fetch(`${baseUrl}/api/v1/auth/me`, {
+      headers: { Authorization: `Bearer ${newAdminToken}` },
+    });
+    expect(afterLogoutCheck.status).toBe(401);
+
+    // Brute-force lockout after 5 failed login attempts
+    for (let i = 0; i < 5; i += 1) {
+      const failRes = await fetch(`${baseUrl}/api/v1/schools/login-user`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: 'directeur@ecole.local',
+          password: `WrongPass${i}`,
+        }),
+      });
+      expect(failRes.status).toBe(401);
+    }
+    const lockedRes = await fetch(`${baseUrl}/api/v1/schools/login-user`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -182,6 +258,7 @@ describe('SQLite & Local Desktop Authentication Flow', () => {
         password: 'NouveauPassword!2027',
       }),
     });
-    expect(newLoginRes.status).toBe(200);
+    expect(lockedRes.status).toBe(429);
+    clearLoginAttemptsFn?.();
   });
 });

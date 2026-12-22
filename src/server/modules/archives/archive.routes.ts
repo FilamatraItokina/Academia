@@ -1,5 +1,8 @@
+import { eq } from 'drizzle-orm';
 import { Router, type Request } from 'express';
 import { z } from 'zod';
+import { db } from '../../../db/index.ts';
+import { schools } from '../../../db/schema.ts';
 import { requireAuth } from '../../middleware/auth.ts';
 import { ForbiddenError, ValidationError } from '../../shared/errors.ts';
 import { recordAuditEvent } from '../audit/audit.service.ts';
@@ -37,7 +40,21 @@ async function buildSchoolHeader(
   req: Request,
   scope: ArchiveScope,
 ): Promise<ArchiveSchoolHeader> {
-  const settings = await settingsService.getSchoolSettings();
+  const [settings, schoolRows] = await Promise.all([
+    settingsService.getSchoolSettings(),
+    db
+      .select({
+        name: schools.name,
+        address: schools.address,
+        phone: schools.phone,
+        email: schools.email,
+        appIconUrl: schools.appIconUrl,
+      })
+      .from(schools)
+      .where(eq(schools.id, 1))
+      .limit(1),
+  ]);
+  const currentSchool = schoolRows[0];
   const scopeLabel = await describeArchiveScope(scope);
   const now = new Date();
   const generatedAtLabel = `${now.toISOString().slice(0, 10)} à ${now.toISOString().slice(11, 16)}`;
@@ -47,11 +64,11 @@ async function buildSchoolHeader(
     'Administrateur';
 
   return {
-    schoolName: settings.schoolName || req.currentSchool?.name || 'Académia',
-    address: settings.address || req.currentSchool?.address || '',
-    phone: settings.phone || req.currentSchool?.phone || '',
-    email: settings.email || req.currentSchool?.email || '',
-    appIconUrl: req.currentSchool?.appIconUrl || undefined,
+    schoolName: settings.schoolName || currentSchool?.name || 'Académia',
+    address: settings.address || currentSchool?.address || '',
+    phone: settings.phone || currentSchool?.phone || '',
+    email: settings.email || currentSchool?.email || '',
+    appIconUrl: currentSchool?.appIconUrl || undefined,
     scopeLabel,
     generatedAtLabel,
     generatedBy,
@@ -59,7 +76,10 @@ async function buildSchoolHeader(
 }
 
 const bundleSchema = z.object({
-  modules: z.array(z.string()).min(1, 'Sélectionnez au moins un module à archiver.'),
+  modules: z
+    .array(z.string())
+    .min(1, 'Sélectionnez au moins un module à archiver.')
+    .max(20, 'Maximum 20 modules par archive.'),
   academicYearId: z.number().int().positive().nullable().optional(),
   termId: z.number().int().positive().nullable().optional(),
   classId: z.number().int().positive().nullable().optional(),
@@ -285,6 +305,9 @@ archivesRouter.get('/bundle-preview', requireAuth, async (req, res, next) => {
       .filter(Boolean);
     if (rawList.length === 0) {
       throw new ValidationError('Sélectionnez au moins un module à prévisualiser.');
+    }
+    if (rawList.length > 20) {
+      throw new ValidationError('Maximum 20 modules par aperçu.');
     }
 
     const uniqueKeys: ArchiveModuleKey[] = [];

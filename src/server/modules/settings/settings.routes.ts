@@ -2,9 +2,11 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { eq } from 'drizzle-orm';
 import { Router } from 'express';
-import { resolveActiveDatabasePath, sqliteClient } from '../../../db/index.ts';
-import { requireAuth, requirePermission } from '../../middleware/auth.ts';
+import { db, resolveActiveDatabasePath, sqliteClient } from '../../../db/index.ts';
+import { schools } from '../../../db/schema.ts';
+import { requireAuth, requirePermission, requireRole } from '../../middleware/auth.ts';
 import { ValidationError } from '../../shared/errors.ts';
 import { recordAuditEvent } from '../audit/audit.service.ts';
 import { updateSettingsSchema } from './settings.schema.ts';
@@ -30,22 +32,31 @@ settingsRouter.get(
   '/runtime-info',
   requireAuth,
   requirePermission('settings:read'),
-  async (req, res) => {
-    res.json({
-      engine: 'sqlite',
-      isDesktopElectron: process.env.ACADEMIA_DESKTOP_ELECTRON === 'true',
-      localSinglePcMode: process.env.LOCAL_SINGLE_PC_MODE === 'true',
-      multiSchoolEnabled: true,
-      schoolId: req.schoolId ?? null,
-      schoolName: req.currentSchool?.name ?? null,
-    });
+  async (_req, res, next) => {
+    try {
+      const [schoolRow] = await db
+        .select({ id: schools.id, name: schools.name })
+        .from(schools)
+        .where(eq(schools.id, 1))
+        .limit(1);
+      res.json({
+        engine: 'sqlite',
+        isDesktopElectron: process.env.ACADEMIA_DESKTOP_ELECTRON === 'true',
+        localSinglePcMode: false,
+        multiSchoolEnabled: false,
+        schoolId: schoolRow?.id ?? null,
+        schoolName: schoolRow?.name ?? null,
+      });
+    } catch (error) {
+      next(error);
+    }
   }
 );
 
 settingsRouter.get(
   '/database-backup',
   requireAuth,
-  requirePermission('settings:manage'),
+  requireRole('ADMIN'),
   async (req, res, next) => {
     const dbPath = resolveActiveDatabasePath();
     if (dbPath === ':memory:') {

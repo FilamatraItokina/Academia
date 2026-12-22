@@ -19,6 +19,12 @@ const EXCLUDED_QUERY_ROOTS = new Set([
   'roles-permissions',
   'audit-logs',
   'openapi-spec',
+  'students',
+  'guardians',
+  'attendance',
+  'grades',
+  'report-cards',
+  'teachers',
 ]);
 
 let activeCacheScopeKey: string | null = null;

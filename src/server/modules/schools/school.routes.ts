@@ -16,9 +16,42 @@ import { recordAuditEvent } from '../audit/audit.service.ts';
 import {
   hashLocalPassword,
   issueLocalSessionToken,
+  validatePasswordStrength,
   verifyLocalPassword,
 } from '../auth/local-auth.ts';
 import * as userRepo from '../users/user.repository.ts';
+
+const LOGIN_MAX_FAILURES = 5;
+const LOGIN_LOCKOUT_MS = 15 * 60 * 1000;
+const loginAttempts = new Map<string, { failures: number; lockedUntil: number; lastSeen: number }>();
+
+function getLoginAttemptKey(email: string, ip: string | undefined): string {
+  return `${email.trim().toLowerCase()}|${(ip ?? 'unknown').trim()}`;
+}
+
+function pruneLoginAttempts(now: number): void {
+  if (loginAttempts.size < 2000) return;
+  for (const [k, v] of loginAttempts) {
+    if (v.lockedUntil <= now && now - v.lastSeen > LOGIN_LOCKOUT_MS) {
+      loginAttempts.delete(k);
+    }
+  }
+}
+
+export function clearLoginAttemptsForTest(): void {
+  loginAttempts.clear();
+}
+
+function isSqliteConstraintError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const e = error as { code?: unknown; message?: unknown; cause?: unknown };
+  if (typeof e.code === 'string' && e.code.includes('SQLITE_CONSTRAINT')) return true;
+  if (typeof e.message === 'string' && /UNIQUE constraint failed|SQLITE_CONSTRAINT/i.test(e.message)) {
+    return true;
+  }
+  if (e.cause) return isSqliteConstraintError(e.cause);
+  return false;
+}
 
 export function normalizeSchoolName(name: string): string {
   return name.trim().replace(/\s+/g, ' ').toLowerCase();
@@ -153,6 +186,10 @@ schoolsRouter.post('/register', async (req, res, next) => {
     }
 
     const data = parsed.data;
+    const strengthError = validatePasswordStrength(data.password);
+    if (strengthError) {
+      throw new ValidationError(strengthError);
+    }
     const displayName = data.name.trim().replace(/\s+/g, ' ');
     const normalizedName = normalizeSchoolName(displayName);
 
@@ -172,25 +209,36 @@ schoolsRouter.post('/register', async (req, res, next) => {
     const passwordHash = hashLocalPassword(randomBytes(32).toString('hex'));
     const adminPasswordHash = hashLocalPassword(data.password);
     const resolvedAppName = data.appName.trim().replace(/\s+/g, ' ') || displayName;
-    const [schoolRow] = await db
-      .insert(schools)
-      .values({
-        id: 1,
-        name: displayName,
-        normalizedName,
-        passwordHash,
-        appName: resolvedAppName,
-        appIconUrl: data.appIconUrl.trim(),
-        schoolType: data.schoolType,
-        academicSystem: data.academicSystem,
-        gradingScale: data.gradingScale,
-        currency: data.currency.toUpperCase(),
-        address: data.address,
-        phone: data.phone,
-        email: data.email,
-        isActive: true,
-      })
-      .returning();
+    let schoolRow: typeof schools.$inferSelect;
+    try {
+      const inserted = await db
+        .insert(schools)
+        .values({
+          id: 1,
+          name: displayName,
+          normalizedName,
+          passwordHash,
+          appName: resolvedAppName,
+          appIconUrl: data.appIconUrl.trim(),
+          schoolType: data.schoolType,
+          academicSystem: data.academicSystem,
+          gradingScale: data.gradingScale,
+          currency: data.currency.toUpperCase(),
+          address: data.address,
+          phone: data.phone,
+          email: data.email,
+          isActive: true,
+        })
+        .returning();
+      schoolRow = inserted[0];
+    } catch (insertError) {
+      if (isSqliteConstraintError(insertError)) {
+        throw new ConflictError(
+          'Cette installation Academia est déjà initialisée. Connectez-vous avec votre compte utilisateur.'
+        );
+      }
+      throw insertError;
+    }
 
     let createdAdminId: number | null = null;
     try {
@@ -247,7 +295,8 @@ schoolsRouter.post('/register', async (req, res, next) => {
       return { user: createdUser };
     });
 
-    const token = issueLocalSessionToken(user.id, user.email);
+    const tokenVersion = (await userRepo.getUserTokenVersion(user.id)) ?? 1;
+    const token = issueLocalSessionToken(user.id, user.email, tokenVersion);
 
       res.status(201).json({
         token,
@@ -272,6 +321,22 @@ schoolsRouter.post('/login-user', async (req, res, next) => {
     if (!parsed.success) {
       throw new ValidationError('Identifiants invalides.', parsed.error.flatten());
     }
+
+    const now = Date.now();
+    pruneLoginAttempts(now);
+    const attemptKey = getLoginAttemptKey(parsed.data.email, req.ip);
+    const attempt = loginAttempts.get(attemptKey);
+    if (attempt && attempt.lockedUntil > now) {
+      const remainingMinutes = Math.max(1, Math.ceil((attempt.lockedUntil - now) / 60000));
+      res.status(429).json({
+        error: {
+          code: 'TOO_MANY_LOGIN_ATTEMPTS',
+          message: `Trop de tentatives échouées. Réessayez dans ${remainingMinutes} minute(s).`,
+        },
+      });
+      return;
+    }
+
     const [schoolRow] = await db.select().from(schools).where(eq(schools.id, 1)).limit(1);
     if (!schoolRow || !schoolRow.isActive) {
       throw new UnauthorizedError('Installation Academia non initialisée.');
@@ -279,27 +344,51 @@ schoolsRouter.post('/login-user', async (req, res, next) => {
     await ensureFoundationSeeded();
     const match = await userRepo.findLocalCredentialByEmail(parsed.data.email);
     if (!match || !verifyLocalPassword(parsed.data.password, match.passwordHash)) {
+      const nextFailures = (attempt && attempt.lockedUntil <= now ? attempt.failures : 0) + 1;
+      const lockedUntil = nextFailures >= LOGIN_MAX_FAILURES ? now + LOGIN_LOCKOUT_MS : 0;
+      loginAttempts.set(attemptKey, {
+        failures: nextFailures,
+        lockedUntil,
+        lastSeen: now,
+      });
+      await recordAuditEvent({
+        actorEmail: parsed.data.email.trim().toLowerCase(),
+        action: lockedUntil > 0 ? 'AUTH_LOGIN_LOCKED' : 'AUTH_LOGIN_FAILED',
+        entityType: 'session',
+        details: { failures: nextFailures, locked: lockedUntil > 0 },
+        ipAddress: req.ip,
+      });
       throw new UnauthorizedError('Adresse e-mail ou mot de passe incorrect.');
     }
     if (!match.user.isActive) {
-      throw new ForbiddenError('Ce compte utilisateur est désactivé. Contactez la direction.');
+      throw new UnauthorizedError('Adresse e-mail ou mot de passe incorrect.');
     }
     const staffRoleCodes = new Set<string>(Object.values(ROLE_CODES));
     if (!match.user.roles.some((role) => staffRoleCodes.has(role.code))) {
-      throw new ForbiddenError('Ce compte ne dispose d’aucun rôle du personnel actif.');
+      throw new UnauthorizedError('Adresse e-mail ou mot de passe incorrect.');
     }
+
+    loginAttempts.delete(attemptKey);
     await userRepo.recordUserLoginTimestamp(match.user.id);
-    const user = (await userRepo.findUserById(match.user.id)) ?? match.user;
+    const [user, tokenVersion] = await Promise.all([
+      userRepo.findUserById(match.user.id),
+      userRepo.getUserTokenVersion(match.user.id),
+    ]);
+    const finalUser = user ?? match.user;
     await recordAuditEvent({
-      actorUserId: user.id,
-      actorEmail: user.email,
+      actorUserId: finalUser.id,
+      actorEmail: finalUser.email,
       action: 'AUTH_LOGIN',
       entityType: 'user',
-      entityId: user.id,
-      details: { mode: 'local_user_password', roles: user.roles.map((role) => role.code) },
+      entityId: finalUser.id,
+      details: { mode: 'local_user_password', roles: finalUser.roles.map((role) => role.code) },
       ipAddress: req.ip,
     });
-    res.json({ token: issueLocalSessionToken(user.id, user.email), user, school: toSchoolSummary(schoolRow) });
+    res.json({
+      token: issueLocalSessionToken(finalUser.id, finalUser.email, tokenVersion ?? 1),
+      user: finalUser,
+      school: toSchoolSummary(schoolRow),
+    });
   } catch (error) {
     next(error);
   }

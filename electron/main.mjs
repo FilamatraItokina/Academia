@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const MAX_SAVE_FILE_BYTES = 50 * 1024 * 1024;
+const MAX_CACHE_FILE_BYTES = 5 * 1024 * 1024;
 const REMOTE_HEALTH_TIMEOUT_MS = 4500;
 const configuredServerUrl = String(process.env.ACADEMIA_SERVER_URL || '').trim();
 const isSchoolServer = process.env.ACADEMIA_SERVER_MODE === 'true';
@@ -64,6 +65,21 @@ function validatePort(rawPort) {
   return port;
 }
 
+function isBlockedMetadataHost(hostname) {
+  const lower = String(hostname || '')
+    .trim()
+    .toLowerCase()
+    .replace(/^\[|\]$/g, '');
+  if (!lower) return true;
+  if (lower === 'metadata.google.internal' || lower === 'metadata.goog') {
+    return true;
+  }
+  if (lower.startsWith('169.254.') || lower.startsWith('fe80:')) {
+    return true;
+  }
+  return false;
+}
+
 function normalizeRemoteServerUrl(rawUrl) {
   const trimmed = String(rawUrl || '').trim();
   if (!trimmed) {
@@ -84,6 +100,9 @@ function normalizeRemoteServerUrl(rawUrl) {
   }
   if (!parsed.hostname) {
     throw new Error('Nom d’hôte ou adresse IP manquant.');
+  }
+  if (isBlockedMetadataHost(parsed.hostname)) {
+    throw new Error('Cette adresse réseau (lien local / métadonnées) n’est pas autorisée.');
   }
   return parsed.origin;
 }
@@ -359,14 +378,55 @@ async function startEmbeddedBackend(requestedPort, shareOnLan = false) {
   return resolvedBackendUrl;
 }
 
+function resolveSafeCacheFile(scopeKey) {
+  const cacheDir = path.resolve(getCacheDir());
+  const target = path.resolve(cacheDir, `${sanitizeScopeKey(scopeKey)}.json`);
+  if (!target.startsWith(`${cacheDir}${path.sep}`)) {
+    throw new Error('Chemin de cache invalide.');
+  }
+  return target;
+}
+
+function assertTrustedIpcSender(event, channelGroup) {
+  const senderUrl = event?.senderFrame?.url || event?.sender?.getURL?.() || '';
+  const senderWindow = event?.sender ? BrowserWindow.fromWebContents(event.sender) : null;
+  if (channelGroup === 'startup') {
+    if (!startupWindow || senderWindow !== startupWindow) {
+      throw new Error('Expéditeur IPC non autorisé.');
+    }
+    const expectedStartupUrl = pathToFileURL(path.join(__dirname, 'startup.html')).href;
+    if (!senderUrl.startsWith(expectedStartupUrl)) {
+      throw new Error('Origine de la fenêtre de démarrage non autorisée.');
+    }
+    return;
+  }
+  if (!mainWindow || senderWindow !== mainWindow) {
+    throw new Error('Expéditeur IPC non autorisé.');
+  }
+  if (!resolvedBackendUrl || !isSameOrigin(senderUrl, resolvedBackendUrl)) {
+    throw new Error('Origine IPC non autorisée.');
+  }
+}
+
 function registerIpcHandlers() {
-  ipcMain.handle('startup:get-config', () => buildConfigPayload());
-  ipcMain.handle('startup:check-port', (_event, port, shareOnLan) =>
-    checkPortAvailable(Number(port), shareOnLan ? '0.0.0.0' : '127.0.0.1')
-  );
-  ipcMain.handle('startup:get-lan-addresses', (_event, port) => getLocalLanUrls(Number(port)));
-  ipcMain.handle('startup:test-remote', (_event, url) => testRemoteServer(url));
-  ipcMain.handle('startup:confirm-start', async (_event, payload) => {
+  ipcMain.handle('startup:get-config', (event) => {
+    assertTrustedIpcSender(event, 'startup');
+    return buildConfigPayload();
+  });
+  ipcMain.handle('startup:check-port', (event, port, shareOnLan) => {
+    assertTrustedIpcSender(event, 'startup');
+    return checkPortAvailable(Number(port), shareOnLan ? '0.0.0.0' : '127.0.0.1');
+  });
+  ipcMain.handle('startup:get-lan-addresses', (event, port) => {
+    assertTrustedIpcSender(event, 'startup');
+    return getLocalLanUrls(Number(port));
+  });
+  ipcMain.handle('startup:test-remote', (event, url) => {
+    assertTrustedIpcSender(event, 'startup');
+    return testRemoteServer(url);
+  });
+  ipcMain.handle('startup:confirm-start', async (event, payload) => {
+    assertTrustedIpcSender(event, 'startup');
     try {
       const prevMode = currentConfig.mode;
       const prevRemote = currentConfig.remoteUrl;
@@ -419,37 +479,50 @@ function registerIpcHandlers() {
     }
   });
 
-  ipcMain.handle('desktop:get-backend-url', () => {
+  ipcMain.handle('desktop:get-backend-url', (event) => {
+    assertTrustedIpcSender(event, 'desktop');
     if (!resolvedBackendUrl) {
       throw new Error("Le serveur local n'est pas encore prêt.");
     }
     return resolvedBackendUrl;
   });
 
-  ipcMain.handle('desktop:get-info', () => ({
-    version: app.getVersion(),
-    dbPath: resolvedDbPath,
-    dataDir: resolvedDataDir,
-    runtime: 'electron',
-    platform: process.platform,
-    arch: process.arch,
-    activePort: resolvedActivePort,
-  }));
+  ipcMain.handle('desktop:get-info', (event) => {
+    assertTrustedIpcSender(event, 'desktop');
+    return {
+      version: app.getVersion(),
+      dbPath: resolvedDbPath,
+      dataDir: resolvedDataDir,
+      runtime: 'electron',
+      platform: process.platform,
+      arch: process.arch,
+      activePort: resolvedActivePort,
+    };
+  });
 
-  ipcMain.handle('desktop:get-config', () => buildConfigPayload());
+  ipcMain.handle('desktop:get-config', (event) => {
+    assertTrustedIpcSender(event, 'desktop');
+    return buildConfigPayload();
+  });
 
-  ipcMain.handle('desktop:save-config', async (_event, patch) => {
+  ipcMain.handle('desktop:save-config', async (event, patch) => {
+    assertTrustedIpcSender(event, 'desktop');
     const saved = await saveConfig(patch || {});
     return buildConfigPayload(saved);
   });
 
-  ipcMain.handle('desktop:check-port', (_event, port, shareOnLan) =>
-    checkPortAvailable(Number(port), shareOnLan ? '0.0.0.0' : '127.0.0.1')
-  );
+  ipcMain.handle('desktop:check-port', (event, port, shareOnLan) => {
+    assertTrustedIpcSender(event, 'desktop');
+    return checkPortAvailable(Number(port), shareOnLan ? '0.0.0.0' : '127.0.0.1');
+  });
 
-  ipcMain.handle('desktop:test-remote', (_event, url) => testRemoteServer(url));
+  ipcMain.handle('desktop:test-remote', (event, url) => {
+    assertTrustedIpcSender(event, 'desktop');
+    return testRemoteServer(url);
+  });
 
-  ipcMain.handle('desktop:apply-server-config', async (_event, payload) => {
+  ipcMain.handle('desktop:apply-server-config', async (event, payload) => {
+    assertTrustedIpcSender(event, 'desktop');
     try {
       const prevMode = currentConfig.mode;
       const prevRemote = currentConfig.remoteUrl;
@@ -554,7 +627,8 @@ function registerIpcHandlers() {
     }
   });
 
-  ipcMain.handle('desktop:restart-server', async (_event, rawPort) => {
+  ipcMain.handle('desktop:restart-server', async (event, rawPort) => {
+    assertTrustedIpcSender(event, 'desktop');
     const port = validatePort(rawPort);
     if (!app.isPackaged) {
       await saveConfig({ mode: 'local', port });
@@ -585,36 +659,36 @@ function registerIpcHandlers() {
     };
   });
 
-  ipcMain.handle('desktop:get-token', async () => {
+  ipcMain.handle('desktop:get-token', async (event) => {
+    assertTrustedIpcSender(event, 'desktop');
+    if (!safeStorage.isEncryptionAvailable()) {
+      await fs.unlink(getTokenPath()).catch(() => undefined);
+      return null;
+    }
     try {
       const buf = await fs.readFile(getTokenPath());
-      if (safeStorage.isEncryptionAvailable()) {
-        return safeStorage.decryptString(buf);
-      }
-      return buf.toString('utf8');
+      return safeStorage.decryptString(buf);
     } catch {
       return null;
     }
   });
 
-  ipcMain.handle('desktop:set-token', async (_event, token) => {
-    if (!token) {
+  ipcMain.handle('desktop:set-token', async (event, token) => {
+    assertTrustedIpcSender(event, 'desktop');
+    if (!token || !safeStorage.isEncryptionAvailable()) {
       await fs.unlink(getTokenPath()).catch(() => undefined);
-      return true;
+      return false;
     }
     await fs.mkdir(resolvedDataDir, { recursive: true });
-    if (safeStorage.isEncryptionAvailable()) {
-      const encrypted = safeStorage.encryptString(String(token));
-      await fs.writeFile(getTokenPath(), encrypted);
-    } else {
-      await fs.writeFile(getTokenPath(), String(token), { encoding: 'utf8', mode: 0o600 });
-    }
+    const encrypted = safeStorage.encryptString(String(token));
+    await fs.writeFile(getTokenPath(), encrypted, { mode: 0o600 });
     return true;
   });
 
-  ipcMain.handle('desktop:read-cache', async (_event, scopeKey) => {
+  ipcMain.handle('desktop:read-cache', async (event, scopeKey) => {
+    assertTrustedIpcSender(event, 'desktop');
     try {
-      const file = path.join(getCacheDir(), `${sanitizeScopeKey(scopeKey)}.json`);
+      const file = resolveSafeCacheFile(scopeKey);
       const raw = await fs.readFile(file, 'utf8');
       return JSON.parse(raw);
     } catch {
@@ -622,25 +696,32 @@ function registerIpcHandlers() {
     }
   });
 
-  ipcMain.handle('desktop:write-cache', async (_event, data) => {
+  ipcMain.handle('desktop:write-cache', async (event, data) => {
+    assertTrustedIpcSender(event, 'desktop');
     if (!data || typeof data !== 'object') return false;
+    const serialized = JSON.stringify(data.payload ?? null);
+    if (Buffer.byteLength(serialized, 'utf8') > MAX_CACHE_FILE_BYTES) {
+      return false;
+    }
     await fs.mkdir(getCacheDir(), { recursive: true });
-    const file = path.join(getCacheDir(), `${sanitizeScopeKey(data.scopeKey)}.json`);
-    await fs.writeFile(file, JSON.stringify(data.payload ?? null), 'utf8');
+    const file = resolveSafeCacheFile(data.scopeKey);
+    await fs.writeFile(file, serialized, { encoding: 'utf8', mode: 0o600 });
     return true;
   });
 
-  ipcMain.handle('desktop:clear-cache', async (_event, scopeKey) => {
+  ipcMain.handle('desktop:clear-cache', async (event, scopeKey) => {
+    assertTrustedIpcSender(event, 'desktop');
     if (!scopeKey) {
       await fs.rm(getCacheDir(), { recursive: true, force: true }).catch(() => undefined);
       return true;
     }
-    const file = path.join(getCacheDir(), `${sanitizeScopeKey(scopeKey)}.json`);
+    const file = resolveSafeCacheFile(scopeKey);
     await fs.unlink(file).catch(() => undefined);
     return true;
   });
 
-  ipcMain.handle('desktop:read-outbox', async () => {
+  ipcMain.handle('desktop:read-outbox', async (event) => {
+    assertTrustedIpcSender(event, 'desktop');
     try {
       const raw = await fs.readFile(getOutboxPath(), 'utf8');
       const parsed = JSON.parse(raw);
@@ -650,14 +731,20 @@ function registerIpcHandlers() {
     }
   });
 
-  ipcMain.handle('desktop:write-outbox', async (_event, items) => {
+  ipcMain.handle('desktop:write-outbox', async (event, items) => {
+    assertTrustedIpcSender(event, 'desktop');
     await fs.mkdir(resolvedDataDir, { recursive: true });
     const safeItems = Array.isArray(items) ? items : [];
-    await fs.writeFile(getOutboxPath(), JSON.stringify(safeItems, null, 2), 'utf8');
+    const serialized = JSON.stringify(safeItems, null, 2);
+    if (Buffer.byteLength(serialized, 'utf8') > MAX_CACHE_FILE_BYTES) {
+      return false;
+    }
+    await fs.writeFile(getOutboxPath(), serialized, { encoding: 'utf8', mode: 0o600 });
     return true;
   });
 
-  ipcMain.handle('desktop:set-branding', (_event, branding) => {
+  ipcMain.handle('desktop:set-branding', (event, branding) => {
+    assertTrustedIpcSender(event, 'desktop');
     if (!mainWindow || !branding || typeof branding !== 'object') {
       return false;
     }
@@ -684,6 +771,7 @@ function registerIpcHandlers() {
   });
 
   ipcMain.handle('desktop:save-binary-file', async (event, payload) => {
+    assertTrustedIpcSender(event, 'desktop');
     if (!payload || typeof payload !== 'object') {
       throw new Error('Paramètres de sauvegarde invalides.');
     }
@@ -737,7 +825,12 @@ async function createStartupWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      devTools: !app.isPackaged,
     },
+  });
+
+  startupWindow.webContents.on('will-attach-webview', (event) => {
+    event.preventDefault();
   });
 
   startupWindow.on('closed', () => {
@@ -764,7 +857,16 @@ async function createMainWindow() {
       nodeIntegration: false,
       sandbox: true,
       spellcheck: false,
+      devTools: !app.isPackaged,
     },
+  });
+
+  mainWindow.webContents.session.setPermissionRequestHandler((_wc, _permission, callback) => {
+    callback(false);
+  });
+
+  mainWindow.webContents.on('will-attach-webview', (event) => {
+    event.preventDefault();
   });
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {

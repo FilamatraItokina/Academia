@@ -18,12 +18,6 @@ function buildActor(req: Parameters<typeof requireAuth>[0]) {
     roleCodes: req.currentUser!.roles.map((r) => r.code),
     permissions: req.currentUser!.permissions,
     ipAddress: req.ip,
-    schoolBranding: req.currentSchool
-      ? {
-          appName: req.currentSchool.appName,
-          appIconUrl: req.currentSchool.appIconUrl,
-        }
-      : undefined,
   };
 }
 
@@ -154,7 +148,7 @@ reportCardsRouter.get(
 reportCardsRouter.patch(
   '/:id',
   requireAuth,
-  requirePermission('report_cards:read'),
+  requirePermission('report_cards:manage'),
   async (req, res, next) => {
     try {
       const id = Number(req.params.id);

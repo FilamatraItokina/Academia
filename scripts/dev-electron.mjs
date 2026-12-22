@@ -18,7 +18,6 @@ const serverProc = spawn(npmCmd, ['run', 'dev'], {
   env: {
     ...process.env,
     PORT: port,
-    LOCAL_SINGLE_PC_MODE: 'true',
     ACADEMIA_DESKTOP_ELECTRON: 'true',
   },
 });
@@ -73,7 +72,6 @@ waitForServer()
       env: {
         ...process.env,
         ACADEMIA_DEV_URL: devUrl,
-        LOCAL_SINGLE_PC_MODE: 'true',
         ACADEMIA_DESKTOP_ELECTRON: 'true',
       },
     });

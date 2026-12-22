@@ -44,6 +44,7 @@ usersRouter.post(
       const created = await userService.createUser(parsed.data, {
         id: req.currentUser!.id,
         email: req.currentUser!.email,
+        roleCodes: req.currentUser!.roles.map((r) => r.code),
         ipAddress: req.ip,
       });
       res.status(201).json(created);
@@ -88,6 +89,7 @@ usersRouter.patch(
       const updated = await userService.updateUser(id, parsed.data, {
         id: req.currentUser!.id,
         email: req.currentUser!.email,
+        roleCodes: req.currentUser!.roles.map((r) => r.code),
         ipAddress: req.ip,
       });
       res.json(updated);
@@ -110,6 +112,7 @@ usersRouter.delete(
       await userService.deleteUser(id, {
         id: req.currentUser!.id,
         email: req.currentUser!.email,
+        roleCodes: req.currentUser!.roles.map((r) => r.code),
         ipAddress: req.ip,
       });
       res.status(204).send();
@@ -136,6 +139,7 @@ usersRouter.put(
       await userService.setUserLocalPassword(id, parsed.data.password, {
         id: req.currentUser!.id,
         email: req.currentUser!.email,
+        roleCodes: req.currentUser!.roles.map((r) => r.code),
         ipAddress: req.ip,
       });
       res.status(204).send();
@@ -190,6 +194,7 @@ rolesRouter.put(
       const permissions = await userService.updateRolePermissions(roleId, parsed.data, {
         id: req.currentUser!.id,
         email: req.currentUser!.email,
+        roleCodes: req.currentUser!.roles.map((r) => r.code),
         ipAddress: req.ip,
       });
       res.json({ roleId, permissionCodes: permissions });

@@ -89,9 +89,18 @@ export function computeVerificationSeal(
     .createHmac('sha256', secret)
     .update(canonical, 'utf8')
     .digest('hex')
-    .slice(0, 12)
+    .slice(0, 32)
     .toUpperCase();
-  return `${hex.slice(0, 4)}-${hex.slice(4, 8)}-${hex.slice(8, 12)}`;
+  return [
+    hex.slice(0, 4),
+    hex.slice(4, 8),
+    hex.slice(8, 12),
+    hex.slice(12, 16),
+    hex.slice(16, 20),
+    hex.slice(20, 24),
+    hex.slice(24, 28),
+    hex.slice(28, 32),
+  ].join('-');
 }
 
 export function verifySealConstantTime(expected: string, actual: string): boolean {
@@ -105,10 +114,12 @@ export function buildQrVerificationText(
   payload: AuthenticityPayload,
   code: string,
   seal: string,
-  annualSummary?: AnnualAuthenticitySummary | null
+  annualSummary?: AnnualAuthenticitySummary | null,
+  gradingScale = 20
 ): string {
+  const scale = Number.isFinite(gradingScale) && gradingScale > 0 ? gradingScale : 20;
   const avgStr =
-    payload.generalAverage !== null ? `${payload.generalAverage.toFixed(2)}/20` : 'N/A';
+    payload.generalAverage !== null ? `${payload.generalAverage.toFixed(2)}/${scale}` : 'N/A';
   const rankStr =
     payload.rank !== null ? `${payload.rank}e/${payload.totalStudents}` : 'Non classe';
   const lines = [
@@ -125,7 +136,7 @@ export function buildQrVerificationText(
   if (annualSummary) {
     const annAvg =
       annualSummary.annualAverage !== null
-        ? `${annualSummary.annualAverage.toFixed(2)}/20`
+        ? `${annualSummary.annualAverage.toFixed(2)}/${scale}`
         : 'N/A';
     const annRank =
       annualSummary.annualRank !== null

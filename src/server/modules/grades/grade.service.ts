@@ -50,7 +50,7 @@ const STAFF_ANALYTICS_ROLES = new Set([
 
 export function isPrivilegedGradeStaffRole(
   roleCodes: string[],
-  localSinglePcMode = process.env.LOCAL_SINGLE_PC_MODE === 'true'
+  localSinglePcMode = false
 ): boolean {
   return (
     roleCodes.some((code) => ADMIN_OR_DIRECTION.has(code)) ||

@@ -1,6 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
 import {
-  ArrowLeftRight,
   ArrowRight,
   BookOpen,
   BookUser,
@@ -186,7 +185,7 @@ export function AppLayout({
   children: ReactNode;
   headerAction?: ReactNode;
 }) {
-  const { profile, school, isSchoolSession, switchSchool, signOut, hasPermission } = useAuth();
+  const { profile, school, signOut, hasPermission } = useAuth();
   const { isDark, toggleTheme } = useTheme();
   const {
     years,
@@ -919,19 +918,6 @@ export function AppLayout({
               </div>
             )}
           </div>
-
-          {isSchoolSession && (
-            <button
-              type="button"
-              onClick={() => void switchSchool()}
-              title={collapsed ? 'Changer d’école' : undefined}
-              aria-label="Changer d’école"
-              className="w-full mb-1.5 flex items-center justify-center gap-2 min-h-[38px] lg:min-h-0 px-3 py-1.5 text-xs font-medium text-indigo-200 bg-indigo-500/10 hover:bg-indigo-500/20 border border-indigo-400/25 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
-            >
-              <ArrowLeftRight className="w-3.5 h-3.5 shrink-0" />
-              {!collapsed && <span>Changer d’école</span>}
-            </button>
-          )}
 
           <button
             type="button"

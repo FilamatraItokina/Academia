@@ -9,6 +9,7 @@ import {
   levels,
   reportCards,
   reportCardSubjectRemarks,
+  schools,
   schoolSettings,
   series,
   studentAttendances,
@@ -36,34 +37,51 @@ export function buildCohortLabel(levelName: string, seriesName?: string | null):
 }
 
 export async function getSchoolHeaderSettings() {
-  const rows = await db
-    .select({
-      id: schoolSettings.id,
-      schoolName: schoolSettings.schoolName,
-      address: schoolSettings.address,
-      phone: schoolSettings.phone,
-      email: schoolSettings.email,
-      prefectName: schoolSettings.prefectName,
-      prefectTitle: schoolSettings.prefectTitle,
-    })
-    .from(schoolSettings)
-    .limit(1);
-  return (
-    rows[0] ?? {
-      id: 0,
-      schoolName: 'Lycée Académia',
-      address: '',
-      phone: '',
-      email: '',
-      prefectName: '',
-      prefectTitle: 'Préfet d’études',
-    }
-  );
+  const [rows, schoolRows] = await Promise.all([
+    db
+      .select({
+        id: schoolSettings.id,
+        schoolName: schoolSettings.schoolName,
+        address: schoolSettings.address,
+        phone: schoolSettings.phone,
+        email: schoolSettings.email,
+        prefectName: schoolSettings.prefectName,
+        prefectTitle: schoolSettings.prefectTitle,
+        gradingScale: schoolSettings.gradingScale,
+      })
+      .from(schoolSettings)
+      .limit(1),
+    db
+      .select({
+        name: schools.name,
+        appName: schools.appName,
+        appIconUrl: schools.appIconUrl,
+      })
+      .from(schools)
+      .where(eq(schools.id, 1))
+      .limit(1),
+  ]);
+  const school = schoolRows[0];
+  const base = rows[0] ?? {
+    id: 0,
+    schoolName: school?.name || 'Lycée Académia',
+    address: '',
+    phone: '',
+    email: '',
+    prefectName: '',
+    prefectTitle: 'Préfet d’études',
+    gradingScale: 20,
+  };
+  return {
+    ...base,
+    appName: school?.appName || base.schoolName,
+    appIconUrl: school?.appIconUrl || '',
+  };
 }
 
 export async function getOrCreateSigningSecret(): Promise<string> {
   const envSecret = process.env.REPORT_CARD_SIGNING_SECRET?.trim();
-  if (envSecret && envSecret.length >= 16) {
+  if (envSecret && envSecret.length >= 32) {
     return envSecret;
   }
 

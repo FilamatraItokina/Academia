@@ -21,6 +21,7 @@ export const users = sqliteTable(
     phone: text('phone'),
     avatarUrl: text('avatar_url'),
     isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
+    tokenVersion: integer('token_version').notNull().default(1),
     lastLoginAt: integer('last_login_at', { mode: 'timestamp_ms' }),
     createdAt: integer('created_at', { mode: 'timestamp_ms' })
       .default(nowMsSql)

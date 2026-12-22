@@ -57,6 +57,13 @@
       "when": 1797880759337,
       "tag": "0007_flashy_calypso",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1797884400000,
+      "tag": "0008_add_user_token_version",
+      "breakpoints": true
     }
   ]
 }

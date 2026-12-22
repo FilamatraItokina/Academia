@@ -33,7 +33,7 @@ import {
   type DesktopInfo,
   type DesktopMode,
 } from '../../lib/desktop.ts';
-import { apiFetch, apiFetchBlob, ApiClientError } from '../../services/apiClient.ts';
+import { apiFetch, apiFetchBlob, ApiClientError, persistSessionToken } from '../../services/apiClient.ts';
 import type { SchoolSettings } from '../../types/api.ts';
 import { fileToResizedIconDataUrl } from '../../utils/imageUpload.ts';
 import { ArchivesPanel } from './ArchivesPanel.tsx';
@@ -949,12 +949,12 @@ export function SettingsPage() {
               </div>
               <div className="space-y-1">
                 <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                  Mot de passe d’accès de l’école
+                  Mot de passe de mon compte
                 </h2>
                 <p className="text-xs text-slate-600 dark:text-slate-400">
-                  Nom exact utilisé pour la connexion :{' '}
+                  Compte connecté :{' '}
                   <span className="font-semibold text-slate-900 dark:text-slate-100">
-                    {school?.name}
+                    {school?.name ? `${school.name}` : 'Session active'}
                   </span>
                 </p>
               </div>
@@ -1030,19 +1030,22 @@ export function SettingsPage() {
                   }
                   setPasswordBusy(true);
                   try {
-                    await apiFetch('/schools/password', {
+                    const updated = await apiFetch<{ token: string }>('/auth/change-password', {
                       method: 'POST',
                       body: JSON.stringify({
                         currentPassword: currentSchoolPassword,
                         newPassword: newSchoolPassword,
                       }),
                     });
+                    if (updated?.token) {
+                      await persistSessionToken(updated.token);
+                    }
                     setCurrentSchoolPassword('');
                     setNewSchoolPassword('');
                     setConfirmSchoolPassword('');
                     setPasswordFeedback({
                       type: 'success',
-                      text: 'Le mot de passe d’accès de l’école a été mis à jour.',
+                      text: 'Votre mot de passe a été mis à jour. Les autres sessions actives ont été révoquées.',
                     });
                   } catch (err) {
                     setPasswordFeedback({

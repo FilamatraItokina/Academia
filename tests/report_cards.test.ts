@@ -540,7 +540,7 @@ describe('Bulletins scolaires — Cohortes niveau/série, Demi-A4 paysage & Bila
       generalAverage: 18.5,
     });
 
-    expect(seal1).toMatch(/^[A-F0-9]{4}-[A-F0-9]{4}-[A-F0-9]{4}$/);
+    expect(seal1).toMatch(/^([A-F0-9]{4}-){7}[A-F0-9]{4}$/);
     expect(seal1).toBe(seal2);
     expect(verifySealConstantTime(seal1, seal2)).toBe(true);
     expect(verifySealConstantTime(seal1, tamperedSeal)).toBe(false);
@@ -712,7 +712,7 @@ describe('Bulletins scolaires — Cohortes niveau/série, Demi-A4 paysage & Bila
       const validated = await rcService.validateReportCard(cardId, actor);
       expect(validated.status).toBe('VALIDATED');
       expect(validated.verificationCode).toMatch(/^ACA-2026-/);
-      expect(validated.verificationSeal).toMatch(/^[A-F0-9]{4}-[A-F0-9]{4}-[A-F0-9]{4}$/);
+      expect(validated.verificationSeal).toMatch(/^([A-F0-9]{4}-){7}[A-F0-9]{4}$/);
       expect(validated.verificationQrDataUrl).toMatch(/^data:image\/png;base64,/);
 
       const firstCode = validated.verificationCode!;

@@ -23,11 +23,7 @@ export async function persistSessionToken(token: string | null): Promise<void> {
     await setSecureToken(token);
   }
   try {
-    if (token) {
-      localStorage.setItem(WEB_TOKEN_STORAGE_KEY, token);
-    } else {
-      localStorage.removeItem(WEB_TOKEN_STORAGE_KEY);
-    }
+    localStorage.removeItem(WEB_TOKEN_STORAGE_KEY);
   } catch {
     // Ignore storage errors
   }
@@ -43,15 +39,6 @@ export async function loadPersistedSessionToken(): Promise<string | null> {
       localAccessToken = secure;
       return secure;
     }
-  }
-  try {
-    const stored = localStorage.getItem(WEB_TOKEN_STORAGE_KEY);
-    if (stored) {
-      localAccessToken = stored;
-      return stored;
-    }
-  } catch {
-    // Ignore storage errors
   }
   return null;
 }

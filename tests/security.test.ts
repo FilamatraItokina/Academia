@@ -15,6 +15,14 @@ import {
   MAX_CSV_IMPORT_ROWS,
 } from '../src/server/modules/students/student.service.ts';
 import { ForbiddenError, ValidationError } from '../src/server/shared/errors.ts';
+import { redactAuditDetails } from '../src/server/modules/audit/audit.service.ts';
+import {
+  clearRevokedJtisForTest,
+  issueLocalSessionToken,
+  revokeSessionTokenJti,
+  validatePasswordStrength,
+  verifyLocalSessionToken,
+} from '../src/server/modules/auth/local-auth.ts';
 import { escapeLikePattern, isSafeHttpsImageUrl } from '../src/server/shared/sanitize.ts';
 
 describe('Security Hardening & Access Control', () => {
@@ -205,68 +213,83 @@ describe('Security Hardening & Access Control', () => {
     });
 
     it('exposes only non-sensitive boolean flags at GET /api/v1/auth/mode', async () => {
-      const previousOpenTest = process.env.OPEN_TEST_ACCESS;
-      const previousLocalMode = process.env.LOCAL_SINGLE_PC_MODE;
-      try {
-        process.env.OPEN_TEST_ACCESS = 'false';
-        process.env.LOCAL_SINGLE_PC_MODE = 'false';
-        const res = await fetch(`${baseUrl}/api/v1/auth/mode`);
-        expect(res.status).toBe(200);
-        const body = (await res.json()) as Record<string, unknown>;
-        expect(body).toEqual({
-          openTestAccess: false,
-          localSinglePcMode: false,
-          multiSchoolEnabled: true,
-        });
-      } finally {
-        if (previousOpenTest === undefined) {
-          delete process.env.OPEN_TEST_ACCESS;
-        } else {
-          process.env.OPEN_TEST_ACCESS = previousOpenTest;
-        }
-        if (previousLocalMode === undefined) {
-          delete process.env.LOCAL_SINGLE_PC_MODE;
-        } else {
-          process.env.LOCAL_SINGLE_PC_MODE = previousLocalMode;
-        }
-      }
+      const res = await fetch(`${baseUrl}/api/v1/auth/mode`);
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as Record<string, unknown>;
+      expect(body).toEqual({
+        openTestAccess: false,
+        localSinglePcMode: false,
+        multiSchoolEnabled: false,
+      });
     });
+  });
+
+  it('redacts sensitive keys recursively in audit log details', () => {
+    const sanitized = redactAuditDetails({
+      email: 'admin@ecole.local',
+      password: 'plain-password',
+      nested: {
+        passwordHash: 'scrypt$abc',
+        accessToken: 'local.xyz',
+        authorization: 'Bearer secret',
+        note: 'keep-me',
+      },
+      items: [{ secret: 'top-secret', label: 'ok' }],
+    }) as Record<string, unknown>;
+
+    expect(sanitized.email).toBe('admin@ecole.local');
+    expect(sanitized.password).toBe('[REDACTED]');
+    const nested = sanitized.nested as Record<string, unknown>;
+    expect(nested.passwordHash).toBe('[REDACTED]');
+    expect(nested.accessToken).toBe('[REDACTED]');
+    expect(nested.authorization).toBe('[REDACTED]');
+    expect(nested.note).toBe('keep-me');
+    const items = sanitized.items as Array<Record<string, unknown>>;
+    expect(items[0].secret).toBe('[REDACTED]');
+    expect(items[0].label).toBe('ok');
+  });
+
+  it('enforces password strength and supports jti token revocation', () => {
+    expect(validatePasswordStrength('short1')).not.toBeNull();
+    expect(validatePasswordStrength('onlyletters')).not.toBeNull();
+    expect(validatePasswordStrength('123456789')).not.toBeNull();
+    expect(validatePasswordStrength('MotDePasse2026')).toBeNull();
+
+    clearRevokedJtisForTest();
+    const token = issueLocalSessionToken(42, 'admin@ecole.local', 3);
+    const verified = verifyLocalSessionToken(token);
+    expect(verified).not.toBeNull();
+    expect(verified?.ver).toBe(3);
+    expect(verified?.jti.length).toBeGreaterThanOrEqual(16);
+    expect(verified!.exp - verified!.iat).toBeLessThanOrEqual(12 * 60 * 60);
+
+    revokeSessionTokenJti(verified!.jti, verified!.exp);
+    expect(verifyLocalSessionToken(token)).toBeNull();
+    clearRevokedJtisForTest();
   });
 
   it('validates production environment variables strictly in preflight checks', async () => {
     const { validateProductionEnv } = await import('../scripts/preflight-prod.mjs');
 
-    const invalidResult = validateProductionEnv(
-      {
-        NODE_ENV: 'production',
-        OPEN_TEST_ACCESS: 'true',
-        LOCAL_SINGLE_PC_MODE: 'true',
-        BOOTSTRAP_ADMIN_EMAIL: 'invalid-email',
-        CORS_ALLOWED_ORIGINS: '*',
-        SQLITE_DB_PATH: ':memory:',
-        FIREBASE_SERVICE_ACCOUNT_JSON: '{"project_id":"wrong-project","private_key":"k","client_email":"e"}',
-      },
-      'collective-trail-lxctm'
-    );
-    expect(invalidResult.errors.length).toBeGreaterThanOrEqual(6);
+    const invalidResult = validateProductionEnv({
+      NODE_ENV: 'production',
+      OPEN_TEST_ACCESS: 'true',
+      CORS_ALLOWED_ORIGINS: '*',
+      SQLITE_DB_PATH: ':memory:',
+      LOCAL_SESSION_SECRET: 'too-short',
+      REPORT_CARD_SIGNING_SECRET: 'too-short',
+    });
+    expect(invalidResult.errors.length).toBeGreaterThanOrEqual(5);
 
-    const validResult = validateProductionEnv(
-      {
-        NODE_ENV: 'production',
-        OPEN_TEST_ACCESS: 'false',
-        LOCAL_SINGLE_PC_MODE: 'false',
-        BOOTSTRAP_ADMIN_EMAIL: 'admin@lycee-jean-moulin.fr',
-        CORS_ALLOWED_ORIGINS: 'https://academia.lycee-jean-moulin.fr',
-        APP_DOMAIN: 'academia.lycee-jean-moulin.fr',
-        SQLITE_DB_PATH: '/var/lib/academia/academia.db',
-        FIREBASE_SERVICE_ACCOUNT_JSON: JSON.stringify({
-          project_id: 'collective-trail-lxctm',
-          private_key: '-----BEGIN PRIVATE KEY-----\nTEST\n-----END PRIVATE KEY-----\n',
-          client_email: 'firebase-adminsdk@collective-trail-lxctm.iam.gserviceaccount.com',
-        }),
-      },
-      'collective-trail-lxctm'
-    );
+    const validResult = validateProductionEnv({
+      NODE_ENV: 'production',
+      OPEN_TEST_ACCESS: 'false',
+      CORS_ALLOWED_ORIGINS: 'https://academia.lycee-jean-moulin.fr',
+      APP_DOMAIN: 'academia.lycee-jean-moulin.fr',
+      SQLITE_DB_PATH: '/var/lib/academia/academia.db',
+      LOCAL_SESSION_SECRET: 'a'.repeat(32),
+      REPORT_CARD_SIGNING_SECRET: 'b'.repeat(32),
+    });
     expect(validResult.errors).toEqual([]);
   });
 });

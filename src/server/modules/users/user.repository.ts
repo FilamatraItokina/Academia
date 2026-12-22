@@ -450,6 +450,61 @@ export async function upsertLocalCredential(userId: number, passwordHash: string
     });
 }
 
+export async function getUserTokenVersion(userId: number): Promise<number | null> {
+  const rows = await db
+    .select({ tokenVersion: users.tokenVersion })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  return rows[0]?.tokenVersion ?? null;
+}
+
+export async function incrementUserTokenVersion(userId: number): Promise<number> {
+  const updated = await db
+    .update(users)
+    .set({
+      tokenVersion: sql`${users.tokenVersion} + 1`,
+      updatedAt: new Date(),
+    })
+    .where(eq(users.id, userId))
+    .returning({ tokenVersion: users.tokenVersion });
+  return updated[0]?.tokenVersion ?? 1;
+}
+
+export async function getLocalPasswordHashByUserId(userId: number): Promise<string | null> {
+  const rows = await db
+    .select({ passwordHash: localCredentials.passwordHash })
+    .from(localCredentials)
+    .where(eq(localCredentials.userId, userId))
+    .limit(1);
+  return rows[0]?.passwordHash ?? null;
+}
+
+export async function updateLocalCredentialAndRevokeSessions(
+  userId: number,
+  passwordHash: string
+): Promise<number> {
+  return await db.transaction(async (tx) => {
+    await tx
+      .insert(localCredentials)
+      .values({ userId, passwordHash, updatedAt: new Date() })
+      .onConflictDoUpdate({
+        target: localCredentials.userId,
+        set: { passwordHash, updatedAt: new Date() },
+      });
+
+    const updated = await tx
+      .update(users)
+      .set({
+        tokenVersion: sql`${users.tokenVersion} + 1`,
+        updatedAt: new Date(),
+      })
+      .where(eq(users.id, userId))
+      .returning({ tokenVersion: users.tokenVersion });
+    return updated[0]?.tokenVersion ?? 1;
+  });
+}
+
 export async function createLocalAdminWithCredentials(params: {
   email: string;
   firstName: string;

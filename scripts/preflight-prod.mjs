@@ -81,6 +81,16 @@ export function validateProductionEnv(env) {
     errors.push('SQLITE_DB_PATH ne peut pas utiliser une base en mémoire (:memory:) en production.');
   }
 
+  const sessionSecret = (env.LOCAL_SESSION_SECRET ?? '').trim();
+  if (sessionSecret && sessionSecret.length < 32) {
+    errors.push('LOCAL_SESSION_SECRET doit contenir au moins 32 caractères.');
+  }
+
+  const signingSecret = (env.REPORT_CARD_SIGNING_SECRET ?? '').trim();
+  if (signingSecret && signingSecret.length < 32) {
+    errors.push('REPORT_CARD_SIGNING_SECRET doit contenir au moins 32 caractères.');
+  }
+
   if (env.APP_DOMAIN && env.APP_DOMAIN.includes('votre-etablissement.fr')) {
     errors.push('APP_DOMAIN contient encore le domaine d’exemple.');
   }

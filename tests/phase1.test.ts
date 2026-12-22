@@ -29,14 +29,14 @@ describe('Phase 1 — RBAC & Fondations techniques', () => {
     );
   });
 
-  it('garde le rôle Secrétaire restreint par défaut et lui donne toutes les permissions uniquement en mode mono-PC', () => {
+  it('garde le rôle Secrétaire strictement restreint même avec le drapeau historique mono-PC', () => {
     const validCodes = new Set(SYSTEM_PERMISSIONS.map((p) => p.code));
     expect(DEFAULT_ROLE_PERMISSIONS.ADMIN.length).toBe(SYSTEM_PERMISSIONS.length);
     expect(resolveDefaultRolePermissions(false).SECRETARY).toEqual(
       DEFAULT_ROLE_PERMISSIONS.SECRETARY
     );
     expect(resolveDefaultRolePermissions(true).SECRETARY).toEqual(
-      SYSTEM_PERMISSIONS.map((permission) => permission.code)
+      DEFAULT_ROLE_PERMISSIONS.SECRETARY
     );
 
     for (const [roleCode, perms] of Object.entries(DEFAULT_ROLE_PERMISSIONS)) {

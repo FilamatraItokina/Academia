@@ -373,10 +373,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     const currentUid = activeUidRef.current ?? null;
-    if (profile && (getLocalAccessToken() || navigator.onLine)) {
-      await apiFetch('/auth/session-audit', {
+    if (profile && getLocalAccessToken()) {
+      await apiFetch('/auth/logout', {
         method: 'POST',
-        body: JSON.stringify({ event: 'AUTH_LOGOUT' }),
       }).catch(() => undefined);
     }
     await persistSessionToken(null);

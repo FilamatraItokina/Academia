@@ -1,4 +1,4 @@
-import { ROLE_CODES, resolveDefaultRolePermissions } from '../../config/rbac.ts';
+import { ROLE_CODES } from '../../config/rbac.ts';
 import {
   ConflictError,
   ForbiddenError,
@@ -7,7 +7,7 @@ import {
 } from '../../shared/errors.ts';
 import { buildPaginatedResult, type PaginatedResult } from '../../shared/pagination.ts';
 import { recordAuditEvent } from '../audit/audit.service.ts';
-import { hashLocalPassword } from '../auth/local-auth.ts';
+import { hashLocalPassword, validatePasswordStrength } from '../auth/local-auth.ts';
 import * as userRepo from './user.repository.ts';
 import type {
   CreateUserInput,
@@ -20,6 +20,19 @@ import type {
   RoleWithPermissions,
   UserWithRoles,
 } from './user.types.ts';
+
+interface UserActorContext {
+  id: number;
+  email: string;
+  roleCodes?: string[];
+  ipAddress?: string | null;
+}
+
+const PRIVILEGED_PERMISSION_CODES = new Set(['roles:manage', 'users:write']);
+
+function isActorAdmin(actor: UserActorContext): boolean {
+  return Boolean(actor.roleCodes?.includes(ROLE_CODES.ADMIN));
+}
 
 export async function listUsers(
   query: ListUsersQuery
@@ -38,8 +51,19 @@ export async function getUserById(userId: number): Promise<UserWithRoles> {
 
 export async function createUser(
   input: CreateUserInput,
-  actor: { id: number; email: string; ipAddress?: string | null }
+  actor: UserActorContext
 ): Promise<UserWithRoles> {
+  if (input.roleCodes.includes(ROLE_CODES.ADMIN) && !isActorAdmin(actor)) {
+    throw new ForbiddenError('Seul un administrateur peut attribuer le rôle ADMIN.');
+  }
+
+  if (input.localPassword) {
+    const strengthError = validatePasswordStrength(input.localPassword);
+    if (strengthError) {
+      throw new ValidationError(strengthError);
+    }
+  }
+
   const existing = await userRepo.findUserByEmail(input.email);
   if (existing) {
     throw new ConflictError('Un compte existe déjà avec cette adresse e-mail.');
@@ -59,7 +83,7 @@ export async function createUser(
     roleIds: matchedRoles.map((r) => r.id),
   });
 
-  if (process.env.LOCAL_SINGLE_PC_MODE === 'true' && input.localPassword) {
+  if (input.localPassword) {
     await userRepo.upsertLocalCredential(created.id, hashLocalPassword(input.localPassword));
   }
 
@@ -73,6 +97,7 @@ export async function createUser(
       email: created.email,
       roles: created.roles.map((r) => r.code),
       isActive: created.isActive,
+      hasPassword: Boolean(input.localPassword),
     },
     ipAddress: actor.ipAddress,
   });
@@ -83,23 +108,36 @@ export async function createUser(
 export async function setUserLocalPassword(
   targetUserId: number,
   password: string,
-  actor: { id: number; email: string; ipAddress?: string | null }
+  actor: UserActorContext
 ): Promise<void> {
-  if (process.env.LOCAL_SINGLE_PC_MODE !== 'true') {
-    throw new ForbiddenError('Les mots de passe locaux ne sont actifs qu’en mode poste local.');
-  }
   const target = await userRepo.findUserById(targetUserId);
   if (!target) {
     throw new NotFoundError('Utilisateur introuvable.');
   }
-  await userRepo.upsertLocalCredential(targetUserId, hashLocalPassword(password));
+
+  const targetIsAdmin = target.roles.some((r) => r.code === ROLE_CODES.ADMIN);
+  if (targetIsAdmin && !isActorAdmin(actor)) {
+    throw new ForbiddenError(
+      'Seul un administrateur peut modifier le mot de passe d’un compte ADMIN.'
+    );
+  }
+
+  const strengthError = validatePasswordStrength(password);
+  if (strengthError) {
+    throw new ValidationError(strengthError);
+  }
+
+  await userRepo.updateLocalCredentialAndRevokeSessions(
+    targetUserId,
+    hashLocalPassword(password)
+  );
   await recordAuditEvent({
     actorUserId: actor.id,
     actorEmail: actor.email,
     action: 'USER_LOCAL_PASSWORD_SET',
     entityType: 'user',
     entityId: targetUserId,
-    details: { email: target.email },
+    details: { email: target.email, sessionsRevoked: true },
     ipAddress: actor.ipAddress,
   });
 }
@@ -107,7 +145,7 @@ export async function setUserLocalPassword(
 export async function updateUser(
   targetUserId: number,
   input: UpdateUserInput,
-  actor: { id: number; email: string; ipAddress?: string | null }
+  actor: UserActorContext
 ): Promise<UserWithRoles> {
   const target = await userRepo.findUserById(targetUserId);
   if (!target) {
@@ -126,6 +164,12 @@ export async function updateUser(
   const willStillBeActive =
     input.isActive === undefined ? target.isActive : input.isActive;
 
+  if ((targetWasAdmin || willStillBeAdmin) && !isActorAdmin(actor)) {
+    throw new ForbiddenError(
+      'Seul un administrateur peut modifier un compte ADMIN ou attribuer ce rôle.'
+    );
+  }
+
   if (targetWasAdmin && target.isActive && (!willStillBeAdmin || !willStillBeActive)) {
     const remainingAdmins = await userRepo.countActiveAdmins(targetUserId);
     if (remainingAdmins === 0) {
@@ -136,12 +180,17 @@ export async function updateUser(
   }
 
   let roleIds: number[] | undefined;
+  let rolesChanged = false;
   if (input.roleCodes !== undefined) {
     const matchedRoles = await userRepo.findRolesByCodes(input.roleCodes);
     if (matchedRoles.length !== new Set(input.roleCodes).size) {
       throw new ValidationError('Un ou plusieurs codes de rôle sont invalides.');
     }
     roleIds = matchedRoles.map((r) => r.id);
+    const prevSet = new Set(target.roles.map((r) => r.code));
+    const nextSet = new Set(input.roleCodes);
+    rolesChanged =
+      prevSet.size !== nextSet.size || [...prevSet].some((code) => !nextSet.has(code));
   }
 
   const updated = await userRepo.updateUserWithRoles(targetUserId, {
@@ -151,6 +200,11 @@ export async function updateUser(
     isActive: input.isActive,
     roleIds,
   });
+
+  const deactivated = input.isActive === false && target.isActive;
+  if (rolesChanged || deactivated) {
+    await userRepo.incrementUserTokenVersion(targetUserId);
+  }
 
   const action =
     input.isActive !== undefined && input.isActive !== target.isActive
@@ -167,6 +221,7 @@ export async function updateUser(
       email: updated.email,
       isActive: updated.isActive,
       roles: updated.roles.map((r) => r.code),
+      sessionsRevoked: rolesChanged || deactivated,
     },
     ipAddress: actor.ipAddress,
   });
@@ -176,7 +231,7 @@ export async function updateUser(
 
 export async function deleteUser(
   targetUserId: number,
-  actor: { id: number; email: string; ipAddress?: string | null }
+  actor: UserActorContext
 ): Promise<void> {
   if (actor.id === targetUserId) {
     throw new ForbiddenError('Vous ne pouvez pas supprimer votre propre compte.');
@@ -187,9 +242,12 @@ export async function deleteUser(
     throw new NotFoundError('Utilisateur introuvable.');
   }
 
-  const isActiveAdmin =
-    target.isActive && target.roles.some((r) => r.code === ROLE_CODES.ADMIN);
-  if (isActiveAdmin) {
+  const isAdmin = target.roles.some((r) => r.code === ROLE_CODES.ADMIN);
+  if (isAdmin && !isActorAdmin(actor)) {
+    throw new ForbiddenError('Seul un administrateur peut supprimer un compte ADMIN.');
+  }
+
+  if (target.isActive && isAdmin) {
     const remainingAdmins = await userRepo.countActiveAdmins(targetUserId);
     if (remainingAdmins === 0) {
       throw new ForbiddenError(
@@ -226,26 +284,28 @@ export async function listPermissions(): Promise<PermissionItem[]> {
 export async function updateRolePermissions(
   roleId: number,
   input: UpdateRolePermissionsInput,
-  actor: { id: number; email: string; ipAddress?: string | null }
+  actor: UserActorContext
 ): Promise<string[]> {
   const role = await userRepo.findRoleById(roleId);
   if (!role) {
     throw new NotFoundError('Rôle introuvable.');
   }
 
+  const requestedCodes = Array.from(new Set(input.permissionCodes));
+  if (!isActorAdmin(actor)) {
+    if (role.code === ROLE_CODES.ADMIN) {
+      throw new ForbiddenError('Seul un administrateur peut modifier le rôle ADMIN.');
+    }
+    if (requestedCodes.some((code) => PRIVILEGED_PERMISSION_CODES.has(code))) {
+      throw new ForbiddenError(
+        'Seul un administrateur peut accorder les permissions sensibles (roles:manage, users:write).'
+      );
+    }
+  }
+
   const allPerms = await userRepo.findAllPermissions();
   const permByCode = new Map(allPerms.map((p) => [p.code, p.id]));
 
-  const requestedCodes = Array.from(new Set(input.permissionCodes));
-  if (
-    process.env.LOCAL_SINGLE_PC_MODE === 'true' &&
-    role.code === ROLE_CODES.SECRETARY &&
-    !resolveDefaultRolePermissions(true).SECRETARY.every((code) => requestedCodes.includes(code))
-  ) {
-    throw new ForbiddenError(
-      'En mode mono-PC, le rôle Secrétaire doit conserver toutes les permissions système.'
-    );
-  }
   if (role.code === ROLE_CODES.ADMIN && !requestedCodes.includes('roles:manage')) {
     throw new ForbiddenError(
       'Le rôle Administrateur doit conserver la permission roles:manage.'

@@ -384,8 +384,20 @@ export async function importStudentsFromCsv(
     );
   }
 
+  let remainingSeats: number | null = null;
+  let targetClassName = '';
+  let targetClassCapacity = 0;
   if (input.academicYearId && input.classId) {
     await assertClassAvailableForEnrollment(input.academicYearId, input.classId);
+    const [cls, activeCount] = await Promise.all([
+      classRepo.findClassById(input.classId),
+      repo.countActiveEnrollmentsInClass(input.classId),
+    ]);
+    if (cls) {
+      targetClassName = cls.name;
+      targetClassCapacity = cls.capacity;
+      remainingSeats = Math.max(0, cls.capacity - activeCount);
+    }
   }
 
   const headers = rows[0].map((h) => h.toLowerCase());
@@ -456,12 +468,26 @@ export async function importStudentsFromCsv(
       continue;
     }
 
+    if (remainingSeats !== null && remainingSeats <= 0) {
+      failed++;
+      results.push({
+        rowNumber: i + 1,
+        fullName,
+        status: 'ERROR',
+        message: `Capacité maximale atteinte pour la classe « ${targetClassName} » (${targetClassCapacity} élèves).`,
+      });
+      continue;
+    }
+
     try {
       const matricule = await repo.generateNextMatricule();
       const created = await repo.createStudentTransaction({
         matricule,
         input: parsedRow.data,
       });
+      if (remainingSeats !== null) {
+        remainingSeats -= 1;
+      }
       imported++;
       results.push({
         rowNumber: i + 1,

@@ -30,6 +30,7 @@ function securityHeadersMiddleware(req: Request, res: Response, next: NextFuncti
 
   if (req.path.startsWith('/api/')) {
     res.setHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
+    res.setHeader('X-Frame-Options', 'DENY');
   }
   if (req.secure) {
     res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
@@ -43,8 +44,24 @@ function noStoreCacheMiddleware(_req: Request, res: Response, next: NextFunction
   next();
 }
 
+function resolveTrustProxy(): boolean | number | string {
+  const raw = process.env.TRUST_PROXY?.trim();
+  if (!raw || raw.toLowerCase() === 'false' || raw === '0') {
+    return false;
+  }
+  if (raw.toLowerCase() === 'true') {
+    return true;
+  }
+  const asNum = Number(raw);
+  if (Number.isInteger(asNum) && asNum > 0) {
+    return asNum;
+  }
+  return raw;
+}
+
 export function createApiApp() {
   const app = express();
+  const isProduction = process.env.NODE_ENV === 'production';
   const allowedOrigins = new Set(
     (process.env.CORS_ALLOWED_ORIGINS ?? '')
       .split(',')
@@ -52,11 +69,15 @@ export function createApiApp() {
       .filter(Boolean)
   );
   const isAllowedOrigin = (origin: string): boolean => {
-    if (allowedOrigins.has(origin)) {
+    const normalized = origin.trim().replace(/\/+$/, '');
+    if (allowedOrigins.has(normalized)) {
       return true;
     }
+    if (isProduction) {
+      return false;
+    }
     try {
-      const parsed = new URL(origin);
+      const parsed = new URL(normalized);
       if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
         return false;
       }
@@ -74,7 +95,7 @@ export function createApiApp() {
   };
 
   app.disable('x-powered-by');
-  app.set('trust proxy', 1);
+  app.set('trust proxy', resolveTrustProxy());
   app.use(securityHeadersMiddleware);
   app.use((req, res, next) => {
     const origin = req.get('Origin');
@@ -127,6 +148,20 @@ export function createApiApp() {
     message: rateLimitMessage,
   });
 
+  const authLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 10,
+    skipSuccessfulRequests: true,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    message: {
+      error: {
+        code: 'AUTH_RATE_LIMIT_EXCEEDED',
+        message: 'Trop de tentatives d’authentification. Veuillez patienter avant de réessayer.',
+      },
+    },
+  });
+
   const importLimiter = rateLimit({
     windowMs: 60 * 1000,
     limit: 10,
@@ -135,19 +170,31 @@ export function createApiApp() {
     message: rateLimitMessage,
   });
 
+  const exportLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 20,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    message: rateLimitMessage,
+  });
+
   app.use('/api/v1', noStoreCacheMiddleware, apiLimiter);
 
   app.use('/api/v1/docs', noStoreCacheMiddleware, docsRouter);
+  app.use('/api/v1/auth/change-password', authLimiter);
   app.use('/api/v1/auth', sensitiveLimiter, noStoreCacheMiddleware, authRouter);
+  app.use('/api/v1/schools/login-user', authLimiter);
+  app.use('/api/v1/schools/register', authLimiter);
   app.use('/api/v1/schools', sensitiveLimiter, noStoreCacheMiddleware, schoolsRouter);
   app.use('/api/v1/users', sensitiveLimiter, noStoreCacheMiddleware, usersRouter);
   app.use('/api/v1/roles', sensitiveLimiter, noStoreCacheMiddleware, rolesRouter);
+  app.use('/api/v1/settings/database-backup', exportLimiter);
   app.use('/api/v1/settings', sensitiveLimiter, settingsRouter);
   app.use('/api/v1/audit-logs', noStoreCacheMiddleware, auditRouter);
   app.use('/api/v1/academic-years', academicYearsRouter);
   app.use('/api/v1/classes', classesRouter);
   app.use('/api/v1/students/import', importLimiter);
-  app.use('/api/v1/students/export', noStoreCacheMiddleware);
+  app.use('/api/v1/students/export', exportLimiter, noStoreCacheMiddleware);
   app.use('/api/v1/students', studentsRouter);
   app.use('/api/v1/teachers', teachersRouter);
   app.use('/api/v1/guardians', guardiansRouter);
@@ -155,9 +202,12 @@ export function createApiApp() {
   app.use('/api/v1/events', eventsRouter);
   app.use('/api/v1/subjects', subjectsRouter);
   app.use('/api/v1/grades', gradesRouter);
+  app.use('/api/v1/report-cards/class/pdf', exportLimiter);
+  app.get('/api/v1/report-cards/:id/pdf', exportLimiter);
+  app.get('/api/v1/report-cards/:id/docx', exportLimiter);
   app.use('/api/v1/report-cards', reportCardsRouter);
   app.use('/api/v1/timetable', timetableRouter);
-  app.use('/api/v1/archives', noStoreCacheMiddleware, archivesRouter);
+  app.use('/api/v1/archives', exportLimiter, noStoreCacheMiddleware, archivesRouter);
 
   app.use('/api/v1', (_req, res) => {
     res.status(404).json({

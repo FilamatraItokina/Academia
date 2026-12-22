@@ -1,4 +1,4 @@
-import { createClient, type Client } from '@libsql/client';
+import { createClient, type Client, type InValue } from '@libsql/client';
 import { drizzle, type LibSQLDatabase } from 'drizzle-orm/libsql';
 import { migrate } from 'drizzle-orm/libsql/migrator';
 import fs from 'node:fs';
@@ -187,6 +187,27 @@ async function migrateLegacySchoolMetadata(): Promise<void> {
     if (existing.rows.length > 0) return;
 
     const school = rows.rows[0] as Record<string, unknown>;
+    const toInValue = (value: unknown): InValue => {
+      if (
+        value === null ||
+        value === undefined
+      ) {
+        return null;
+      }
+      if (
+        typeof value === 'string' ||
+        typeof value === 'number' ||
+        typeof value === 'bigint' ||
+        value instanceof ArrayBuffer ||
+        value instanceof Uint8Array
+      ) {
+        return value;
+      }
+      if (typeof value === 'boolean') {
+        return value ? 1 : 0;
+      }
+      return String(value);
+    };
     await registrySqliteClient.execute({
       sql: `INSERT INTO schools (
         id, name, normalized_name, password_hash, app_name, app_icon_url,
@@ -194,21 +215,21 @@ async function migrateLegacySchoolMetadata(): Promise<void> {
         email, is_active, created_at, updated_at
       ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       args: [
-        school.name,
-        school.normalized_name,
-        school.password_hash,
-        school.app_name,
-        school.app_icon_url,
-        school.school_type,
-        school.academic_system,
-        school.grading_scale,
-        school.currency,
-        school.address,
-        school.phone,
-        school.email,
-        school.is_active,
-        school.created_at,
-        school.updated_at,
+        toInValue(school.name),
+        toInValue(school.normalized_name),
+        toInValue(school.password_hash),
+        toInValue(school.app_name),
+        toInValue(school.app_icon_url),
+        toInValue(school.school_type),
+        toInValue(school.academic_system),
+        toInValue(school.grading_scale),
+        toInValue(school.currency),
+        toInValue(school.address),
+        toInValue(school.phone),
+        toInValue(school.email),
+        toInValue(school.is_active),
+        toInValue(school.created_at),
+        toInValue(school.updated_at),
       ],
     });
   } finally {

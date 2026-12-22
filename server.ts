@@ -38,17 +38,28 @@ export async function startServer(options: StartServerOptions = {}): Promise<Sta
     options.embeddedDesktop ?? process.env.ACADEMIA_ELECTRON_EMBEDDED === 'true';
   const isProduction = process.env.NODE_ENV === 'production' || embeddedDesktop;
 
-  if (isProduction && !embeddedDesktop && process.env.OPEN_TEST_ACCESS === 'true') {
-    console.warn(
-      '[SECURITY WARNING] OPEN_TEST_ACCESS=true is active in production. Disable it before exposing real school data.'
-    );
-  }
-
   await initializeSqliteDatabase();
   await ensureFoundationSeeded();
 
   const app = createApiApp();
   const server = http.createServer(app);
+
+  const htmlSecurityHeaders = (res: import('express').Response) => {
+    const csp = [
+      "default-src 'self'",
+      "script-src 'self'",
+      "style-src 'self' 'unsafe-inline'",
+      "img-src 'self' data: blob:",
+      "font-src 'self' data:",
+      "connect-src 'self'",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "form-action 'self'",
+      "frame-ancestors 'none'",
+    ].join('; ');
+    res.setHeader('Content-Security-Policy', csp);
+    res.setHeader('X-Frame-Options', 'DENY');
+  };
 
   if (!isProduction) {
     const { createServer: createViteServer } = await import('vite');
@@ -88,6 +99,9 @@ export async function startServer(options: StartServerOptions = {}): Promise<Sta
       express.static(distDir, {
         setHeaders(res, filePath) {
           const baseName = path.basename(filePath);
+          if (baseName === 'index.html') {
+            htmlSecurityHeaders(res);
+          }
           if (noCacheFiles.has(baseName)) {
             res.setHeader('Cache-Control', 'no-cache, must-revalidate');
           } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
@@ -106,6 +120,7 @@ export async function startServer(options: StartServerOptions = {}): Promise<Sta
       const indexPath = path.join(distDir, 'index.html');
       if (fs.existsSync(indexPath)) {
         res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+        htmlSecurityHeaders(res);
         res.sendFile(indexPath);
       } else {
         res.status(404).send('Build introuvable.');

@@ -494,8 +494,8 @@ async function resolveSchoolHeader(actor: ActorContext): Promise<SchoolHeaderInf
     email: settings.email,
     prefectName: settings.prefectName ?? '',
     prefectTitle: settings.prefectTitle ?? 'Préfet d’études',
-    appName: actor.schoolBranding?.appName,
-    appIconUrl: actor.schoolBranding?.appIconUrl,
+    appName: actor.schoolBranding?.appName ?? settings.appName,
+    appIconUrl: actor.schoolBranding?.appIconUrl ?? settings.appIconUrl,
   };
 }
 

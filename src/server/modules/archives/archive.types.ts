@@ -156,7 +156,7 @@ export const ARCHIVE_MODULES: ArchiveModuleMeta[] = [
     shortLabel: 'Événements',
     slug: 'evenements-scolaires',
     description: 'Examens, réunions, jours fériés et agenda de l’établissement.',
-    permission: 'events:read',
+    permission: 'announcements:read',
     supportsYearFilter: true,
     supportsTermFilter: false,
     supportsClassFilter: false,
