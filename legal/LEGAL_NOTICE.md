@@ -6,13 +6,20 @@
 
 - **Nom juridique :** `[À COMPLÉTER — À CONFIRMER PAR UN JURISTE]`
 - **Nom commercial :** Academia `[À CONFIRMER]`
+- **Vendeur indiqué :** ANDRIAMIRINDRA Filamatra Itokina.
 - **Forme ou statut juridique :** `[À COMPLÉTER]`
 - **Adresse professionnelle :** `[À COMPLÉTER]`
-- **E-mail professionnel :** `[À COMPLÉTER]`
+- **E-mail de développement fourni :** `mirindrafilamatra@gmail.com`
 - **Téléphone :** `[À COMPLÉTER]`
 - **Numéro d’immatriculation :** `[À COMPLÉTER SI APPLICABLE]`
 - **Informations fiscales :** `[À COMPLÉTER SI APPLICABLE]`
-- **Responsable de publication :** `[NOM ET FONCTION À COMPLÉTER]`
+- **Responsable de publication indiqué :** Fr.TOLOJANAHARY Zo Michel, directeur de l’Institution Sainte Famille.
+
+## Établissement client
+
+- **Nom :** Institution Sainte Famille.
+- **Coordonnée fournie :** `sec_lasainte@lasalle.orgz`.
+- **Nombre de postes indiqué :** 4.
 
 ## Logiciel
 

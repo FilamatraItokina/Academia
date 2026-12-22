@@ -2,6 +2,12 @@
 
 Les champs suivants sont nécessaires avant signature d’un contrat ou commercialisation. Aucun n’a été inventé dans les autres documents.
 
+## Informations déjà fournies
+
+Les informations suivantes ont été communiquées pour préparer les documents : vendeur **ANDRIAMIRINDRA Filamatra Itokina**, établissement **Institution Sainte Famille**, directeur **Fr.TOLOJANAHARY Zo Michel**, coordonnée de l’établissement `sec_lasainte@lasalle.orgz`, e-mail de développement `mirindrafilamatra@gmail.com` et quatre postes.
+
+Elles ne remplacent pas l’identité juridique, le statut, l’adresse postale, l’immatriculation ou les informations fiscales qui restent à confirmer.
+
 | Information | Pourquoi elle est nécessaire | Responsable |
 |---|---|---|
 | Identité exacte du titulaire des droits | identifier la partie contractante et la chaîne de droits | éditeur |

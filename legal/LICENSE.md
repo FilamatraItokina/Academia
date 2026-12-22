@@ -5,6 +5,12 @@
 Ce projet propose un modèle de licence commerciale à compléter et à faire valider avant signature. Il ne constitue pas une cession de droits ni une validation juridique.
 
 - **Logiciel :** Academia, application de gestion scolaire Electron, Node.js, Express et SQLite.
+- **Vendeur indiqué :** ANDRIAMIRINDRA Filamatra Itokina.
+- **Client / établissement indiqué :** Institution Sainte Famille.
+- **Directeur indiqué :** Fr.TOLOJANAHARY Zo Michel.
+- **Nombre de postes autorisés indiqué :** 4.
+- **Coordonnée fournie pour l’établissement :** `sec_lasainte@lasalle.orgz`.
+- **Adresse e-mail technique fournie pour le développement :** `mirindrafilamatra@gmail.com`.
 
 ## 1. Objet et durée
 
@@ -16,7 +22,7 @@ Le prix, les taxes, la devise et les modalités de paiement sont ceux du bon de 
 
 ## 2. Périmètre autorisé
 
-La licence couvre une base de données et une installation serveur pour un établissement. Le nombre de postes, de comptes et d’utilisateurs autorisés doit être défini dans le bon de commande : `[À CONFIRMER PAR UN JURISTE]`.
+La licence couvre une base de données et une installation serveur pour un établissement. Le périmètre fourni prévoit quatre postes. Le nombre de comptes et d’utilisateurs autorisés reste à définir dans le bon de commande : `[À CONFIRMER PAR UN JURISTE]`.
 
 Le Client peut installer les composants nécessaires sur le serveur local de l’établissement et utiliser les postes Electron autorisés sur son réseau local. Le logiciel est conçu pour fonctionner sans dépendance obligatoire à Internet.
 
@@ -34,7 +40,7 @@ Les composants tiers restent soumis à leurs propres licences. Aucun droit appar
 
 ## 4. Support
 
-Le support technique est inclus. Il couvre l’assistance à l’installation, l’utilisation des fonctions existantes et la correction des anomalies reproductibles selon les modalités suivantes : `[HORAIRES, CANAL, DÉLAI DE RÉPONSE, DURÉE ET VERSION COUVERTE À COMPLÉTER]`.
+Le support technique est inclus. Il couvre l’assistance à l’installation, l’utilisation des fonctions existantes et la correction des anomalies reproductibles.
 
 Le support ne comprend pas automatiquement la maintenance évolutive, les nouvelles fonctionnalités, la migration de données, l’administration du réseau local, la récupération de fichiers supprimés ou la formation sur mesure. Ces prestations doivent être définies séparément.
 

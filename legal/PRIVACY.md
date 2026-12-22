@@ -1,6 +1,6 @@
 # Politique de confidentialité d’Academia
 
-**Version :** 1.0 — **Date d’effet :** `[À COMPLÉTER]`
+**Version :** 1.0
 
 Cette politique décrit le fonctionnement observé dans le logiciel. Elle doit être adaptée par l’établissement et validée par un juriste malgache avant diffusion.
 
@@ -13,7 +13,7 @@ L’éditeur fournit le logiciel et peut intervenir pour le support. Son rôle e
 ## 2. Données effectivement gérées
 
 | Catégorie | Exemples | Finalité | Accès prévu |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | Élèves | matricule, identité, naissance, nationalité, adresse, téléphone, e-mail, photo | inscription, suivi et communication | personnels habilités |
 | Données potentiellement sensibles | notes médicales, absences et motifs | suivi scolaire et protection de l’élève | profils disposant des permissions médicales ou métier nécessaires |
 | Responsables | identité, téléphones, e-mail, adresse, profession, lien avec l’élève | relation avec la famille et autorisations | personnels habilités |
@@ -42,9 +42,11 @@ Les journaux d’audit et les sauvegardes peuvent conserver une copie indirecte 
 
 ## 5. Droits des personnes
 
-La loi malgache n° 2014-038 prévoit notamment l’information, l’accès, la rectification et l’opposition dans les conditions prévues par ses articles. Les demandes doivent être adressées à l’établissement :
+La loi malgache n° 2014-038 prévoit notamment l’information, l’accès, la rectification et l’opposition dans les conditions prévues par ses articles. Les demandes doivent être adressées à l’Institution Sainte Famille, représentée par son directeur indiqué, Fr.TOLOJANAHARY Zo Michel :
 
-- **Contact données personnelles :** `[EMAIL OU ADRESSE DE L’ÉTABLISSEMENT À COMPLÉTER]`
+- **Contact données personnelles :** `sec_lasainte@lasalle.orgz`
+- **Support technique fourni :** `mirindrafilamatra@gmail.com`
+
 - **Délai et justificatifs :** `[À COMPLÉTER ET À CONFIRMER PAR UN JURISTE]`
 
 Pour un mineur, l’établissement doit déterminer la personne habilitée à exercer les droits, traiter les demandes selon l’autorité parentale ou la représentation légale et documenter les cas particuliers. L’éditeur ne répond pas directement à une demande concernant les données d’un établissement sauf mandat ou contrat.
