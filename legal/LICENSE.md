@@ -1,14 +1,8 @@
 # Licence commerciale Academia
 
-**Version du document :** 1.0 — **Date d’effet :** `[À COMPLÉTER]`
+**Version du document :** 1.0 — **D**
 
 Ce projet propose un modèle de licence commerciale à compléter et à faire valider avant signature. Il ne constitue pas une cession de droits ni une validation juridique.
-
-## Parties
-
-- **Éditeur / titulaire des droits :** `[NOM JURIDIQUE À CONFIRMER PAR UN JURISTE]`
-
-- **Client / établissement :** `[NOM ET IDENTIFICATION DU CLIENT À COMPLÉTER]`
 
 - **Logiciel :** Academia, application de gestion scolaire Electron, Node.js, Express et SQLite.
 
