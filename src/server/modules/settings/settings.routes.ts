@@ -160,9 +160,9 @@ settingsRouter.post(
 
 settingsRouter.post(
   '/database-restore',
+  rawBackupParser,
   requireAuth,
   requireRole('ADMIN'),
-  rawBackupParser,
   async (req, res, next) => {
     try {
       const confirm = req.get('X-Confirm-Restore')?.trim();

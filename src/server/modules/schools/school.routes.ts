@@ -1,5 +1,6 @@
 import { and, asc, eq, lt } from 'drizzle-orm';
-import { randomBytes } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
+import { ipKeyGenerator } from 'express-rate-limit';
 import { Router } from 'express';
 import { z } from 'zod';
 import { db, initializeSqliteDatabase } from '../../../db/index.ts';
@@ -33,7 +34,14 @@ function computeLockoutDurationMs(failures: number): number {
 }
 
 function getLoginAttemptKey(email: string, ip: string | undefined): string {
-  return `${email.trim().toLowerCase()}|${(ip ?? 'unknown').trim()}`;
+  const secret =
+    process.env.AUTH_RATE_LIMIT_SECRET?.trim() ||
+    process.env.LOCAL_SESSION_SECRET?.trim() ||
+    'academia-development-auth-rate-limit-secret';
+  const normalizedEmail = email.trim().toLowerCase();
+  const normalizedIp = ipKeyGenerator((ip ?? 'unknown').trim(), 64);
+  const emailDigest = createHmac('sha256', secret).update(normalizedEmail, 'utf8').digest('hex');
+  return `${emailDigest}|${normalizedIp}`;
 }
 
 async function maybePruneLoginAttempts(now: number): Promise<void> {
@@ -504,4 +512,3 @@ schoolsRouter.patch(
     }
   }
 );
-

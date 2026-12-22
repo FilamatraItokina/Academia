@@ -1,5 +1,6 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
-import rateLimit from 'express-rate-limit';
+import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
+import { createHmac } from 'node:crypto';
 import { checkDatabaseHealth } from '../db/index.ts';
 import { errorHandler } from './middleware/errorHandler.ts';
 import { SqliteRateLimitStore } from './middleware/sqliteRateLimitStore.ts';
@@ -58,6 +59,19 @@ function resolveTrustProxy(): boolean | number | string {
     return asNum;
   }
   return raw;
+}
+
+function getRateLimitIp(req: Request): string {
+  return ipKeyGenerator(req.ip || req.socket.remoteAddress || 'unknown', 64);
+}
+
+function getAuthAccountKey(email: string, ip: string): string {
+  const secret =
+    process.env.AUTH_RATE_LIMIT_SECRET?.trim() ||
+    process.env.LOCAL_SESSION_SECRET?.trim() ||
+    'academia-development-auth-rate-limit-secret';
+  const emailDigest = createHmac('sha256', secret).update(email, 'utf8').digest('hex');
+  return `${ip}|${emailDigest}`;
 }
 
 export function createApiApp() {
@@ -167,7 +181,7 @@ export function createApiApp() {
     legacyHeaders: false,
     store: new SqliteRateLimitStore('auth-acct'),
     keyGenerator: (req) => {
-      const ip = req.ip || req.socket.remoteAddress || 'unknown';
+      const ip = getRateLimitIp(req);
       const body = req.body as { email?: unknown; adminEmail?: unknown } | undefined;
       const rawEmail =
         typeof body?.email === 'string'
@@ -176,7 +190,7 @@ export function createApiApp() {
             ? body.adminEmail
             : '';
       const email = rawEmail.trim().toLowerCase().slice(0, 128);
-      return email ? `${ip}|${email}` : ip;
+      return email ? getAuthAccountKey(email, ip) : ip;
     },
     message: authRateLimitMessage,
   });
