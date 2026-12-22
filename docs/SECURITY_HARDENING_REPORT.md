@@ -30,9 +30,9 @@ Les audits ciblés n’ont pas identifié de défaut critique dans les élément
 
 ## Risques résiduels
 
-L’audit Bun final ne signale plus de vulnérabilité critique. Il signale encore 22 avis élevés et 6 modérés dans des dépendances transitives de la chaîne de build : `tar`, `plist`, `esbuild`, `glob`, `minimatch` et `semver`.
+L’audit Bun final ne signale plus aucune vulnérabilité. Des overrides Bun contrôlés imposent `esbuild@0.28.2`, `glob@15.0.9`, `minimatch@11.0.21`, `plist@5.0.1`, `semver@7.8.6` et `tar@8.0.2`. Lint, les tests, le bundle Electron et les installateurs Linux passent avec ces résolutions.
 
-Les mises à jour restantes sont bloquées par les plages de versions de `electron-builder`, `drizzle-kit`, `vite-plugin-pwa` ou leurs dépendances. Les versions majeures proposées n’ont pas été forcées, car elles pourraient casser le packaging Electron ou le build frontend. Ces exceptions doivent être traitées dans une évolution dédiée, avec validation des nouvelles versions et test des installateurs Windows et Linux.
+Les overrides sont nécessaires car plusieurs dépendances de build imposent encore des plages historiques. Leur compatibilité a été vérifiée par `bun install --frozen-lockfile`, `bun audit`, la suite Vitest, le build Electron et le packaging Linux.
 
 Le script shell `scripts/restore-db.sh` reste moins complet que la restauration HTTP : il ne réalise pas encore les mêmes contrôles SQLite avant remplacement. La restauration HTTP est le chemin vérifié par les tests actuels et crée un snapshot de sécurité.
 
