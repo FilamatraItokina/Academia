@@ -1,5 +1,4 @@
 import { createClient, type Client } from '@libsql/client';
-import { AsyncLocalStorage } from 'node:async_hooks';
 import { drizzle, type LibSQLDatabase } from 'drizzle-orm/libsql';
 import { migrate } from 'drizzle-orm/libsql/migrator';
 import fs from 'node:fs';
@@ -9,7 +8,7 @@ import * as schema from './schema.ts';
 
 type AppDatabase = LibSQLDatabase<typeof schema>;
 
-interface SchoolDatabaseContext {
+interface SingleDatabaseContext {
   schoolId: number;
   dbPath: string;
   client: Client;
@@ -20,12 +19,12 @@ interface SchoolDatabaseContext {
 declare global {
   var _sqliteClient: Client | undefined;
   var _sqliteInitPromise: Promise<void> | undefined;
-  var _schoolDbMap: Map<number, SchoolDatabaseContext> | undefined;
+  var _drizzleDb: AppDatabase | undefined;
+  var _singleDatabaseContext: SingleDatabaseContext | undefined;
 }
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(__dirname, '../..');
-const schoolStorage = new AsyncLocalStorage<SchoolDatabaseContext>();
 
 function resolveMigrationsFolder(): string {
   const candidates = [
@@ -39,165 +38,231 @@ function resolveMigrationsFolder(): string {
     fs.existsSync(path.join(dir, 'meta', '_journal.json'))
   );
   if (!migrationsFolder) {
-    throw new Error(
-      `Dossier de migrations SQLite introuvable (${candidates.join(', ')}).`
-    );
+    throw new Error(`Dossier de migrations SQLite introuvable (${candidates.join(', ')}).`);
   }
   return migrationsFolder;
 }
 
-export function resolveSqliteDatabasePath(): string {
+/** Chemin configuré par l'administrateur, avant détection d'une ancienne base école. */
+export function resolveConfiguredSqliteDatabasePath(): string {
   const raw =
     process.env.SQLITE_DB_PATH?.trim() ||
     process.env.DATABASE_URL?.trim() ||
     path.join(projectRoot, 'data', 'academia.db');
 
-  if (raw === ':memory:' || raw === 'file::memory:') {
-    return ':memory:';
-  }
-
-  if (raw.startsWith('file://')) {
-    return fileURLToPath(raw);
-  }
+  if (raw === ':memory:' || raw === 'file::memory:') return ':memory:';
+  if (raw.startsWith('file://')) return fileURLToPath(raw);
   if (raw.startsWith('file:')) {
     const stripped = raw.slice('file:'.length);
     return path.isAbsolute(stripped) ? stripped : path.resolve(projectRoot, stripped);
   }
-
   return path.isAbsolute(raw) ? raw : path.resolve(projectRoot, raw);
 }
 
-export function resolveActiveDatabasePath(): string {
-  const active = schoolStorage.getStore();
-  if (active) {
-    return active.dbPath;
+/**
+ * Détecte l'ancienne base par établissement afin de ne pas rendre invisibles
+ * les données créées par les versions multi-écoles. Si plusieurs bases existent,
+ * l'administrateur doit choisir explicitement avec ACADEMIA_LEGACY_SCHOOL_ID.
+ */
+export function resolveSqliteDatabasePath(): string {
+  const configuredPath = resolveConfiguredSqliteDatabasePath();
+  if (configuredPath === ':memory:') return configuredPath;
+
+  const legacyDirectory = path.join(path.dirname(configuredPath), 'schools');
+  if (!fs.existsSync(legacyDirectory)) return configuredPath;
+
+  const legacyIds = fs.readdirSync(legacyDirectory)
+    .map((name) => /^school-(\d+)\.db$/.exec(name)?.[1])
+    .filter((value): value is string => Boolean(value))
+    .map(Number)
+    .sort((a, b) => a - b);
+
+  if (legacyIds.length === 0) return configuredPath;
+
+  const configuredId = process.env.ACADEMIA_LEGACY_SCHOOL_ID?.trim();
+  if (configuredId) {
+    const id = Number(configuredId);
+    if (!Number.isInteger(id) || !legacyIds.includes(id)) {
+      throw new Error(`ACADEMIA_LEGACY_SCHOOL_ID invalide. Bases disponibles : ${legacyIds.join(', ')}.`);
+    }
+    return path.join(legacyDirectory, `school-${id}.db`);
   }
+
+  if (legacyIds.length > 1) {
+    throw new Error(
+      `Plusieurs anciennes bases d'établissement ont été détectées (${legacyIds.join(', ')}). ` +
+      'Définissez ACADEMIA_LEGACY_SCHOOL_ID après avoir choisi l’établissement à conserver.'
+    );
+  }
+
+  return path.join(legacyDirectory, `school-${legacyIds[0]}.db`);
+}
+
+/** Compatibilité temporaire : il n'existe plus de chemin par établissement. */
+export function resolveActiveDatabasePath(): string {
   return resolveSqliteDatabasePath();
 }
 
 export function getActiveDatabaseScopeKey(): string {
-  const active = schoolStorage.getStore();
-  return active ? `school:${active.schoolId}` : 'default';
+  return 'default';
 }
 
+/** L'installation étant mono-école, l'identifiant n'est plus un contexte de base. */
 export function getActiveSchoolId(): number | null {
-  return schoolStorage.getStore()?.schoolId ?? null;
+  return null;
 }
 
+/** Compatibilité des anciens appels : tous les identifiants pointent vers la base unique. */
 export function resolveSchoolDatabasePath(schoolId: number): string {
-  const basePath = resolveSqliteDatabasePath();
-  if (basePath === ':memory:') {
-    return ':memory:';
-  }
-  const safeId = Math.trunc(schoolId);
-  if (!Number.isInteger(safeId) || safeId <= 0) {
+  if (!Number.isInteger(Math.trunc(schoolId)) || Math.trunc(schoolId) <= 0) {
     throw new Error('Identifiant d’école invalide.');
   }
-  return path.join(path.dirname(basePath), 'schools', `school-${safeId}.db`);
+  return resolveSqliteDatabasePath();
 }
 
 export function resolveSqliteConnectionUrl(targetPath?: string): string {
   const dbPath = targetPath ?? resolveSqliteDatabasePath();
-  if (dbPath === ':memory:') {
-    return ':memory:';
-  }
+  if (dbPath === ':memory:') return ':memory:';
   fs.mkdirSync(path.dirname(dbPath), { recursive: true });
   return pathToFileURL(dbPath).href;
 }
 
 export const createSqliteClient = (): Client => {
   if (!global._sqliteClient) {
-    const url = resolveSqliteConnectionUrl();
-    global._sqliteClient = createClient({ url });
+    global._sqliteClient = createClient({ url: resolveSqliteConnectionUrl() });
   }
   return global._sqliteClient;
 };
 
-export const registrySqliteClient: Client = createSqliteClient();
-export const registryDb: AppDatabase = drizzle(registrySqliteClient, { schema });
-
-function getSchoolDbMap(): Map<number, SchoolDatabaseContext> {
-  if (!global._schoolDbMap) {
-    global._schoolDbMap = new Map();
+function createDrizzleDb(): AppDatabase {
+  if (!global._drizzleDb) {
+    global._drizzleDb = drizzle(createSqliteClient(), { schema });
   }
-  return global._schoolDbMap;
+  return global._drizzleDb;
 }
 
-async function runMigrationsOnClient(client: Client, targetDb: AppDatabase): Promise<void> {
-  await client.execute('PRAGMA foreign_keys = ON');
-  await client.execute('PRAGMA journal_mode = WAL');
-  await client.execute('PRAGMA busy_timeout = 5000');
+// Proxies dynamiques : les opérations de restauration peuvent remplacer proprement
+// la connexion après fermeture du fichier SQLite.
+export const registrySqliteClient: Client = new Proxy({} as Client, {
+  get(_target, property) {
+    const client = createSqliteClient();
+    const value = Reflect.get(client, property, client);
+    return typeof value === 'function' ? value.bind(client) : value;
+  },
+});
+export const registryDb: AppDatabase = new Proxy({} as AppDatabase, {
+  get(_target, property) {
+    const database = createDrizzleDb();
+    const value = Reflect.get(database, property, database);
+    return typeof value === 'function' ? value.bind(database) : value;
+  },
+});
+// Exports conservés pour éviter une rupture d'API interne pendant la migration du code métier.
+export const sqliteClient: Client = registrySqliteClient;
+export const db: AppDatabase = registryDb;
 
-  const migrationsFolder = resolveMigrationsFolder();
-  await migrate(targetDb, { migrationsFolder });
-  await client.execute('PRAGMA foreign_keys = ON');
+async function migrateLegacySchoolMetadata(): Promise<void> {
+  const configuredPath = resolveConfiguredSqliteDatabasePath();
+  const activePath = resolveSqliteDatabasePath();
+  if (configuredPath === ':memory:' || configuredPath === activePath || !fs.existsSync(configuredPath)) {
+    return;
+  }
+
+  const activeSchoolIdMatch = /school-(\d+)\.db$/.exec(activePath);
+  const selectedSchoolId = Number(activeSchoolIdMatch?.[1] ?? 1);
+  const legacyRegistry = createClient({ url: resolveSqliteConnectionUrl(configuredPath) });
+  try {
+    const tableCheck = await legacyRegistry.execute(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'schools' LIMIT 1"
+    );
+    if (tableCheck.rows.length === 0) return;
+
+    const rows = await legacyRegistry.execute({
+      sql: 'SELECT * FROM schools WHERE id = ? LIMIT 1',
+      args: [selectedSchoolId],
+    });
+    if (rows.rows.length === 0) return;
+
+    const existing = await registrySqliteClient.execute('SELECT id FROM schools LIMIT 1');
+    if (existing.rows.length > 0) return;
+
+    const school = rows.rows[0] as Record<string, unknown>;
+    await registrySqliteClient.execute({
+      sql: `INSERT INTO schools (
+        id, name, normalized_name, password_hash, app_name, app_icon_url,
+        school_type, academic_system, grading_scale, currency, address, phone,
+        email, is_active, created_at, updated_at
+      ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      args: [
+        school.name,
+        school.normalized_name,
+        school.password_hash,
+        school.app_name,
+        school.app_icon_url,
+        school.school_type,
+        school.academic_system,
+        school.grading_scale,
+        school.currency,
+        school.address,
+        school.phone,
+        school.email,
+        school.is_active,
+        school.created_at,
+        school.updated_at,
+      ],
+    });
+  } finally {
+    legacyRegistry.close();
+  }
 }
 
-export async function getOrInitSchoolDatabase(schoolId: number): Promise<SchoolDatabaseContext> {
-  const safeId = Math.trunc(schoolId);
-  if (!Number.isInteger(safeId) || safeId <= 0) {
+async function runMigrations(): Promise<void> {
+  await registrySqliteClient.execute('PRAGMA foreign_keys = ON');
+  await registrySqliteClient.execute('PRAGMA journal_mode = WAL');
+  await registrySqliteClient.execute('PRAGMA busy_timeout = 5000');
+  await migrate(registryDb, { migrationsFolder: resolveMigrationsFolder() });
+  await migrateLegacySchoolMetadata();
+  await registrySqliteClient.execute('PRAGMA foreign_keys = ON');
+  const violations = await registrySqliteClient.execute('PRAGMA foreign_key_check');
+  if (violations.rows.length > 0) {
+    throw new Error(`La base SQLite contient ${violations.rows.length} violation(s) de clé étrangère.`);
+  }
+}
+
+export async function getOrInitSchoolDatabase(schoolId: number): Promise<SingleDatabaseContext> {
+  if (!Number.isInteger(Math.trunc(schoolId)) || Math.trunc(schoolId) <= 0) {
     throw new Error('Identifiant d’école invalide.');
   }
-  const map = getSchoolDbMap();
-  let ctx = map.get(safeId);
-  if (!ctx) {
-    const dbPath = resolveSchoolDatabasePath(safeId);
-    const url = resolveSqliteConnectionUrl(dbPath);
-    const client = createClient({ url });
-    const schoolDb = drizzle(client, { schema });
-    ctx = {
-      schoolId: safeId,
-      dbPath,
-      client,
-      db: schoolDb,
+  if (!global._singleDatabaseContext) {
+    global._singleDatabaseContext = {
+      schoolId: 1,
+      dbPath: resolveSqliteDatabasePath(),
+      client: createSqliteClient(),
+      db: createDrizzleDb(),
     };
-    map.set(safeId, ctx);
   }
-  if (!ctx.initPromise) {
-    const currentCtx = ctx;
-    currentCtx.initPromise = runMigrationsOnClient(currentCtx.client, currentCtx.db).catch((err) => {
-      currentCtx.initPromise = undefined;
-      throw err;
-    });
+  if (!global._singleDatabaseContext.initPromise) {
+    global._singleDatabaseContext.initPromise = initializeSqliteDatabase();
   }
-  await ctx.initPromise;
-  return ctx;
+  await global._singleDatabaseContext.initPromise;
+  return global._singleDatabaseContext;
 }
 
+/** Les anciens appels sont conservés, mais n'ouvrent plus de base séparée. */
 export async function runWithSchoolDatabase<T>(
-  schoolId: number,
+  _schoolId: number,
   fn: () => Promise<T> | T
 ): Promise<T> {
-  const ctx = await getOrInitSchoolDatabase(schoolId);
-  return schoolStorage.run(ctx, fn);
+  await initializeSqliteDatabase();
+  return await fn();
 }
-
-// Dynamic proxies route every Drizzle & libSQL call to the active school's database
-// when executing inside runWithSchoolDatabase(), and to the registry/default DB otherwise.
-export const sqliteClient: Client = new Proxy({} as Client, {
-  get(_target, prop, receiver) {
-    const active = schoolStorage.getStore()?.client ?? registrySqliteClient;
-    const value = Reflect.get(active, prop, receiver);
-    return typeof value === 'function' ? value.bind(active) : value;
-  },
-});
-
-export const db: AppDatabase = new Proxy({} as AppDatabase, {
-  get(_target, prop, receiver) {
-    const active = schoolStorage.getStore()?.db ?? registryDb;
-    const value = Reflect.get(active, prop, receiver);
-    return typeof value === 'function' ? value.bind(active) : value;
-  },
-});
 
 export async function initializeSqliteDatabase(): Promise<void> {
   if (!global._sqliteInitPromise) {
-    global._sqliteInitPromise = runMigrationsOnClient(registrySqliteClient, registryDb).catch(
-      (err) => {
-        global._sqliteInitPromise = undefined;
-        throw err;
-      }
-    );
+    global._sqliteInitPromise = runMigrations().catch((error) => {
+      global._sqliteInitPromise = undefined;
+      throw error;
+    });
   }
   return global._sqliteInitPromise;
 }
@@ -207,61 +272,28 @@ export async function checkDatabaseHealth(): Promise<void> {
 }
 
 export async function closeDatabase(): Promise<void> {
-  const map = global._schoolDbMap;
-  if (map) {
-    for (const ctx of map.values()) {
-      try {
-        ctx.client.close();
-      } catch {
-        // Ignore close errors during shutdown
-      }
-    }
-    map.clear();
-  }
   if (global._sqliteClient) {
     global._sqliteClient.close();
     global._sqliteClient = undefined;
-    global._sqliteInitPromise = undefined;
   }
+  global._sqliteInitPromise = undefined;
+  global._drizzleDb = undefined;
+  global._singleDatabaseContext = undefined;
 }
 
-/**
- * Closes the currently active database connection (per-school or default)
- * and removes it from the pool so the next request re-opens the replaced file.
- */
+/** Ferme l'unique connexion avant remplacement atomique du fichier SQLite. */
 export async function resetActiveDatabaseConnection(): Promise<string> {
-  const active = schoolStorage.getStore();
-  if (active) {
-    try {
-      active.client.close();
-    } catch {
-      // Ignore close error
-    }
-    global._schoolDbMap?.delete(active.schoolId);
-    return active.dbPath;
-  }
-
   const dbPath = resolveSqliteDatabasePath();
   if (global._sqliteClient) {
-    try {
-      global._sqliteClient.close();
-    } catch {
-      // Ignore close error
-    }
+    global._sqliteClient.close();
     global._sqliteClient = undefined;
-    global._sqliteInitPromise = undefined;
   }
+  global._sqliteInitPromise = undefined;
+  global._drizzleDb = undefined;
+  global._singleDatabaseContext = undefined;
   return dbPath;
 }
 
-/**
- * Re-initializes the target database connection after an atomic file replacement.
- */
-export async function reopenDatabaseAfterReplace(schoolId: number | null): Promise<void> {
-  if (schoolId && schoolId > 0) {
-    await getOrInitSchoolDatabase(schoolId);
-  } else {
-    await initializeSqliteDatabase();
-  }
+export async function reopenDatabaseAfterReplace(_schoolId: number | null): Promise<void> {
+  await initializeSqliteDatabase();
 }
-

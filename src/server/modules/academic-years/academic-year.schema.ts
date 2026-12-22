@@ -1,10 +1,15 @@
 import { z } from 'zod';
 
 const isoDateRegex = /^\d{4}-\d{2}-\d{2}$/;
+const optionalSloganSchema = z.preprocess(
+  (value) => (typeof value === 'string' ? value.trim() || null : value),
+  z.string().max(160, 'Le slogan doit faire au maximum 160 caractères.').nullable().optional()
+);
 
 export const createAcademicYearSchema = z
   .object({
     name: z.string().trim().min(4, 'Libellé requis (ex: 2026-2027).').max(40),
+    slogan: optionalSloganSchema,
     startDate: z.string().regex(isoDateRegex, 'Date de début invalide (AAAA-MM-JJ).'),
     endDate: z.string().regex(isoDateRegex, 'Date de fin invalide (AAAA-MM-JJ).'),
     autoGeneratePeriods: z.enum(['TRIMESTER', 'SEMESTER', 'BIMESTER', 'NONE']).default('TRIMESTER'),
@@ -17,6 +22,7 @@ export const createAcademicYearSchema = z
 export const updateAcademicYearSchema = z
   .object({
     name: z.string().trim().min(4).max(40).optional(),
+    slogan: optionalSloganSchema,
     startDate: z.string().regex(isoDateRegex).optional(),
     endDate: z.string().regex(isoDateRegex).optional(),
   })
@@ -40,6 +46,7 @@ export const reopenAcademicYearSchema = z.object({
 export const duplicateAcademicYearSchema = z
   .object({
     name: z.string().trim().min(4, 'Libellé requis (ex: 2027-2028).').max(40),
+    slogan: optionalSloganSchema,
     startDate: z.string().regex(isoDateRegex, 'Date de début invalide (AAAA-MM-JJ).'),
     endDate: z.string().regex(isoDateRegex, 'Date de fin invalide (AAAA-MM-JJ).'),
     periodMode: z.enum(['COPY_SHIFTED', 'TRIMESTER', 'SEMESTER', 'BIMESTER', 'NONE']).default('COPY_SHIFTED'),

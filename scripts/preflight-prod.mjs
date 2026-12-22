@@ -26,7 +26,7 @@ function parseEnvFile(filePath) {
   return parsed;
 }
 
-export function validateProductionEnv(env, expectedProjectId) {
+export function validateProductionEnv(env) {
   const errors = [];
   const warnings = [];
 
@@ -36,17 +36,6 @@ export function validateProductionEnv(env, expectedProjectId) {
   if (env.OPEN_TEST_ACCESS === 'true') {
     errors.push('OPEN_TEST_ACCESS=true est interdit en production.');
   }
-  if (env.LOCAL_SINGLE_PC_MODE === 'true') {
-    errors.push('LOCAL_SINGLE_PC_MODE=true doit être désactivé en production.');
-  }
-
-  const bootstrapEmail = (env.BOOTSTRAP_ADMIN_EMAIL ?? '').trim();
-  if (!bootstrapEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(bootstrapEmail)) {
-    errors.push('BOOTSTRAP_ADMIN_EMAIL doit contenir une adresse email valide.');
-  } else if (bootstrapEmail.endsWith('votre-etablissement.fr')) {
-    errors.push('BOOTSTRAP_ADMIN_EMAIL contient encore une valeur d’exemple.');
-  }
-
   const corsOrigins = (env.CORS_ALLOWED_ORIGINS ?? '')
     .split(',')
     .map((item) => item.trim())
@@ -60,7 +49,25 @@ export function validateProductionEnv(env, expectedProjectId) {
       } else if (origin.endsWith('/')) {
         errors.push(`CORS_ALLOWED_ORIGINS ne doit pas contenir de slash final (${origin}).`);
       } else if (!origin.startsWith('https://')) {
-        errors.push(`CORS_ALLOWED_ORIGINS doit utiliser HTTPS en production (${origin}).`);
+        let isPrivateLanHttp = false;
+        try {
+          const parsed = new URL(origin);
+          const host = parsed.hostname;
+          isPrivateLanHttp =
+            parsed.protocol === 'http:' &&
+            (host === 'localhost' ||
+              host === '127.0.0.1' ||
+              /^10\./.test(host) ||
+              /^192\.168\./.test(host) ||
+              /^172\.(1[6-9]|2[0-9]|3[01])\./.test(host));
+        } catch {
+          isPrivateLanHttp = false;
+        }
+        if (isPrivateLanHttp && env.ACADEMIA_ALLOW_INSECURE_LAN_HTTP === 'true') {
+          warnings.push(`Origine HTTP privée autorisée sur le LAN : ${origin}. Ne pas exposer ce serveur à Internet.`);
+        } else {
+          errors.push(`CORS_ALLOWED_ORIGINS doit utiliser HTTPS, ou une origine HTTP privée avec ACADEMIA_ALLOW_INSECURE_LAN_HTTP=true (${origin}).`);
+        }
       } else if (origin.includes('votre-etablissement.fr')) {
         errors.push(`CORS_ALLOWED_ORIGINS contient encore le domaine d’exemple (${origin}).`);
       }
@@ -72,26 +79,6 @@ export function validateProductionEnv(env, expectedProjectId) {
     errors.push('SQLITE_DB_PATH est requis en production (ex: /var/lib/academia/academia.db).');
   } else if (sqliteDbPath === ':memory:' || sqliteDbPath === 'file::memory:') {
     errors.push('SQLITE_DB_PATH ne peut pas utiliser une base en mémoire (:memory:) en production.');
-  }
-
-  const serviceAccountRaw = (env.FIREBASE_SERVICE_ACCOUNT_JSON ?? '').trim();
-  if (!serviceAccountRaw) {
-    errors.push('FIREBASE_SERVICE_ACCOUNT_JSON est requis en production.');
-  } else {
-    try {
-      const sa = JSON.parse(serviceAccountRaw);
-      const saProjectId = sa.project_id ?? sa.projectId;
-      if (!sa.private_key || !sa.client_email) {
-        errors.push('FIREBASE_SERVICE_ACCOUNT_JSON semble incomplet (private_key ou client_email manquant).');
-      }
-      if (expectedProjectId && saProjectId !== expectedProjectId) {
-        errors.push(
-          `FIREBASE_SERVICE_ACCOUNT_JSON correspond au projet "${saProjectId}" au lieu de "${expectedProjectId}".`
-        );
-      }
-    } catch {
-      errors.push('FIREBASE_SERVICE_ACCOUNT_JSON n’est pas un JSON valide sur une seule ligne.');
-    }
   }
 
   if (env.APP_DOMAIN && env.APP_DOMAIN.includes('votre-etablissement.fr')) {
@@ -116,10 +103,6 @@ if (isMainModule) {
       ? path.join(rootDir, '.env.prod')
       : null;
 
-  const firebaseConfig = JSON.parse(
-    fs.readFileSync(path.join(rootDir, 'firebase-applet-config.json'), 'utf8')
-  );
-
   const env = candidateEnvPath
     ? { ...parseEnvFile(candidateEnvPath) }
     : { ...process.env };
@@ -129,7 +112,7 @@ if (isMainModule) {
     : 'process.env';
 
   console.log(`Vérification de pré-déploiement production (${sourceLabel})...`);
-  const { errors, warnings } = validateProductionEnv(env, firebaseConfig.projectId);
+  const { errors, warnings } = validateProductionEnv(env);
 
   for (const w of warnings) {
     console.warn(`- AVERTISSEMENT : ${w}`);

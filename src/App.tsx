@@ -14,7 +14,6 @@ import {
   getActiveCacheScopeKey,
   persistUserQueryCache,
 } from './client/services/offlineCache.ts';
-import { auth } from './lib/firebase.ts';
 import { AcademicYearsPage } from './client/features/academic-years/AcademicYearsPage.tsx';
 import { AttendancePage } from './client/features/attendance/AttendancePage.tsx';
 import { AuditLogsPage } from './client/features/audit/AuditLogsPage.tsx';
@@ -37,7 +36,10 @@ const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       retry: (failureCount) => (navigator.onLine ? failureCount < 1 : false),
-      refetchOnWindowFocus: false,
+      refetchOnWindowFocus: true,
+      refetchOnReconnect: true,
+      refetchInterval: 60_000,
+      refetchIntervalInBackground: false,
       networkMode: 'offlineFirst',
       staleTime: 30_000,
       gcTime: 1000 * 60 * 60 * 24,
@@ -54,11 +56,11 @@ if (typeof window !== 'undefined') {
   let persistTimer: ReturnType<typeof setTimeout> | null = null;
   queryClient.getQueryCache().subscribe((event) => {
     if (event.type !== 'updated' || event.query.state.status !== 'success') return;
-    const activeScope = getActiveCacheScopeKey() ?? auth.currentUser?.uid;
+    const activeScope = getActiveCacheScopeKey();
     if (!activeScope) return;
     if (persistTimer) clearTimeout(persistTimer);
     persistTimer = setTimeout(() => {
-      const currentScope = getActiveCacheScopeKey() ?? auth.currentUser?.uid;
+      const currentScope = getActiveCacheScopeKey();
       if (currentScope) {
         persistUserQueryCache(queryClient, currentScope);
       }

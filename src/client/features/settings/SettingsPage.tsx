@@ -37,7 +37,6 @@ import { apiFetch, apiFetchBlob, ApiClientError } from '../../services/apiClient
 import type { SchoolSettings } from '../../types/api.ts';
 import { fileToResizedIconDataUrl } from '../../utils/imageUpload.ts';
 import { ArchivesPanel } from './ArchivesPanel.tsx';
-import { DatabaseSyncPanel } from './DatabaseSyncPanel.tsx';
 
 const settingsFormSchema = z.object({
   schoolName: z.string().trim().min(2, 'Nom de l’établissement requis.').max(140),
@@ -235,7 +234,7 @@ export function SettingsPage() {
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                 }`}
               >
-                Synchronisation
+                Serveur maître
               </button>
             )}
             <button
@@ -1065,7 +1064,61 @@ export function SettingsPage() {
 
         {activeTab === 'archives' && <ArchivesPanel />}
 
-        {activeTab === 'sync' && canManage && <DatabaseSyncPanel />}
+        {activeTab === 'sync' && canManage && (
+          <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg p-4 sm:p-6 space-y-5">
+            <div className="flex items-start gap-3">
+              <div className="p-2.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 shrink-0">
+                <Server className="w-5 h-5" />
+              </div>
+              <div className="space-y-1">
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  Serveur maître de l’établissement
+                </h2>
+                <p className="text-xs text-slate-600 dark:text-slate-400">
+                  {inDesktop && desktopCfg?.mode === 'lan'
+                    ? 'Ce poste est connecté directement au serveur central. Les modifications autorisées sont enregistrées sur ce serveur.'
+                    : inDesktop && desktopCfg?.shareOnLan
+                      ? 'Ce PC héberge le serveur maître partagé sur le réseau local. Les postes clients travaillent sur les mêmes données.'
+                      : inDesktop
+                        ? 'Cette installation utilise le serveur et la base de données de ce PC.'
+                        : 'Cette interface utilise directement le serveur qui l’héberge; il est la source de référence des données.'}
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-md bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 p-3 space-y-2">
+              <p className="text-xs text-slate-700 dark:text-slate-300">
+                <strong>Adresse active :</strong>{' '}
+                <code className="font-mono break-all">
+                  {inDesktop
+                    ? desktopCfg?.mode === 'lan'
+                      ? desktopCfg.remoteUrl || desktopCfg.backendUrl
+                      : desktopCfg?.backendUrl || 'Serveur local'
+                    : typeof window !== 'undefined'
+                      ? window.location.origin
+                      : 'Serveur central'}
+                </code>
+              </p>
+              <p className="text-xs text-slate-600 dark:text-slate-400">
+                Les données des écrans actifs se rafraîchissent chaque minute au premier plan, puis au retour au premier plan ou après une reconnexion.
+              </p>
+            </div>
+
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <p className="text-xs text-slate-600 dark:text-slate-400">
+                Il n’y a pas de copie PC à fusionner ni de transfert différé : les changements sont envoyés directement au serveur maître selon les droits du compte.
+              </p>
+              <button
+                type="button"
+                onClick={() => void queryClient.refetchQueries({ type: 'active' })}
+                className="inline-flex items-center justify-center gap-2 px-3 py-2 min-h-[40px] text-xs font-semibold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/70 hover:bg-indigo-100 dark:hover:bg-indigo-950/80 rounded-md whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                Actualiser maintenant
+              </button>
+            </div>
+          </section>
+        )}
 
         {activeTab === 'openapi' && (
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg p-4 sm:p-6 space-y-4">

@@ -83,6 +83,7 @@ export interface ReportCardItem {
   isFinalTerm: boolean;
   academicYearId: number;
   academicYearName: string;
+  academicYearSlogan: string | null;
   academicYearStatus: string;
   generalAverage: number | null;
   classAverage: number | null;

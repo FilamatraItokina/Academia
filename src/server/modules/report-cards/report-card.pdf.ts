@@ -518,6 +518,17 @@ function drawReportCardHalf(
       ellipsis: true,
       lineBreak: false,
     });
+  if (detail.academicYearSlogan) {
+    doc
+      .font('Helvetica-Oblique')
+      .fontSize(5.6)
+      .fillColor('#E0E7FF')
+      .text(detail.academicYearSlogan, titleOffsetX, 56, {
+        width: infoTextW,
+        ellipsis: true,
+        lineBreak: false,
+      });
+  }
 
   // 2. Student & Cohort Box (with student photo frame)
   let y = 74;
@@ -1014,6 +1025,18 @@ function drawAnnualSummaryHalf(
       ellipsis: true,
       lineBreak: false,
     });
+  if (detail.academicYearSlogan) {
+    doc
+      .font('Helvetica-Oblique')
+      .fontSize(5.6)
+      .fillColor('#E0E7FF')
+      .text(detail.academicYearSlogan, leftX + innerW - rightBadgeW - 8, 50, {
+        width: rightBadgeW,
+        align: 'right',
+        ellipsis: true,
+        lineBreak: false,
+      });
+  }
 
   // 2. Period-by-Period Recap Table
   let y = 76;

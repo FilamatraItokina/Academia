@@ -172,14 +172,10 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleCode, string[]> = {
 };
 
 export function resolveDefaultRolePermissions(
-  localSinglePcMode = process.env.LOCAL_SINGLE_PC_MODE === 'true'
+  _localSinglePcMode = false
 ): Record<RoleCode, string[]> {
-  return {
-    ...DEFAULT_ROLE_PERMISSIONS,
-    SECRETARY: localSinglePcMode
-      ? SYSTEM_PERMISSIONS.map((permission) => permission.code)
-      : DEFAULT_ROLE_PERMISSIONS.SECRETARY,
-  };
+  // Aucune configuration locale ne doit élargir implicitement les privilèges.
+  return { ...DEFAULT_ROLE_PERMISSIONS };
 }
 
 const seedPromises = new Map<string, Promise<void>>();
@@ -311,45 +307,6 @@ export async function ensureFoundationSeeded(): Promise<void> {
         }
       }
 
-      if (scopeKey === 'default' && process.env.LOCAL_SINGLE_PC_MODE === 'true') {
-        const [secretaryRole] = await db
-          .select({ id: roles.id })
-          .from(roles)
-          .where(eq(roles.code, ROLE_CODES.SECRETARY))
-          .limit(1);
-        const secretaryPermissions = await db
-          .select({ id: permissions.id })
-          .from(permissions)
-          .where(
-            inArray(
-              permissions.code,
-              SYSTEM_PERMISSIONS.map((permission) => permission.code)
-            )
-          );
-
-        if (secretaryRole && secretaryPermissions.length === SYSTEM_PERMISSIONS.length) {
-          const expectedPermissionIds = new Set(secretaryPermissions.map((permission) => permission.id));
-          const assignedPermissions = await db
-            .select({ permissionId: rolePermissions.permissionId })
-            .from(rolePermissions)
-            .where(eq(rolePermissions.roleId, secretaryRole.id));
-          const assignedPermissionIds = new Set(assignedPermissions.map((row) => row.permissionId));
-          const hasCompleteSecretaryPermissions =
-            assignedPermissionIds.size === expectedPermissionIds.size &&
-            Array.from(expectedPermissionIds).every((id) => assignedPermissionIds.has(id));
-
-          if (!hasCompleteSecretaryPermissions) {
-            await db.delete(rolePermissions).where(eq(rolePermissions.roleId, secretaryRole.id));
-            await db.insert(rolePermissions).values(
-              Array.from(expectedPermissionIds, (permissionId) => ({
-                roleId: secretaryRole.id,
-                permissionId,
-              }))
-            );
-          }
-        }
-      }
-
       const existingSettings = await db.select().from(schoolSettings).limit(1);
       if (existingSettings.length === 0) {
         await db.insert(schoolSettings).values({
@@ -357,7 +314,7 @@ export async function ensureFoundationSeeded(): Promise<void> {
           schoolType: 'LYCEE_COLLEGE',
           academicSystem: 'TRIMESTER',
           gradingScale: 20,
-          currency: 'EUR',
+          currency: 'MGA',
           address: '',
           phone: '',
           email: '',

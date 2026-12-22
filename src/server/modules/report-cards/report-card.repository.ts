@@ -361,6 +361,7 @@ function mapReportCardItemRow(
     isFinalTerm: r.trm.orderIndex >= maxOrder,
     academicYearId: r.ay.id,
     academicYearName: r.ay.name,
+    academicYearSlogan: r.ay.slogan,
     academicYearStatus: r.ay.status,
     generalAverage: r.rc.generalAverage !== null ? Number(r.rc.generalAverage) : null,
     classAverage: r.rc.classAverage !== null ? Number(r.rc.classAverage) : null,

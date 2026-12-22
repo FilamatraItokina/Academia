@@ -85,6 +85,23 @@ describe('Modules 2 & 3 — Années scolaires, Périodes, Niveaux & Classes', ()
       }).success
     ).toBe(true);
 
+    const sloganResult = createAcademicYearSchema.safeParse({
+      name: '2026-2027',
+      startDate: '2026-09-01',
+      endDate: '2027-06-30',
+      slogan: '  Ensemble vers la réussite  ',
+    });
+    expect(sloganResult.success).toBe(true);
+    if (sloganResult.success) expect(sloganResult.data.slogan).toBe('Ensemble vers la réussite');
+    expect(
+      createAcademicYearSchema.safeParse({
+        name: '2026-2027',
+        startDate: '2026-09-01',
+        endDate: '2027-06-30',
+        slogan: 'x'.repeat(161),
+      }).success
+    ).toBe(false);
+
     expect(
       createAcademicYearSchema.safeParse({
         name: '2026-2027',

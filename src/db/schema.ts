@@ -105,7 +105,7 @@ export const schoolSettings = sqliteTable('school_settings', {
   schoolType: text('school_type').notNull().default('LYCEE_COLLEGE'),
   academicSystem: text('academic_system').notNull().default('TRIMESTER'),
   gradingScale: integer('grading_scale').notNull().default(20),
-  currency: text('currency').notNull().default('EUR'),
+  currency: text('currency').notNull().default('MGA'),
   address: text('address').notNull().default(''),
   phone: text('phone').notNull().default(''),
   email: text('email').notNull().default(''),
@@ -153,6 +153,7 @@ export const academicYears = sqliteTable(
   {
     id: integer('id').primaryKey({ autoIncrement: true }),
     name: text('name').notNull().unique(),
+    slogan: text('slogan'),
     startDate: text('start_date').notNull(),
     endDate: text('end_date').notNull(),
     status: text('status').notNull().default('DRAFT'), // DRAFT | ACTIVE | CLOSED
@@ -1170,7 +1171,7 @@ export const schools = sqliteTable(
     schoolType: text('school_type').notNull().default('LYCEE_COLLEGE'),
     academicSystem: text('academic_system').notNull().default('TRIMESTER'),
     gradingScale: integer('grading_scale').notNull().default(20),
-    currency: text('currency').notNull().default('EUR'),
+    currency: text('currency').notNull().default('MGA'),
     address: text('address').notNull().default(''),
     phone: text('phone').notNull().default(''),
     email: text('email').notNull().default(''),
@@ -1211,4 +1212,3 @@ export const idempotencyKeys = sqliteTable(
     index('idempotency_keys_created_at_idx').on(table.createdAt),
   ]
 );
-

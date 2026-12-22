@@ -1,6 +1,6 @@
 # Installation desktop d’Académia (AMD64 · Electron)
 
-Académia est distribué comme application desktop **Electron.js** pour ordinateurs **AMD64 (`x64`)** (Windows et Linux), synchronisée avec le serveur web central et utilisable hors ligne.
+Académia est distribué comme application desktop **Electron.js** pour ordinateurs **AMD64 (`x64`)** (Windows et Linux). En mode distant, l’application se connecte directement au serveur central; le cache local peut aider à consulter des données hors ligne, mais ne met pas les écritures en file d’attente.
 
 ## Formats et architecture générés
 
@@ -13,7 +13,7 @@ Tous les installateurs produits se trouvent dans le dossier `release/`.
 
 ## Génération automatique via GitHub Actions
 
-Le workflow `.github/workflows/desktop.yml` compile les installateurs AMD64 nativement sur Linux et Windows :
+Le workflow `.github/workflows/desktop.yml` compile les installateurs AMD64 nativement sur Linux et Windows. Le setup Windows est compilé avec Inno Setup 6, et non NSIS, afin d’éviter l’échec d’extraction de `WinShell.dll` dans le dossier temporaire Windows :
 
 - **Lancement manuel** : ouvrez l’onglet *Actions* → *Desktop installers (AMD64)* → *Run workflow*, puis téléchargez les artefacts `.deb`, `.AppImage` et `.exe`.
 - **Publication automatique (Release GitHub)** : poussez un tag de version :
@@ -33,7 +33,7 @@ bun install --frozen-lockfile
 # Linux amd64 (.deb + .AppImage)
 bun run electron:build:linux
 
-# Windows amd64 (.exe installateur + portable)
+# Windows amd64 (setup Inno Setup + portable; Inno Setup 6 doit être installé)
 bun run electron:build:win
 ```
 
@@ -43,8 +43,9 @@ bun run electron:build:win
 npm run electron:dev
 ```
 
-## Choix du port, multi-écoles et synchronisation
+## Choix du port et serveur maître
 
 - **Port du serveur** : au démarrage de l’application installée, un écran dédié permet de choisir le port local (`0` pour automatique ou `1024–65535`, `3000` par défaut) et de vérifier sa disponibilité. Le port et l’adresse du serveur central restent modifiables à tout moment dans *Paramètres → Serveur & Port*.
-- **Inscription multi-écoles** : au premier lancement (web ou bureau), inscrivez votre établissement depuis l’onglet *Inscrire une école*. Pour y revenir ensuite, saisissez le **nom exact de l’école** et son **mot de passe**.
-- **Synchronisation & hors ligne** : chaque école dispose de son propre espace isolé sur le serveur central. Sans Internet, la lecture s’appuie sur le cache local persistant et les modifications sont mises en file d’attente puis envoyées automatiquement au retour de la connexion.
+- **Source de données unique** : en mode client LAN, les postes Electron appellent directement l’API du serveur maître; ils ne créent pas de base SQLite locale séparée. Les modifications permises sont enregistrées sur le serveur central.
+- **Actualisation** : les données des écrans actifs sont rechargées chaque minute au premier plan, puis au retour au premier plan ou à la reconnexion. L’onglet *Paramètres → Serveur maître* permet aussi de lancer un rafraîchissement immédiat.
+- **Hors ligne** : certaines lectures peuvent provenir du cache local et être anciennes. Les modifications exigent une connexion au serveur; elles ne sont pas mises en file d’attente pour un envoi ultérieur. Se reconnecter au serveur pour reprendre le travail.
