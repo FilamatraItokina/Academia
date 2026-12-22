@@ -7,7 +7,9 @@ Ce projet propose un modèle de licence commerciale à compléter et à faire va
 ## Parties
 
 - **Éditeur / titulaire des droits :** `[NOM JURIDIQUE À CONFIRMER PAR UN JURISTE]`
+
 - **Client / établissement :** `[NOM ET IDENTIFICATION DU CLIENT À COMPLÉTER]`
+
 - **Logiciel :** Academia, application de gestion scolaire Electron, Node.js, Express et SQLite.
 
 ## 1. Objet et durée
@@ -28,7 +30,7 @@ Toute installation pour un autre établissement, une mutualisation entre établi
 
 ## 3. Code source
 
-Le code source d’Academia est fourni au Client selon les modalités de livraison suivantes : `[FORMAT, SUPPORT, DATE ET PERSONNE DESTINATAIRE À COMPLÉTER]`.
+Le code source d’Academia est fourni au Client.
 
 La remise du code source autorise sa consultation, sa compilation et les adaptations internes nécessaires à l’exploitation par le Client, dans les limites du contrat signé. Elle ne transfère pas automatiquement la propriété intellectuelle du logiciel, les droits d’auteur, les marques, ni les droits de revente ou de redistribution.
 
@@ -61,12 +63,6 @@ La licence ne garantit pas une conformité juridique automatique, une disponibil
 ## 8. Suspension et résiliation
 
 Une violation grave, notamment une redistribution non autorisée ou un contournement de sécurité, peut entraîner une mise en demeure puis la résiliation selon les règles applicables et le contrat signé. Les sauvegardes licitement détenues et les obligations qui doivent survivre à la résiliation restent régies par les clauses correspondantes.
-
-## 9. Droit applicable et litiges
-
-Droit applicable : `[À CONFIRMER PAR UN JURISTE À MADAGASCAR]`.
-
-Tribunal, médiation ou arbitrage compétent : `[À COMPLÉTER]`.
 
 ## 10. Version et ordre des documents
 
