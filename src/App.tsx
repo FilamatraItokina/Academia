@@ -36,7 +36,10 @@ const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       retry: (failureCount) => (navigator.onLine ? failureCount < 1 : false),
-      refetchOnWindowFocus: false,
+      refetchOnWindowFocus: true,
+      refetchOnReconnect: true,
+      refetchInterval: 60_000,
+      refetchIntervalInBackground: false,
       networkMode: 'offlineFirst',
       staleTime: 30_000,
       gcTime: 1000 * 60 * 60 * 24,
