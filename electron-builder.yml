@@ -26,20 +26,11 @@ extraResources:
     to: firebase-applet-config.json
 win:
   icon: electron/icons/icon.ico
+  executableName: academia
   target:
-    - target: nsis
-      arch:
-        - x64
     - target: portable
       arch:
         - x64
-nsis:
-  oneClick: false
-  allowToChangeInstallationDirectory: true
-  createDesktopShortcut: true
-  createStartMenuShortcut: true
-  shortcutName: Académia
-  artifactName: academia-${version}-win-amd64-setup.${ext}
 portable:
   artifactName: academia-${version}-win-amd64-portable.${ext}
 linux:

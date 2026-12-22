@@ -13,7 +13,7 @@ Tous les installateurs produits se trouvent dans le dossier `release/`.
 
 ## Génération automatique via GitHub Actions
 
-Le workflow `.github/workflows/desktop.yml` compile les installateurs AMD64 nativement sur Linux et Windows :
+Le workflow `.github/workflows/desktop.yml` compile les installateurs AMD64 nativement sur Linux et Windows. Le setup Windows est compilé avec Inno Setup 6, et non NSIS, afin d’éviter l’échec d’extraction de `WinShell.dll` dans le dossier temporaire Windows :
 
 - **Lancement manuel** : ouvrez l’onglet *Actions* → *Desktop installers (AMD64)* → *Run workflow*, puis téléchargez les artefacts `.deb`, `.AppImage` et `.exe`.
 - **Publication automatique (Release GitHub)** : poussez un tag de version :
@@ -33,7 +33,7 @@ bun install --frozen-lockfile
 # Linux amd64 (.deb + .AppImage)
 bun run electron:build:linux
 
-# Windows amd64 (.exe installateur + portable)
+# Windows amd64 (setup Inno Setup + portable; Inno Setup 6 doit être installé)
 bun run electron:build:win
 ```
 

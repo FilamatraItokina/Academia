@@ -29,7 +29,7 @@
     "electron:dev": "node scripts/dev-electron.mjs",
     "electron:build": "npm run build:desktop && electron-builder --x64 --publish never",
     "electron:build:linux": "npm run build:desktop && electron-builder --linux deb AppImage --x64 --publish never",
-    "electron:build:win": "npm run build:desktop && electron-builder --win nsis portable --x64 --publish never"
+    "electron:build:win": "npm run build:desktop && electron-builder --win --x64 --dir --publish never && electron-builder --win portable --x64 --publish never && powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-windows-installer.ps1"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
