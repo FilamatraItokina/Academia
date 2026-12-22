@@ -320,7 +320,11 @@ function verifyPrefixedToken(prefix: string, token: string): LocalSessionPayload
       !Number.isInteger(parsed.ver) ||
       parsed.ver < 1 ||
       typeof parsed.iat !== 'number' ||
+      !Number.isInteger(parsed.iat) ||
       typeof parsed.exp !== 'number' ||
+      !Number.isInteger(parsed.exp) ||
+      parsed.iat > now + 60 ||
+      parsed.exp <= parsed.iat ||
       parsed.exp <= now ||
       parsed.exp - parsed.iat > SESSION_TTL_SECONDS + 60
     ) {

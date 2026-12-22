@@ -25,13 +25,16 @@ jobs:
           bun-version: 1.4.5
       - name: Install dependencies (frozen lockfile)
         run: bun install --frozen-lockfile
+      - name: Verify supported architecture and canonical lockfile
+        run: |
+          test ! -e package-lock.json
+          test ! -d src-tauri
+          ! grep -Eiq '"(tauri|firebase|postgres)' package.json
       - name: Syntax check Electron and operational scripts
         run: |
           node --check electron/main.mjs
           node --check electron/security-utils.mjs
-          node --check scripts/preflight-prod.mjs
-          node --check scripts/reset-admin-password.mjs
-          node --check scripts/verify-migrations.mjs
+          for script in scripts/*.mjs; do node --check "$script"; done
       - name: Verify SQLite migrations (fresh + idempotent + FK/integrity)
         run: node scripts/verify-migrations.mjs
       - name: TypeScript lint check

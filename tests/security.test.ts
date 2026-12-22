@@ -76,6 +76,18 @@ describe('Security Hardening & Access Control', () => {
     expect(sessionAuditSchema.safeParse({}).success).toBe(false);
   });
 
+  it('rejects signed sessions with an implausible future issue time', () => {
+    const realNow = Date.now;
+    try {
+      Date.now = () => realNow() + 5 * 60 * 1000;
+      const futureToken = issueLocalSessionToken(1, 'future@academia.local');
+      Date.now = realNow;
+      expect(verifyLocalSessionToken(futureToken)).toBeNull();
+    } finally {
+      Date.now = realNow;
+    }
+  });
+
   it('enforces CSV import maximum batch size limit', async () => {
     const header = 'Nom;Prénom;Sexe;Date de naissance';
     const row = 'Martin;Léa;F;2011-05-12';
