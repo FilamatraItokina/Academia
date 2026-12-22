@@ -58,7 +58,7 @@ La licence ne garantit pas une conformité juridique automatique, une disponibil
 
 Une violation grave, notamment une redistribution non autorisée ou un contournement de sécurité, peut entraîner une mise en demeure puis la résiliation selon les règles applicables et le contrat signé. Les sauvegardes licitement détenues et les obligations qui doivent survivre à la résiliation restent régies par les clauses correspondantes.
 
-## 10. Version et ordre des documents
+## 9. Version et ordre des documents
 
 La version contractuellement opposable est celle signée ou expressément acceptée dans le bon de commande. Toute modification doit être datée et acceptée par les parties. Les documents de confidentialité et de service doivent être joints au contrat lorsqu’ils sont applicables.
 
