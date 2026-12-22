@@ -3,6 +3,8 @@ name: Desktop installers (AMD64)
 on:
   workflow_dispatch:
   push:
+    branches:
+      - main
     tags:
       - 'v*.*.*'
 
@@ -123,7 +125,7 @@ jobs:
   release:
     name: Publish GitHub Release
     needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -147,3 +149,7 @@ jobs:
         with:
           files: artifacts/*
           generate_release_notes: true
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('main-{0}', github.sha) }}
+          name: ${{ startsWith(github.ref, 'refs/tags/v') && format('Academia {0}', github.ref_name) || format('Academia main {0}', github.sha) }}
+          prerelease: ${{ github.ref == 'refs/heads/main' }}
+          make_latest: ${{ startsWith(github.ref, 'refs/tags/v') }}
