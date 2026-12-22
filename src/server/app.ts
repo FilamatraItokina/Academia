@@ -2,6 +2,7 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import rateLimit from 'express-rate-limit';
 import { checkDatabaseHealth } from '../db/index.ts';
 import { errorHandler } from './middleware/errorHandler.ts';
+import { SqliteRateLimitStore } from './middleware/sqliteRateLimitStore.ts';
 import { academicYearsRouter } from './modules/academic-years/academic-year.routes.ts';
 import { archivesRouter } from './modules/archives/archive.routes.ts';
 import { attendanceRouter } from './modules/attendance/attendance.routes.ts';
@@ -137,6 +138,7 @@ export function createApiApp() {
     limit: 180,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
+    store: new SqliteRateLimitStore('api'),
     message: rateLimitMessage,
   });
 
@@ -145,21 +147,49 @@ export function createApiApp() {
     limit: 30,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
+    store: new SqliteRateLimitStore('sensitive'),
     message: rateLimitMessage,
   });
 
-  const authLimiter = rateLimit({
+  const authRateLimitMessage = {
+    error: {
+      code: 'AUTH_RATE_LIMIT_EXCEEDED',
+      message: 'Trop de tentatives d’authentification. Veuillez patienter avant de réessayer.',
+    },
+  };
+
+  // Per-account + IP rate limit prevents one abusive client behind a school NAT from locking out other staff.
+  const authAccountLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     limit: 10,
     skipSuccessfulRequests: true,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
-    message: {
-      error: {
-        code: 'AUTH_RATE_LIMIT_EXCEEDED',
-        message: 'Trop de tentatives d’authentification. Veuillez patienter avant de réessayer.',
-      },
+    store: new SqliteRateLimitStore('auth-acct'),
+    keyGenerator: (req) => {
+      const ip = req.ip || req.socket.remoteAddress || 'unknown';
+      const body = req.body as { email?: unknown; adminEmail?: unknown } | undefined;
+      const rawEmail =
+        typeof body?.email === 'string'
+          ? body.email
+          : typeof body?.adminEmail === 'string'
+            ? body.adminEmail
+            : '';
+      const email = rawEmail.trim().toLowerCase().slice(0, 128);
+      return email ? `${ip}|${email}` : ip;
     },
+    message: authRateLimitMessage,
+  });
+
+  // Higher per-IP ceiling blocks credential spraying across many accounts from one IP.
+  const authIpCeilingLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 40,
+    skipSuccessfulRequests: true,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    store: new SqliteRateLimitStore('auth-ip'),
+    message: authRateLimitMessage,
   });
 
   const importLimiter = rateLimit({
@@ -167,6 +197,7 @@ export function createApiApp() {
     limit: 10,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
+    store: new SqliteRateLimitStore('import'),
     message: rateLimitMessage,
   });
 
@@ -175,16 +206,17 @@ export function createApiApp() {
     limit: 20,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
+    store: new SqliteRateLimitStore('export'),
     message: rateLimitMessage,
   });
 
   app.use('/api/v1', noStoreCacheMiddleware, apiLimiter);
 
   app.use('/api/v1/docs', noStoreCacheMiddleware, docsRouter);
-  app.use('/api/v1/auth/change-password', authLimiter);
+  app.use('/api/v1/auth/change-password', authIpCeilingLimiter, authAccountLimiter);
   app.use('/api/v1/auth', sensitiveLimiter, noStoreCacheMiddleware, authRouter);
-  app.use('/api/v1/schools/login-user', authLimiter);
-  app.use('/api/v1/schools/register', authLimiter);
+  app.use('/api/v1/schools/login-user', authIpCeilingLimiter, authAccountLimiter);
+  app.use('/api/v1/schools/register', authIpCeilingLimiter, authAccountLimiter);
   app.use('/api/v1/schools', sensitiveLimiter, noStoreCacheMiddleware, schoolsRouter);
   app.use('/api/v1/users', sensitiveLimiter, noStoreCacheMiddleware, usersRouter);
   app.use('/api/v1/roles', sensitiveLimiter, noStoreCacheMiddleware, rolesRouter);

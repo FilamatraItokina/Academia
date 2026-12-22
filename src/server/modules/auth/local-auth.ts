@@ -4,6 +4,10 @@ import path from 'node:path';
 import { eq, lt } from 'drizzle-orm';
 import { db, resolveSqliteDatabasePath } from '../../../db/index.ts';
 import { revokedSessionJtis } from '../../../db/schema.ts';
+import {
+  assertDistinctSecrets,
+  readOrCreatePersistentSecret,
+} from '../../shared/secret-files.ts';
 
 const SCRYPT_OPTIONS = { N: 16384, r: 8, p: 1 } as const;
 const LOCAL_TOKEN_PREFIX = 'local.';
@@ -185,32 +189,48 @@ export function validatePasswordStrength(password: string): string | null {
 
 function getSessionSecret(): Buffer {
   const configured = process.env.LOCAL_SESSION_SECRET?.trim();
-  if (configured && configured.length >= 32) {
+  const reportCardSecret = process.env.REPORT_CARD_SIGNING_SECRET?.trim();
+
+  if (configured !== undefined && configured.length > 0) {
+    if (configured.length < 32) {
+      throw new Error('Configuration invalide : LOCAL_SESSION_SECRET doit contenir au moins 32 caractères.');
+    }
+    assertDistinctSecrets(
+      configured,
+      reportCardSecret,
+      'LOCAL_SESSION_SECRET',
+      'REPORT_CARD_SIGNING_SECRET'
+    );
     return Buffer.from(configured, 'utf8');
   }
+
   if (cachedProcessSecret) {
     return cachedProcessSecret;
   }
 
   const dbPath = resolveSqliteDatabasePath();
   if (dbPath !== ':memory:') {
-    try {
-      const secretPath = path.join(path.dirname(dbPath), '.academia-session-secret');
-      if (fs.existsSync(secretPath)) {
-        const raw = fs.readFileSync(secretPath, 'utf8').trim();
-        if (raw.length >= 64) {
-          cachedProcessSecret = Buffer.from(raw, 'hex');
-          return cachedProcessSecret;
-        }
-      }
-      fs.mkdirSync(path.dirname(secretPath), { recursive: true });
-      const generated = randomBytes(32);
-      fs.writeFileSync(secretPath, generated.toString('hex'), { mode: 0o600 });
-      cachedProcessSecret = generated;
-      return cachedProcessSecret;
-    } catch {
-      // Fall through to in-memory secret if filesystem is read-only
-    }
+    const secretPath = path.join(path.dirname(dbPath), '.academia-session-secret');
+    const raw = readOrCreatePersistentSecret({
+      secretPath,
+      minLength: 64,
+      purpose: 'session locale',
+      generateEncoding: 'hex',
+    });
+    assertDistinctSecrets(
+      raw,
+      reportCardSecret,
+      'LOCAL_SESSION_SECRET',
+      'REPORT_CARD_SIGNING_SECRET'
+    );
+    cachedProcessSecret = Buffer.from(raw, 'hex');
+    return cachedProcessSecret;
+  }
+
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error(
+      'Configuration invalide : LOCAL_SESSION_SECRET est requis en production lorsque SQLite est en mémoire.'
+    );
   }
 
   cachedProcessSecret = randomBytes(32);

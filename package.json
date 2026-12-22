@@ -32,7 +32,6 @@
     "electron:build:win": "npm run build:desktop && electron-builder --win --x64 --dir --publish never && electron-builder --win portable --x64 --publish never && powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-windows-installer.ps1"
   },
   "dependencies": {
-    "@google/genai": "^2.4.0",
     "@hookform/resolvers": "^7.0.9",
     "@libsql/client": "^0.18.0",
     "@tailwindcss/vite": "^4.3.3",

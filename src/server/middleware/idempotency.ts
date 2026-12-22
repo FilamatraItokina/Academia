@@ -6,6 +6,7 @@ import { idempotencyKeys } from '../../db/schema.ts';
 
 const MUTATING_METHODS = new Set(['POST', 'PATCH', 'PUT', 'DELETE']);
 const VALID_KEY_RE = /^[A-Za-z0-9:_-]{8,128}$/;
+const SHA256_HEX_RE = /^[a-f0-9]{64}$/;
 const MAX_STORED_BODY_BYTES = 512 * 1024;
 const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
 const IN_FLIGHT_LEASE_MS = 60 * 1000;
@@ -14,6 +15,7 @@ const MAX_CANONICAL_DEPTH = 32;
 
 const STATE_IN_PROGRESS = 'IN_PROGRESS';
 const STATE_COMPLETED = 'COMPLETED';
+const STATE_FAILED = 'FAILED';
 
 let lastCleanupMs = 0;
 
@@ -46,27 +48,23 @@ function canonicalizeValue(value: unknown, depth: number, seen: WeakSet<object>)
 }
 
 export function computeRequestBodyHash(body: unknown): string {
-  try {
-    const canonical = canonicalizeValue(body ?? null, 0, new WeakSet<object>());
-    const serialized = JSON.stringify(canonical);
-    return createHash('sha256').update(serialized, 'utf8').digest('hex');
-  } catch {
-    return createHash('sha256').update('unserializable', 'utf8').digest('hex');
+  const canonical = canonicalizeValue(body ?? null, 0, new WeakSet<object>());
+  const serialized = JSON.stringify(canonical);
+  if (serialized === undefined) {
+    throw new Error('Request body is not JSON-serializable.');
   }
+  return createHash('sha256').update(serialized, 'utf8').digest('hex');
 }
 
 function hashesMatch(storedHash: string, incomingHash: string): boolean {
-  // Legacy rows migrated from before request_hash existed have an empty hash.
-  if (storedHash === '') return true;
-  if (storedHash.length !== incomingHash.length) return false;
-  try {
-    return timingSafeEqual(
-      Buffer.from(storedHash, 'utf8'),
-      Buffer.from(incomingHash, 'utf8')
-    );
-  } catch {
+  // Never accept empty, truncated, or malformed stored hashes.
+  if (!SHA256_HEX_RE.test(storedHash) || !SHA256_HEX_RE.test(incomingHash)) {
     return false;
   }
+  return timingSafeEqual(
+    Buffer.from(storedHash, 'utf8'),
+    Buffer.from(incomingHash, 'utf8')
+  );
 }
 
 function normalizeRequestPath(req: Request): string {
@@ -80,10 +78,14 @@ function normalizeRequestPath(req: Request): string {
 async function maybeCleanupExpiredDbRows(now: number): Promise<void> {
   if (now - lastCleanupMs < CLEANUP_INTERVAL_MS) return;
   lastCleanupMs = now;
-  await db
-    .delete(idempotencyKeys)
-    .where(lte(idempotencyKeys.expiresAt, now))
-    .catch(() => undefined);
+  try {
+    await db.delete(idempotencyKeys).where(lte(idempotencyKeys.expiresAt, now));
+  } catch (err) {
+    console.warn(
+      'Idempotency cleanup warning:',
+      err instanceof Error ? err.message : String(err)
+    );
+  }
 }
 
 export function clearIdempotencyStateForTest(): void {
@@ -94,15 +96,22 @@ export async function purgeExpiredIdempotencyKeys(now: number = Date.now()): Pro
   await db.delete(idempotencyKeys).where(lte(idempotencyKeys.expiresAt, now));
 }
 
-async function releaseReservation(
+async function markReservationFailed(
   key: string,
   userId: number,
   method: string,
   requestPath: string,
-  requestHash: string
+  requestHash: string,
+  statusCode: number | null
 ): Promise<void> {
   await db
-    .delete(idempotencyKeys)
+    .update(idempotencyKeys)
+    .set({
+      state: STATE_FAILED,
+      statusCode,
+      responseBody: null,
+      lockedUntil: null,
+    })
     .where(
       and(
         eq(idempotencyKeys.key, key),
@@ -112,8 +121,7 @@ async function releaseReservation(
         eq(idempotencyKeys.state, STATE_IN_PROGRESS),
         eq(idempotencyKeys.requestHash, requestHash)
       )
-    )
-    .catch(() => undefined);
+    );
 }
 
 async function completeReservation(
@@ -142,8 +150,7 @@ async function completeReservation(
         eq(idempotencyKeys.state, STATE_IN_PROGRESS),
         eq(idempotencyKeys.requestHash, requestHash)
       )
-    )
-    .catch(() => undefined);
+    );
 }
 
 export async function handleIdempotency(
@@ -175,9 +182,21 @@ export async function handleIdempotency(
     return true;
   }
 
+  let bodyHash: string;
+  try {
+    bodyHash = computeRequestBodyHash(req.body);
+  } catch {
+    res.status(400).json({
+      error: {
+        code: 'INVALID_REQUEST_BODY',
+        message: 'Le corps de la requête n’est pas sérialisable en JSON valide.',
+      },
+    });
+    return true;
+  }
+
   const requestPath = normalizeRequestPath(req);
   const userId = req.currentUser?.id ?? 0;
-  const bodyHash = computeRequestBodyHash(req.body);
   const now = Date.now();
   const expiresAt = now + IDEMPOTENCY_TTL_MS;
   const lockedUntil = now + IN_FLIGHT_LEASE_MS;
@@ -253,9 +272,32 @@ export async function handleIdempotency(
         const isStaleLock =
           record.state === STATE_IN_PROGRESS &&
           (record.lockedUntil === null || record.lockedUntil <= now);
+        const isFailedRetryable = record.state === STATE_FAILED;
 
-        if (isExpired || isStaleLock) {
-          // Atomic conditional takeover of an expired record or crashed in-flight lease.
+        if (!isExpired && !SHA256_HEX_RE.test(record.requestHash)) {
+          // Legacy or corrupted row with missing/invalid SHA-256 hash: refuse replay unconditionally.
+          res.status(409).json({
+            error: {
+              code: 'IDEMPOTENCY_HASH_INVALID',
+              message:
+                'Cette clé d’idempotence ne possède pas d’empreinte d’intégrité valide. Utilisez une nouvelle clé.',
+            },
+          });
+          return true;
+        }
+
+        if (!isExpired && !hashesMatch(record.requestHash, bodyHash)) {
+          res.status(409).json({
+            error: {
+              code: 'IDEMPOTENCY_KEY_REUSED',
+              message: 'Cette clé d’idempotence a déjà été utilisée avec un contenu différent.',
+            },
+          });
+          return true;
+        }
+
+        if (isExpired || isStaleLock || isFailedRetryable) {
+          // Atomic conditional takeover of an expired record, crashed in-flight lease, or failed attempt.
           const takenOver = await db
             .update(idempotencyKeys)
             .set({
@@ -275,6 +317,7 @@ export async function handleIdempotency(
                 eq(idempotencyKeys.path, requestPath),
                 or(
                   lte(idempotencyKeys.expiresAt, now),
+                  eq(idempotencyKeys.state, STATE_FAILED),
                   and(
                     eq(idempotencyKeys.state, STATE_IN_PROGRESS),
                     or(isNull(idempotencyKeys.lockedUntil), lte(idempotencyKeys.lockedUntil, now))
@@ -295,16 +338,6 @@ export async function handleIdempotency(
           }
           ownsLock = true;
         } else {
-          if (!hashesMatch(record.requestHash, bodyHash)) {
-            res.status(409).json({
-              error: {
-                code: 'IDEMPOTENCY_KEY_REUSED',
-                message: 'Cette clé d’idempotence a déjà été utilisée avec un contenu différent.',
-              },
-            });
-            return true;
-          }
-
           if (record.state === STATE_IN_PROGRESS) {
             res.status(409).json({
               error: {
@@ -358,9 +391,20 @@ export async function handleIdempotency(
           bodyHash,
           res.statusCode,
           ''
-        );
+        ).catch((err) => {
+          console.error('Failed to persist non-JSON idempotency completion:', err);
+        });
       } else {
-        void releaseReservation(rawKey, userId, method, requestPath, bodyHash);
+        void markReservationFailed(
+          rawKey,
+          userId,
+          method,
+          requestPath,
+          bodyHash,
+          res.writableEnded ? res.statusCode : null
+        ).catch((err) => {
+          console.error('Failed to mark idempotency reservation as FAILED:', err);
+        });
       }
     };
     res.once('finish', cleanupOnAbort);
@@ -374,10 +418,21 @@ export async function handleIdempotency(
       const statusCode = res.statusCode;
 
       if (statusCode >= 500) {
-        // Allow clients to safely retry after a server error.
-        void releaseReservation(rawKey, userId, method, requestPath, bodyHash).finally(() => {
-          originalJson(body);
-        });
+        // Mark as FAILED so clients can safely retry with the same key and identical body.
+        void markReservationFailed(
+          rawKey,
+          userId,
+          method,
+          requestPath,
+          bodyHash,
+          statusCode
+        )
+          .catch((err) => {
+            console.error('Failed to persist FAILED idempotency state:', err);
+          })
+          .finally(() => {
+            originalJson(body);
+          });
         return res;
       }
 
@@ -391,7 +446,7 @@ export async function handleIdempotency(
         storedBody = null;
       }
 
-      // Persist in SQLite BEFORE sending the HTTP response so immediate retries never race.
+      // Persist in SQLite BEFORE sending the HTTP response; fail closed if persistence fails.
       void completeReservation(
         rawKey,
         userId,
@@ -400,9 +455,28 @@ export async function handleIdempotency(
         bodyHash,
         statusCode,
         storedBody
-      ).finally(() => {
-        originalJson(body);
-      });
+      )
+        .then(() => {
+          originalJson(body);
+        })
+        .catch((err) => {
+          console.error('Idempotency completion persistence failed:', err);
+          void markReservationFailed(
+            rawKey,
+            userId,
+            method,
+            requestPath,
+            bodyHash,
+            503
+          ).catch(() => undefined);
+          res.status(503);
+          originalJson({
+            error: {
+              code: 'IDEMPOTENCY_PERSISTENCE_FAILED',
+              message: 'Impossible de persister l’état d’idempotence de cette opération.',
+            },
+          });
+        });
       return res;
     }) as Response['json'];
   } catch (err) {

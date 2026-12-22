@@ -4,6 +4,10 @@ import path from 'node:path';
 import { and, asc, desc, eq, gte, inArray, isNull, lte } from 'drizzle-orm';
 import { db, resolveSqliteDatabasePath } from '../../../db/index.ts';
 import {
+  assertDistinctSecrets,
+  readOrCreatePersistentSecret,
+} from '../../shared/secret-files.ts';
+import {
   academicYears,
   auditLogs,
   classes,
@@ -124,20 +128,12 @@ function getFileSigningSecretPath(): string | null {
 function readOrCreateFileSigningSecret(): string | null {
   const secretPath = getFileSigningSecretPath();
   if (!secretPath) return null;
-  try {
-    if (fs.existsSync(secretPath)) {
-      const raw = fs.readFileSync(secretPath, 'utf8').trim();
-      if (raw.length >= 32) {
-        return raw;
-      }
-    }
-    fs.mkdirSync(path.dirname(secretPath), { recursive: true });
-    const generated = crypto.randomBytes(32).toString('hex');
-    fs.writeFileSync(secretPath, generated, { mode: 0o600 });
-    return generated;
-  } catch {
-    return null;
-  }
+  return readOrCreatePersistentSecret({
+    secretPath,
+    minLength: 32,
+    purpose: 'signature des bulletins',
+    generateEncoding: 'hex',
+  });
 }
 
 export async function getSigningKeyRing(): Promise<{
@@ -148,9 +144,17 @@ export async function getSigningKeyRing(): Promise<{
   const envSecret = process.env.REPORT_CARD_SIGNING_SECRET?.trim();
   const envKeyId = process.env.REPORT_CARD_SIGNING_KEY_ID?.trim() || 'v2-primary';
 
-  if (envSecret && envSecret.length >= 32 && sessionSecret && envSecret === sessionSecret) {
-    throw new Error(
-      'Configuration invalide : REPORT_CARD_SIGNING_SECRET doit être strictement différent de LOCAL_SESSION_SECRET.'
+  if (envSecret !== undefined && envSecret.length > 0) {
+    if (envSecret.length < 32) {
+      throw new Error(
+        'Configuration invalide : REPORT_CARD_SIGNING_SECRET doit contenir au moins 32 caractères.'
+      );
+    }
+    assertDistinctSecrets(
+      envSecret,
+      sessionSecret,
+      'REPORT_CARD_SIGNING_SECRET',
+      'LOCAL_SESSION_SECRET'
     );
   }
 
@@ -168,10 +172,26 @@ export async function getSigningKeyRing(): Promise<{
     active = { keyId: envKeyId, secret: envSecret };
   } else {
     const fileSecret = readOrCreateFileSigningSecret();
-    if (fileSecret && (!sessionSecret || fileSecret !== sessionSecret)) {
+    if (fileSecret) {
+      assertDistinctSecrets(
+        fileSecret,
+        sessionSecret,
+        'REPORT_CARD_SIGNING_SECRET (fichier)',
+        'LOCAL_SESSION_SECRET'
+      );
       active = { keyId: envKeyId, secret: fileSecret };
     } else if (legacyDbSecret.length >= 32) {
+      assertDistinctSecrets(
+        legacyDbSecret,
+        sessionSecret,
+        'REPORT_CARD_SIGNING_SECRET (base)',
+        'LOCAL_SESSION_SECRET'
+      );
       active = { keyId: 'legacy-db', secret: legacyDbSecret };
+    } else if (process.env.NODE_ENV === 'production') {
+      throw new Error(
+        'Configuration invalide : REPORT_CARD_SIGNING_SECRET est requis en production lorsque aucun fichier persistant n’est disponible.'
+      );
     } else {
       const generated = crypto.randomBytes(32).toString('hex');
       if (rows[0]) {

@@ -19,7 +19,11 @@ const encryptedBackupSchema = z.object({
   passphrase: z
     .string()
     .min(12, 'La phrase de chiffrement doit contenir au moins 12 caractères.')
-    .max(256, 'La phrase de chiffrement ne doit pas dépasser 256 caractères.'),
+    .max(256, 'La phrase de chiffrement ne doit pas dépasser 256 caractères.')
+    .refine(
+      (val) => new Set(val).size >= 4 && !/(.)\1{4,}/.test(val),
+      'La phrase de chiffrement est trop simple ou trop répétitive.'
+    ),
 });
 
 const rawBackupParser = express.raw({

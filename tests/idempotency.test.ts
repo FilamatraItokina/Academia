@@ -326,4 +326,111 @@ describe('Persistent Atomic SQLite Idempotency Middleware', () => {
     expect((await replay.json()).error?.code).toBe('IDEMPOTENCY_RESPONSE_TOO_LARGE');
     expect(executionCounts.get('POST:/oversized')).toBe(1);
   });
+
+  it('unconditionally refuses replay of legacy rows with empty or malformed request_hash', async () => {
+    const emptyHashKey = 'legacy-empty-hash-008';
+    await dbRef!.insert(idempotencyTable!).values({
+      key: emptyHashKey,
+      userId: 1,
+      method: 'POST',
+      path: '/items',
+      requestHash: '',
+      state: 'COMPLETED',
+      statusCode: 201,
+      responseBody: JSON.stringify({ count: 999 }),
+      expiresAt: Date.now() + 60_000,
+      lockedUntil: null,
+    });
+
+    const emptyRes = await fetch(`${baseUrl}/items`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Idempotency-Key': emptyHashKey },
+      body: JSON.stringify({ any: 'payload' }),
+    });
+    expect(emptyRes.status).toBe(409);
+    expect((await emptyRes.json()).error?.code).toBe('IDEMPOTENCY_HASH_INVALID');
+
+    const badHashKey = 'corrupt-hash-key-009';
+    await dbRef!.insert(idempotencyTable!).values({
+      key: badHashKey,
+      userId: 1,
+      method: 'POST',
+      path: '/items',
+      requestHash: 'not-a-valid-sha256',
+      state: 'COMPLETED',
+      statusCode: 201,
+      responseBody: JSON.stringify({ count: 999 }),
+      expiresAt: Date.now() + 60_000,
+      lockedUntil: null,
+    });
+
+    const badRes = await fetch(`${baseUrl}/items`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Idempotency-Key': badHashKey },
+      body: JSON.stringify({ any: 'payload' }),
+    });
+    expect(badRes.status).toBe(409);
+    expect((await badRes.json()).error?.code).toBe('IDEMPOTENCY_HASH_INVALID');
+  });
+
+  it('persists explicit FAILED state on 5xx responses before allowing clean retry', async () => {
+    const key = 'failed-state-key-010';
+    await dbRef!.insert(idempotencyTable!).values({
+      key,
+      userId: 1,
+      method: 'POST',
+      path: '/items',
+      requestHash: computeHashFn!({ retry: true }),
+      state: 'FAILED',
+      statusCode: 500,
+      responseBody: null,
+      expiresAt: Date.now() + 60_000,
+      lockedUntil: null,
+    });
+
+    const retry = await fetch(`${baseUrl}/items`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Idempotency-Key': key },
+      body: JSON.stringify({ retry: true }),
+    });
+    expect(retry.status).toBe(201);
+    expect(retry.headers.get('X-Idempotency-Replayed')).toBeNull();
+
+    const [row] = await dbRef!
+      .select()
+      .from(idempotencyTable!)
+      .where(eq(idempotencyTable!.key, key));
+    expect(row?.state).toBe('COMPLETED');
+  });
+
+  it('fails closed with 503 if SQLite completion persistence fails', async () => {
+    const { sqliteClient } = await import('../src/db/index.ts');
+    const key = 'persist-fail-key-011';
+    await sqliteClient.execute(`
+      CREATE TRIGGER fail_idemp_complete
+      BEFORE UPDATE ON idempotency_keys
+      WHEN NEW.key = '${key}' AND NEW.state = 'COMPLETED'
+      BEGIN
+        SELECT RAISE(ABORT, 'SIMULATED_COMPLETE_FAILURE');
+      END;
+    `);
+    try {
+      const res = await fetch(`${baseUrl}/items`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Idempotency-Key': key },
+        body: JSON.stringify({ fail: true }),
+      });
+      expect(res.status).toBe(503);
+      const body = await res.json();
+      expect(body.error?.code).toBe('IDEMPOTENCY_PERSISTENCE_FAILED');
+
+      const [row] = await dbRef!
+        .select()
+        .from(idempotencyTable!)
+        .where(eq(idempotencyTable!.key, key));
+      expect(row?.state).toBe('FAILED');
+    } finally {
+      await sqliteClient.execute('DROP TRIGGER IF EXISTS fail_idemp_complete');
+    }
+  });
 });

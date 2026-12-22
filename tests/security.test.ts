@@ -136,9 +136,21 @@ describe('Security Hardening & Access Control', () => {
   describe('Express API middleware & route protections', () => {
     let server: http.Server;
     let baseUrl: string;
+    let tempDir = '';
+    let closeDbFn: (() => Promise<void>) | undefined;
     const previousCorsAllowedOrigins = process.env.CORS_ALLOWED_ORIGINS;
+    const previousSqliteDbPath = process.env.SQLITE_DB_PATH;
 
     beforeAll(async () => {
+      const fs = await import('node:fs');
+      const os = await import('node:os');
+      const path = await import('node:path');
+      tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'academia-sec-test-'));
+      process.env.SQLITE_DB_PATH = path.join(tempDir, 'academia.db');
+      const dbMod = await import('../src/db/index.ts');
+      closeDbFn = dbMod.closeDatabase;
+      await dbMod.initializeSqliteDatabase();
+
       process.env.CORS_ALLOWED_ORIGINS = 'https://filamatraitokina.github.io';
       const app = createApiApp();
       server = http.createServer(app);
@@ -154,6 +166,18 @@ describe('Security Hardening & Access Control', () => {
       await new Promise<void>((resolve, reject) =>
         server.close((err) => (err ? reject(err) : resolve()))
       );
+      if (closeDbFn) {
+        await closeDbFn();
+      }
+      if (tempDir) {
+        const fs = await import('node:fs');
+        fs.rmSync(tempDir, { recursive: true, force: true });
+      }
+      if (previousSqliteDbPath === undefined) {
+        delete process.env.SQLITE_DB_PATH;
+      } else {
+        process.env.SQLITE_DB_PATH = previousSqliteDbPath;
+      }
       if (previousCorsAllowedOrigins === undefined) {
         delete process.env.CORS_ALLOWED_ORIGINS;
       } else {

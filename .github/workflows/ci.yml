@@ -23,7 +23,7 @@ jobs:
         uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.5
-      - name: Install dependencies
+      - name: Install dependencies (frozen lockfile)
         run: bun install --frozen-lockfile
       - name: Syntax check Electron and operational scripts
         run: |
@@ -31,13 +31,59 @@ jobs:
           node --check electron/security-utils.mjs
           node --check scripts/preflight-prod.mjs
           node --check scripts/reset-admin-password.mjs
+          node --check scripts/verify-migrations.mjs
+      - name: Verify SQLite migrations (fresh + idempotent + FK/integrity)
+        run: node scripts/verify-migrations.mjs
       - name: TypeScript lint check
         run: bun run lint
       - name: Run test suite
         run: bun run test
       - name: Production frontend build
         run: bun run build
-      - name: Desktop bundle build check
+      - name: Backend & Electron bundle build
         run: bun run build:desktop
-      - name: Dependency vulnerability report
-        run: bun audit || true
+      - name: Production preflight self-check
+        run: |
+          node -e "
+            const fs = require('node:fs');
+            const os = require('node:os');
+            const path = require('node:path');
+            const { execFileSync } = require('node:child_process');
+            const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'academia-ci-pf-'));
+            const cert = path.join(dir, 'cert.pem');
+            const key = path.join(dir, 'key.pem');
+            fs.writeFileSync(cert, 'ci-placeholder-cert');
+            fs.writeFileSync(key, 'ci-placeholder-key');
+            try {
+              execFileSync('node', ['scripts/preflight-prod.mjs'], {
+                env: {
+                  PATH: process.env.PATH,
+                  NODE_ENV: 'production',
+                  PORT: '3000',
+                  SQLITE_DB_PATH: path.join(dir, 'academia.db'),
+                  CORS_ALLOWED_ORIGINS: 'https://192.168.1.10:3000',
+                  LOCAL_SESSION_SECRET: 'a'.repeat(48),
+                  REPORT_CARD_SIGNING_SECRET: 'b'.repeat(48),
+                  ACADEMIA_TLS_CERT_PATH: cert,
+                  ACADEMIA_TLS_KEY_PATH: key,
+                },
+                stdio: 'inherit',
+              });
+            } finally {
+              fs.rmSync(dir, { recursive: true, force: true });
+            }
+          "
+
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: Install dependencies (frozen lockfile)
+        run: bun install --frozen-lockfile
+      - name: Dependency vulnerability audit (fail on advisories)
+        run: bun audit

@@ -246,8 +246,9 @@ export async function restoreDatabaseFromBackupBuffer(
       await fs.rename(stagedFile, dbPath);
       enforceSqliteFilePermissions(dbPath);
       await initializeSqliteDatabase();
+      await verifySqliteBackupFile(dbPath);
     } catch (swapError) {
-      // Roll back to pre-restore snapshot immediately if swap or re-init fails.
+      // Roll back to pre-restore snapshot immediately if swap, migration, or post-restore check fails.
       await resetActiveDatabaseConnection().catch(() => undefined);
       for (const sidecar of [`${dbPath}-wal`, `${dbPath}-shm`]) {
         await fs.unlink(sidecar).catch(() => undefined);

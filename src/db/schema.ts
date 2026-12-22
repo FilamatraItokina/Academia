@@ -1260,3 +1260,14 @@ export const idempotencyKeys = sqliteTable(
     index('idempotency_keys_expires_at_idx').on(table.expiresAt),
   ]
 );
+
+export const rateLimitBuckets = sqliteTable(
+  'rate_limit_buckets',
+  {
+    bucketKey: text('bucket_key').primaryKey(),
+    hits: integer('hits').notNull().default(0),
+    resetAt: integer('reset_at').notNull(), // epoch ms
+    updatedAt: integer('updated_at').notNull(), // epoch ms
+  },
+  (table) => [index('rate_limit_buckets_reset_at_idx').on(table.resetAt)]
+);

@@ -1,10 +1,14 @@
 import { app, BrowserWindow, dialog, ipcMain, nativeImage, safeStorage, shell } from 'electron';
+import dns from 'node:dns/promises';
 import fs from 'node:fs/promises';
+import http from 'node:http';
+import https from 'node:https';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
+  isBlockedMetadataHost,
   isLoopbackHostname,
   isPlainObject,
   isSafeBrandingIconDataUrl,
@@ -14,6 +18,7 @@ import {
   normalizeRemoteServerUrl,
   sanitizeSaveFileName,
   sanitizeScopeKey,
+  selectPinnedAddress,
   validateConfigPatch,
   validatePort,
   validateSecureTokenInput,
@@ -84,6 +89,58 @@ function getLocalLanUrls(port, scheme = undefined) {
   return urls;
 }
 
+function pinnedHealthRequest(parsedOrigin, pinnedRecord, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    const isHttps = parsedOrigin.protocol === 'https:';
+    const transport = isHttps ? https : http;
+    const rawHost = parsedOrigin.hostname.replace(/^\[|\]$/g, '');
+    const port = parsedOrigin.port ? Number(parsedOrigin.port) : isHttps ? 443 : 80;
+    const isIpLiteral = net.isIP(rawHost) !== 0;
+
+    const req = transport.request(
+      {
+        hostname: pinnedRecord.address,
+        family: pinnedRecord.family,
+        port,
+        path: '/healthz',
+        method: 'GET',
+        timeout: timeoutMs,
+        headers: {
+          Host: parsedOrigin.host,
+          Accept: 'application/json',
+          Connection: 'close',
+        },
+        ...(isHttps && !isIpLiteral ? { servername: rawHost } : {}),
+      },
+      (res) => {
+        const chunks = [];
+        let total = 0;
+        const maxBytes = 64 * 1024;
+        res.on('data', (chunk) => {
+          total += chunk.length;
+          if (total <= maxBytes) {
+            chunks.push(chunk);
+          }
+        });
+        res.on('end', () => {
+          resolve({
+            status: res.statusCode || 0,
+            body: Buffer.concat(chunks).toString('utf8'),
+          });
+        });
+      }
+    );
+
+    req.on('timeout', () => {
+      const err = new Error('Timeout');
+      err.name = 'AbortError';
+      req.destroy(err);
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
 async function testRemoteServer(rawUrl) {
   let origin;
   try {
@@ -95,32 +152,42 @@ async function testRemoteServer(rawUrl) {
     };
   }
 
+  let parsedOrigin;
   let insecureHttp = false;
+  let pinnedRecord;
   try {
-    const parsedOrigin = new URL(origin);
-    insecureHttp = parsedOrigin.protocol === 'http:' && !isLoopbackHostname(parsedOrigin.hostname);
-  } catch {
-    insecureHttp = false;
+    parsedOrigin = new URL(origin);
+    const bareHost = parsedOrigin.hostname.replace(/^\[|\]$/g, '');
+    const ipFamily = net.isIP(bareHost);
+    const resolved =
+      ipFamily !== 0
+        ? [{ address: bareHost, family: ipFamily }]
+        : await dns.lookup(bareHost, { all: true, verbatim: true });
+    pinnedRecord = selectPinnedAddress(parsedOrigin.protocol, bareHost, resolved);
+    insecureHttp =
+      parsedOrigin.protocol === 'http:' && !isLoopbackHostname(pinnedRecord.address);
+  } catch (err) {
+    return {
+      ok: false,
+      url: origin,
+      error:
+        err instanceof Error
+          ? err.message
+          : 'Impossible de valider la destination réseau du serveur.',
+    };
   }
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), REMOTE_HEALTH_TIMEOUT_MS);
   try {
-    const res = await fetch(`${origin}/healthz`, {
-      method: 'GET',
-      redirect: 'manual',
-      signal: controller.signal,
-      headers: { Accept: 'application/json' },
-    });
+    const res = await pinnedHealthRequest(parsedOrigin, pinnedRecord, REMOTE_HEALTH_TIMEOUT_MS);
     if (res.status >= 300 && res.status < 400) {
       return { ok: false, url: origin, error: 'Le serveur a renvoyé une redirection inattendue.' };
     }
-    if (!res.ok) {
+    if (res.status < 200 || res.status >= 300) {
       return { ok: false, url: origin, error: `Le serveur a répondu avec le code HTTP ${res.status}.` };
     }
     let data = null;
     try {
-      data = await res.json();
+      data = JSON.parse(res.body);
     } catch {
       return { ok: false, url: origin, error: 'Cette adresse ne semble pas correspondre à un serveur Académia.' };
     }
@@ -137,8 +204,6 @@ async function testRemoteServer(rawUrl) {
         ? 'Délai dépassé : vérifiez que le serveur de l’école est allumé et sur le même réseau.'
         : 'Impossible de joindre le serveur. Vérifiez l’adresse IP, le port et le pare-feu du serveur.',
     };
-  } finally {
-    clearTimeout(timer);
   }
 }
 
@@ -239,7 +304,10 @@ async function saveConfig(patch) {
 function isAllowedExternalUrl(rawUrl) {
   try {
     const parsed = new URL(rawUrl);
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+    if (parsed.username || parsed.password) return false;
+    if (isBlockedMetadataHost(parsed.hostname)) return false;
+    return true;
   } catch {
     return false;
   }
@@ -808,6 +876,7 @@ async function createStartupWindow() {
   startupWindow.webContents.session.setPermissionRequestHandler((_wc, _permission, callback) => {
     callback(false);
   });
+  startupWindow.webContents.session.setPermissionCheckHandler(() => false);
 
   startupWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
 
@@ -853,6 +922,7 @@ async function createMainWindow() {
   mainWindow.webContents.session.setPermissionRequestHandler((_wc, _permission, callback) => {
     callback(false);
   });
+  mainWindow.webContents.session.setPermissionCheckHandler(() => false);
 
   mainWindow.webContents.on('will-attach-webview', (event) => {
     event.preventDefault();
@@ -899,7 +969,8 @@ if (!hasSingleInstanceLock) {
 
   app.whenReady().then(async () => {
     resolvedDataDir = app.getPath('userData');
-    await fs.mkdir(resolvedDataDir, { recursive: true });
+    await fs.mkdir(resolvedDataDir, { recursive: true, mode: 0o700 });
+    await fs.chmod(resolvedDataDir, 0o700).catch(() => undefined);
     configuredDbPath = path.join(resolvedDataDir, 'academia.db');
     resolvedDbPath = configuredDbPath;
     await loadConfig();
