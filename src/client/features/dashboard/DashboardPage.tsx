@@ -1,7 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import {
   ArrowRight,
-  ArrowUpRight,
   BookUser,
   CalendarRange,
   GraduationCap,
@@ -231,35 +230,6 @@ export function DashboardPage() {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {canReadClasses && (
-              <Link
-                to="/classes"
-                className="inline-flex items-center gap-1.5 min-h-[38px] sm:min-h-0 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-[#121721] border border-[#E5E2D9] dark:border-[#232B3B] hover:bg-[#F0EEE8] dark:hover:bg-[#181F2C] rounded-lg whitespace-nowrap transition-colors"
-              >
-                Classes &amp; Salles
-                <ArrowUpRight className="w-3.5 h-3.5 text-slate-400" />
-              </Link>
-            )}
-            {canReadTeachers && (
-              <Link
-                to="/teachers"
-                className="inline-flex items-center gap-1.5 min-h-[38px] sm:min-h-0 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-[#121721] border border-[#E5E2D9] dark:border-[#232B3B] hover:bg-[#F0EEE8] dark:hover:bg-[#181F2C] rounded-lg whitespace-nowrap transition-colors"
-              >
-                Enseignants
-                <ArrowUpRight className="w-3.5 h-3.5 text-slate-400" />
-              </Link>
-            )}
-            {canReadGuardians && (
-              <Link
-                to="/guardians"
-                className="inline-flex items-center gap-1.5 min-h-[38px] sm:min-h-0 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-[#121721] border border-[#E5E2D9] dark:border-[#232B3B] hover:bg-[#F0EEE8] dark:hover:bg-[#181F2C] rounded-lg whitespace-nowrap transition-colors"
-              >
-                Parents &amp; Tuteurs
-                <ArrowUpRight className="w-3.5 h-3.5 text-slate-400" />
-              </Link>
-            )}
-          </div>
         </section>
 
         <DashboardQuickStart
