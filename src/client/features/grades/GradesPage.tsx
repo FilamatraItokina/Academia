@@ -6,8 +6,6 @@ import {
   ChevronRight,
   ClipboardEdit,
   Download,
-  Eye,
-  EyeOff,
   Layers,
   Pencil,
   Plus,
@@ -446,28 +444,6 @@ function StaffGradesView() {
     },
   });
 
-  const toggleGroupPublishMutation = useMutation({
-    mutationFn: ({ id, isPublished }: { id: number; isPublished: boolean }) =>
-      apiFetch<AssessmentGroupItem>(
-        `/grades/assessment-groups/${id}?classId=${selectedClassId}`,
-        {
-          method: 'PATCH',
-          body: JSON.stringify({ isPublished }),
-        }
-      ),
-    onSuccess: (updated) => {
-      invalidateGradeQueries();
-      toast.success(
-        updated.isPublished
-          ? 'Session publiée aux élèves et parents.'
-          : 'Session repassée en brouillon.'
-      );
-    },
-    onError: (err) => {
-      toast.error(err instanceof ApiClientError ? err.message : 'Action refusée.');
-    },
-  });
-
   const deleteGroupMutation = useMutation({
     mutationFn: ({ id, force }: { id: number; force?: boolean }) =>
       apiFetch<void>(`/grades/assessment-groups/${id}${force ? '?force=true' : ''}`, {
@@ -661,25 +637,6 @@ function StaffGradesView() {
     },
     onError: (err) => {
       toast.error(err instanceof ApiClientError ? err.message : 'Échec de l’enregistrement.');
-    },
-  });
-
-  const togglePublishMutation = useMutation({
-    mutationFn: ({ id, isPublished }: { id: number; isPublished: boolean }) =>
-      apiFetch<AssessmentItem>(`/grades/assessments/${id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ isPublished }),
-      }),
-    onSuccess: (updated) => {
-      invalidateGradeQueries();
-      toast.success(
-        updated.isPublished
-          ? 'Notes publiées aux élèves et parents.'
-          : 'Évaluation repassée en brouillon.'
-      );
-    },
-    onError: (err) => {
-      toast.error(err instanceof ApiClientError ? err.message : 'Action refusée.');
     },
   });
 
@@ -1039,18 +996,7 @@ function StaffGradesView() {
                                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                                   <h2 className="text-sm sm:text-base font-semibold text-slate-900 dark:text-slate-100">
                                     {group.title}
-                                  </h2>
-                                  {group.isPublished ? (
-                                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
-                                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                                      Publiée
-                                    </span>
-                                  ) : (
-                                    <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                                      Brouillon
-                                    </span>
-                                  )}
-                                </div>
+                                  </h2>                                </div>
                                 <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400 font-mono tabular-nums">
                                   <span className="font-sans">
                                     {ASSESSMENT_TYPE_LABELS[group.assessmentType]}
@@ -1078,28 +1024,6 @@ function StaffGradesView() {
                                 >
                                   <Pencil className="w-3.5 h-3.5" />
                                   Modifier
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    toggleGroupPublishMutation.mutate({
-                                      id: group.id,
-                                      isPublished: !group.isPublished,
-                                    })
-                                  }
-                                  title={
-                                    group.isPublished
-                                      ? 'Repasser toute la session en brouillon'
-                                      : 'Publier toute la session'
-                                  }
-                                  aria-label={group.isPublished ? 'Masquer la session' : 'Publier la session'}
-                                  className="p-1.5 text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-100 dark:hover:bg-slate-800 rounded cursor-pointer"
-                                >
-                                  {group.isPublished ? (
-                                    <EyeOff className="w-3.5 h-3.5" />
-                                  ) : (
-                                    <Eye className="w-3.5 h-3.5" />
-                                  )}
                                 </button>
                                 <button
                                   type="button"
@@ -1262,7 +1186,6 @@ function StaffGradesView() {
                               <th className="py-3 px-4">Date</th>
                               <th className="py-3 px-4">Barème / Coeff.</th>
                               <th className="py-3 px-4">Avancement & Moy.</th>
-                              <th className="py-3 px-4">Statut</th>
                               <th className="py-3 px-5 text-right">Actions</th>
                             </tr>
                           </thead>
@@ -1304,18 +1227,6 @@ function StaffGradesView() {
                                       : 'Aucune note'}
                                   </p>
                                 </td>
-                                <td className="py-3 px-4 text-xs whitespace-nowrap">
-                                  {a.isPublished ? (
-                                    <span className="inline-flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-400">
-                                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                                      Publiée
-                                    </span>
-                                  ) : (
-                                    <span className="text-slate-500 dark:text-slate-400 font-medium">
-                                      Brouillon
-                                    </span>
-                                  )}
-                                </td>
                                 <td className="py-3 px-5 text-right whitespace-nowrap">
                                   <div className="inline-flex items-center gap-1.5">
                                     <button
@@ -1335,23 +1246,6 @@ function StaffGradesView() {
                                           className="p-1.5 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded cursor-pointer"
                                         >
                                           <Pencil className="w-3.5 h-3.5" />
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={() =>
-                                            togglePublishMutation.mutate({
-                                              id: a.id,
-                                              isPublished: !a.isPublished,
-                                            })
-                                          }
-                                          aria-label={a.isPublished ? 'Masquer' : 'Publier'}
-                                          className="p-1.5 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded cursor-pointer"
-                                        >
-                                          {a.isPublished ? (
-                                            <EyeOff className="w-3.5 h-3.5" />
-                                          ) : (
-                                            <Eye className="w-3.5 h-3.5" />
-                                          )}
                                         </button>
                                         <button
                                           type="button"
