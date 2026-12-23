@@ -52,14 +52,19 @@ describe('Phase 2 Module 8 — Évaluations, Notes & Moyennes', () => {
     ).toBeNull();
   });
 
-  it('computes weighted general average across subjects and assigns ties-aware class ranks', () => {
+  it('computes the general average directly from each /20 grade and its assessment coefficient', () => {
     const gAvg = computeWeightedGeneralAverage([
-      { coefficient: 5, averageOn20: 14 }, // 70
-      { coefficient: 3, averageOn20: 12 }, // 36
-      { coefficient: 2, averageOn20: null }, // ignored
+      { score: 14, maxScore: 20, coefficient: 5, isAbsent: false }, // 70
+      { score: 12, maxScore: 20, coefficient: 3, isAbsent: false }, // 36
+      { score: null, maxScore: 20, coefficient: 2, isAbsent: true }, // ignored
     ]);
-    // 106 / 8 = 13.25
+    // (14*5 + 12*3) / (5 + 3) = 13.25
     expect(gAvg).toBe(13.25);
+    expect(
+      computeWeightedGeneralAverage([
+        { score: null, maxScore: 20, coefficient: 1, isAbsent: true },
+      ])
+    ).toBeNull();
 
     const ranked = assignClassRanks([
       { studentId: 1, generalAverageOn20: 13.5 },
@@ -100,10 +105,10 @@ describe('Phase 2 Module 8 — Évaluations, Notes & Moyennes', () => {
         { id: 2000, classSubjectId: 200, maxScore: 20, weight: 1 },
       ],
       grades: [
-        // Student 10: (15*4 + 12*2)/6 = 84/6 = 14
+        // Each assessment weight is 1: Student 10 = (15 + 12) / 2 = 13.5
         { assessmentId: 1000, studentId: 10, score: 15, isAbsent: false },
         { assessmentId: 1001, studentId: 10, score: 12, isAbsent: false },
-        // Student 11: (8*4 + 10*2)/6 = 52/6 = 8.67
+        // Student 11 = (8 + 10) / 2 = 9
         { assessmentId: 1000, studentId: 11, score: 8, isAbsent: false },
         { assessmentId: 1001, studentId: 11, score: 10, isAbsent: false },
         // Student 20 in class 2: no grades yet
@@ -115,16 +120,16 @@ describe('Phase 2 Module 8 — Évaluations, Notes & Moyennes', () => {
     const fiveB = analytics.classes.find((c) => c.classId === 2)!;
 
     expect(sixA.evaluatedStudentsCount).toBe(2);
-    expect(sixA.generalAverageOn20).toBe(11.34);
+    expect(sixA.generalAverageOn20).toBe(11.25);
     expect(sixA.passCount).toBe(1);
     expect(sixA.passRatePct).toBe(50);
-    expect(sixA.highestStudentAverage).toBe(14);
-    expect(sixA.lowestStudentAverage).toBe(8.67);
+    expect(sixA.highestStudentAverage).toBe(13.5);
+    expect(sixA.lowestStudentAverage).toBe(9);
 
     expect(fiveB.evaluatedStudentsCount).toBe(0);
     expect(fiveB.generalAverageOn20).toBeNull();
     expect(analytics.summary.evaluatedClassesCount).toBe(1);
-    expect(analytics.summary.overallAverageOn20).toBe(11.34);
+    expect(analytics.summary.overallAverageOn20).toBe(11.25);
     expect(analytics.summary.overallPassRatePct).toBe(50);
   });
 });

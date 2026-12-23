@@ -115,15 +115,29 @@ export function computeWeightedSubjectAverage(
 }
 
 export function computeWeightedGeneralAverage(
-  subjectAverages: Array<{ coefficient: number; averageOn20: number | null }>
+  entries: Array<{
+    score: number | null;
+    maxScore: number;
+    coefficient: number;
+    isAbsent: boolean;
+  }>
 ): number | null {
   let weightedSum = 0;
   let totalCoeff = 0;
 
-  for (const s of subjectAverages) {
-    if (s.averageOn20 === null || s.coefficient <= 0) continue;
-    weightedSum += s.averageOn20 * s.coefficient;
-    totalCoeff += s.coefficient;
+  for (const entry of entries) {
+    if (
+      entry.isAbsent ||
+      entry.score === null ||
+      entry.maxScore <= 0 ||
+      entry.coefficient <= 0
+    ) {
+      continue;
+    }
+
+    const scoreOn20 = (entry.score / entry.maxScore) * 20;
+    weightedSum += scoreOn20 * entry.coefficient;
+    totalCoeff += entry.coefficient;
   }
 
   if (totalCoeff <= 0) return null;
@@ -512,7 +526,19 @@ export async function getClassTermSummary(
       };
     });
 
-    const generalAverageOn20 = computeWeightedGeneralAverage(subjectAverages);
+    const generalEntries = termData.assessments.flatMap((assessment) => {
+      const grade = gradeMap.get(`${assessment.id}:${st.studentId}`);
+      if (!grade) return [];
+      return [
+        {
+          score: grade.score !== null ? Number(grade.score) : null,
+          maxScore: Number(assessment.maxScore),
+          coefficient: Number(assessment.weight),
+          isAbsent: grade.isAbsent,
+        },
+      ];
+    });
+    const generalAverageOn20 = computeWeightedGeneralAverage(generalEntries);
     return {
       studentId: st.studentId,
       matricule: st.matricule,
@@ -637,28 +663,23 @@ export function computeClassesGradeAnalyticsSummary(params: {
     const studentAverages: number[] = [];
 
     for (const studentId of studentIds) {
-      const subjectAvgs = clsSubjects.map((cs) => {
+      const generalEntries = clsSubjects.flatMap((cs) => {
         const subAssessments = assessmentsByClassSubject.get(cs.id) ?? [];
-        const entries = subAssessments
-          .map((a) => {
-            const g = gradeMap.get(`${a.id}:${studentId}`);
-            if (!g) return null;
-            return {
-              score: g.score,
-              maxScore: a.maxScore,
-              weight: a.weight,
-              isAbsent: g.isAbsent,
-            };
-          })
-          .filter((e): e is NonNullable<typeof e> => e !== null);
-
-        return {
-          coefficient: cs.coefficient,
-          averageOn20: computeWeightedSubjectAverage(entries, 20),
-        };
+        return subAssessments.flatMap((assessment) => {
+          const grade = gradeMap.get(`${assessment.id}:${studentId}`);
+          if (!grade) return [];
+          return [
+            {
+              score: grade.score,
+              maxScore: assessment.maxScore,
+              coefficient: assessment.weight,
+              isAbsent: grade.isAbsent,
+            },
+          ];
+        });
       });
 
-      const generalAvg = computeWeightedGeneralAverage(subjectAvgs);
+      const generalAvg = computeWeightedGeneralAverage(generalEntries);
       if (generalAvg !== null) {
         studentAverages.push(generalAvg);
       }

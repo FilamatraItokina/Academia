@@ -184,7 +184,19 @@ export async function computeCohortTermResults(params: {
         };
       });
 
-      const generalAverageOn20 = gradeService.computeWeightedGeneralAverage(subjectAverages);
+      const generalEntries = termData.assessments.flatMap((assessment) => {
+        const grade = gradeMap.get(`${assessment.id}:${st.studentId}`);
+        if (!grade) return [];
+        return [
+          {
+            score: grade.score !== null ? Number(grade.score) : null,
+            maxScore: Number(assessment.maxScore),
+            coefficient: Number(assessment.weight),
+            isAbsent: grade.isAbsent,
+          },
+        ];
+      });
+      const generalAverageOn20 = gradeService.computeWeightedGeneralAverage(generalEntries);
       studentMap.set(st.studentId, {
         studentId: st.studentId,
         classId: c.id,
