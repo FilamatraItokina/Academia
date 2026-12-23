@@ -117,8 +117,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Apply school-specific app name & icon dynamically across web tab and Electron window
   useEffect(() => {
     if (typeof document === 'undefined') return;
-    const effectiveName = school?.appName?.trim() || school?.name?.trim() || '';
-    const effectiveIcon = school?.appIconUrl?.trim() || '';
+    const detectedSchool = registeredSchools[0];
+    const effectiveName =
+      school?.appName?.trim() ||
+      school?.name?.trim() ||
+      detectedSchool?.appName?.trim() ||
+      detectedSchool?.name?.trim() ||
+      '';
+    const effectiveIcon = school?.appIconUrl?.trim() || detectedSchool?.appIconUrl?.trim() || '';
 
     document.title = effectiveName
       ? `${effectiveName} — Gestion Scolaire`
@@ -151,7 +157,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (isDesktop()) {
       void setWindowBranding({ appName: effectiveName, appIconUrl: effectiveIcon });
     }
-  }, [school?.appName, school?.appIconUrl, school?.name]);
+  }, [school?.appName, school?.appIconUrl, school?.name, registeredSchools]);
 
   const refreshAuthMode = useCallback(async () => {
     try {
