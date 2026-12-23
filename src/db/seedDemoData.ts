@@ -1391,7 +1391,19 @@ export async function seedDemoData(): Promise<SeedSummary> {
         };
       });
 
-      const generalAverageOn20 = computeWeightedGeneralAverage(subAvgs);
+      const generalEntries = termAssessments.flatMap((assessment) => {
+        const grade = gradeLookup.get(`${assessment.id}:${studentId}`);
+        if (!grade) return [];
+        return [
+          {
+            score: grade.score !== null ? Number(grade.score) : null,
+            maxScore: Number(assessment.maxScore),
+            coefficient: Number(assessment.weight),
+            isAbsent: grade.isAbsent,
+          },
+        ];
+      });
+      const generalAverageOn20 = computeWeightedGeneralAverage(generalEntries);
       return {
         studentId,
         subAvgs,
