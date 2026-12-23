@@ -794,6 +794,7 @@ function registerIpcHandlers() {
         ? branding.appName.trim().slice(0, MAX_IPC_BRANDING_NAME_LENGTH)
         : '';
     const title = rawName ? `${rawName} — Gestion Scolaire` : 'Académia — Gestion Scolaire';
+    app.setName(rawName || 'Académia');
     mainWindow.setTitle(title);
 
     const rawIcon = typeof branding.appIconUrl === 'string' ? branding.appIconUrl.trim() : '';
