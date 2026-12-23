@@ -1,7 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  CheckCircle2,
   ChevronDown,
   ChevronRight,
   ClipboardEdit,
@@ -1759,16 +1758,6 @@ function StaffGradesView() {
                 </div>
               </div>
 
-              <label className="flex items-center gap-2.5 min-h-[38px] text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={groupPublished}
-                  onChange={(e) => setGroupPublished(e.target.checked)}
-                  className="w-4 h-4 rounded border-slate-300 dark:border-slate-700 text-indigo-600 dark:text-indigo-400"
-                />
-                Publier immédiatement les résultats aux élèves et parents
-              </label>
-
               <div className="pt-3 flex flex-col-reverse sm:flex-row sm:justify-end gap-2 border-t border-slate-100 dark:border-slate-800">
                 <button
                   type="button"
@@ -1885,14 +1874,6 @@ function StaffGradesView() {
                   />
                 </div>
               </div>
-              <label className="flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
-                <input
-                  type="checkbox"
-                  {...legacyForm.register('isPublished')}
-                  className="w-4 h-4 rounded border-slate-300 text-indigo-600"
-                />
-                Publier aux élèves et parents
-              </label>
               <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
                 <button
                   type="button"
