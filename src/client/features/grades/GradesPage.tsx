@@ -995,7 +995,8 @@ function StaffGradesView() {
                                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                                   <h2 className="text-sm sm:text-base font-semibold text-slate-900 dark:text-slate-100">
                                     {group.title}
-                                  </h2>                                </div>
+                                  </h2>
+                                </div>
                                 <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400 font-mono tabular-nums">
                                   <span className="font-sans">
                                     {ASSESSMENT_TYPE_LABELS[group.assessmentType]}
