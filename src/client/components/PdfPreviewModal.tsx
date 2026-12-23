@@ -60,7 +60,15 @@ export function PdfPreviewModal({
         if (!res.ok) {
           throw new Error('Impossible de charger l’aperçu PDF du document.');
         }
-        const pdfBlob = await res.blob();
+        const responseBlob = await res.blob();
+        const pdfBlob =
+          responseBlob.type.toLowerCase().startsWith('application/pdf')
+            ? responseBlob
+            : new Blob([responseBlob], { type: 'application/pdf' });
+        const signature = await pdfBlob.slice(0, 5).text();
+        if (signature !== '%PDF-') {
+          throw new Error('Le serveur n’a pas renvoyé un document PDF valide. Vérifiez la génération du document.');
+        }
         if (cancelled) return;
         createdUrl = URL.createObjectURL(pdfBlob);
         setBlob(pdfBlob);

@@ -1,5 +1,4 @@
 import {
-  Building2,
   ImagePlus,
   Lock,
   Moon,
@@ -32,7 +31,6 @@ export function LoginPage() {
     refreshAuthMode,
   } = useAuth();
   const { isDark, toggleTheme } = useTheme();
-  const [imageError, setImageError] = useState(false);
   const [retryingSchoolCheck, setRetryingSchoolCheck] = useState(false);
 
   const hasRegisteredSchool = registeredSchools.length > 0;
@@ -156,84 +154,9 @@ export function LoginPage() {
   };
 
   return (
-    <div className="min-h-[100dvh] grid lg:grid-cols-12 bg-[#F7F6F2] dark:bg-[#0B0E14]">
-      {/* Left Showcase Panel */}
-      <div className="relative hidden lg:flex lg:col-span-6 xl:col-span-7 flex-col justify-between bg-[#0E131D] overflow-hidden border-r border-white/10">
-        {!imageError ? (
-          <img
-            src="/src/assets/images/campus_architecture_courtyard_1795706846248.jpg"
-            alt="Cour intérieure d’un établissement secondaire moderne"
-            referrerPolicy="no-referrer"
-            onError={() => setImageError(true)}
-            className="absolute inset-0 w-full h-full object-cover scale-[1.02] saturate-[0.82] contrast-[1.06]"
-          />
-        ) : (
-          <div className="absolute inset-0 bg-gradient-to-br from-[#0F172A] via-[#0B0E14] to-[#17389A]/40 flex items-center justify-center">
-            <Building2 className="w-24 h-24 text-slate-700" />
-          </div>
-        )}
-
-        <div className="absolute inset-0 bg-gradient-to-t from-[#090C11] via-[#0B101A]/70 to-[#090C11]/45" />
-        <div
-          className="absolute inset-0 opacity-20"
-          style={{
-            backgroundImage:
-              'linear-gradient(to right, rgba(255,255,255,0.06) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.06) 1px, transparent 1px)',
-            backgroundSize: '72px 72px',
-          }}
-          aria-hidden="true"
-        />
-
-        <div className="relative z-10 p-10 xl:p-12 flex items-center justify-between">
-          <AcademiaLogo size="lg" subtitle="Système scolaire" tone="dark-surface" />
-          <span className="text-[11px] font-mono uppercase tracking-[0.16em] text-slate-300/80">
-            {inDesktop ? 'Édition Bureau · 100 % hors ligne' : 'Mode local · Hors ligne'}
-          </span>
-        </div>
-
-        <div className="relative z-10 p-10 xl:p-12 space-y-8">
-          <div className="max-w-xl">
-            <p className="text-xs font-mono uppercase tracking-[0.16em] text-amber-300/90">
-              Gestion scolaire locale
-            </p>
-            <h1 className="mt-3 font-display text-3xl xl:text-[38px] font-bold text-white leading-[1.12] [text-wrap:balance]">
-              Votre établissement, vos bulletins et vos données centralisés sur le serveur local de l’école.
-            </h1>
-            <p className="mt-4 text-sm xl:text-[15px] text-slate-300 leading-relaxed max-w-lg">
-              Une fois l’école enregistrée sur cet ordinateur, chaque membre du personnel se
-              connecte directement avec son adresse e-mail et son mot de passe.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-3 divide-x divide-white/15 border-t border-white/15 pt-5 max-w-2xl">
-            <div className="pr-5">
-              <p className="text-[11px] font-mono uppercase tracking-[0.12em] text-slate-400">
-                Isolation
-              </p>
-              <p className="mt-1 text-sm font-semibold text-white">1 base dédiée / école</p>
-            </div>
-            <div className="px-5">
-              <p className="text-[11px] font-mono uppercase tracking-[0.12em] text-slate-400">
-                Fonctionnement
-              </p>
-              <p className="mt-1 text-sm font-semibold text-white">100 % hors ligne</p>
-            </div>
-            <div className="pl-5">
-              <p className="text-[11px] font-mono uppercase tracking-[0.12em] text-slate-400">
-                Édition officielle
-              </p>
-              <p className="mt-1 text-sm font-semibold text-white">Bulletins PDF &amp; Word</p>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Right Onboarding Panel */}
-      <div className="lg:col-span-6 xl:col-span-5 flex flex-col min-h-[100dvh] px-4 py-5 sm:px-8 sm:py-6 xl:px-10 bg-[#F7F6F2] dark:bg-[#0B0E14] bg-atelier-grid overflow-y-auto">
-        <div className="flex items-center justify-between lg:justify-end gap-3 mb-5">
-          <div className="lg:hidden">
-            <AcademiaLogo size="sm" subtitle="Gestion scolaire" />
-          </div>
+    <div className="min-h-[100dvh] flex items-center justify-center bg-[#1746B8] px-4 py-6 sm:px-6">
+      <div className="w-full max-w-[560px] flex flex-col min-h-[calc(100dvh-3rem)] py-2 overflow-y-auto">
+        <div className="flex items-center justify-end gap-3 mb-5">
 
           <div className="flex items-center gap-2">
             {!inDesktop && <PWAInstallButton compact />}
@@ -254,7 +177,7 @@ export function LoginPage() {
         </div>
 
         <div className="flex-1 flex items-center justify-center py-2">
-          <div className="w-full max-w-[480px] space-y-4">
+          <div className="w-full max-w-[500px] mx-auto space-y-4">
             <div className="bg-white dark:bg-[#121721] border border-[#E5E2D9] dark:border-[#232B3B] rounded-2xl p-5 sm:p-7 shadow-[0_18px_45px_-20px_rgba(15,23,42,0.12)] dark:shadow-[0_18px_45px_-20px_rgba(0,0,0,0.65)]">
               <div className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-[0.12em] text-indigo-700 dark:text-indigo-400">
                 <ShieldCheck className="w-4 h-4 shrink-0" />
