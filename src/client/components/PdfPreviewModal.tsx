@@ -62,7 +62,7 @@ export function PdfPreviewModal({
         }
         const responseBlob = await res.blob();
         const pdfBlob =
-          responseBlob.type === 'application/pdf'
+          responseBlob.type.toLowerCase().startsWith('application/pdf')
             ? responseBlob
             : new Blob([responseBlob], { type: 'application/pdf' });
         const signature = await pdfBlob.slice(0, 5).text();
