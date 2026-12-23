@@ -801,7 +801,7 @@ function StaffGradesView() {
           expanded: false,
           assessmentDate: '',
           maxScore: '',
-          weight: '',
+          weight: String(cs.coefficient),
         };
         next[cs.subjectId] = { ...cur, checked };
       }
@@ -1838,7 +1838,7 @@ function StaffGradesView() {
                             </div>
                             <div>
                               <label className="block text-[10px] font-medium text-slate-500 dark:text-slate-400 mb-0.5">
-                                Pondération (défaut {groupWeight || '1'})
+                                Pondération (coefficient matière : {cs.coefficient})
                               </label>
                               <input
                                 type="text"
@@ -1853,7 +1853,7 @@ function StaffGradesView() {
                                     },
                                   }))
                                 }
-                                placeholder={groupWeight || '1'}
+                                placeholder={String(cs.coefficient)}
                                 className="w-full px-2 py-1 text-xs font-mono bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded"
                               />
                             </div>
