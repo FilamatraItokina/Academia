@@ -324,7 +324,7 @@ function StaffGradesView() {
         expanded: false,
         assessmentDate: '',
         maxScore: '',
-        weight: '',
+        weight: String(cs.coefficient),
       };
     }
     setSubjectDrafts(drafts);
@@ -376,7 +376,7 @@ function StaffGradesView() {
         expanded: hasDateOverride || hasMaxOverride || hasWeightOverride,
         assessmentDate: hasDateOverride ? existing!.assessmentDate : '',
         maxScore: hasMaxOverride ? String(existing!.maxScore) : '',
-        weight: hasWeightOverride ? String(existing!.weight) : '',
+        weight: existing ? String(existing.weight) : String(cs.coefficient),
       };
     }
     setSubjectDrafts(drafts);
@@ -1730,7 +1730,8 @@ function StaffGradesView() {
                     const hasCustomOverride = Boolean(
                       draft.assessmentDate.trim() ||
                         draft.maxScore.trim() ||
-                        draft.weight.trim()
+                        (draft.weight.trim() &&
+                          parseDecimalInput(draft.weight) !== cs.coefficient)
                     );
 
                     return (
