@@ -862,7 +862,7 @@ export async function createAssessmentGroup(
   }
 
   const classCurriculum = await subjectRepo.findClassSubjectsByClassId(cls.id);
-  const validSubjectIds = new Set(classCurriculum.map((c) => c.subjectId));
+  const classSubjectBySubjectId = new Map(classCurriculum.map((c) => [c.subjectId, c]));
 
   // Deduplicate selected subjects while validating they belong to the class program
   const uniqueSpecs = new Map<
@@ -870,7 +870,8 @@ export async function createAssessmentGroup(
     { subjectId: number; assessmentDate: string; maxScore: number; weight: number }
   >();
   for (const s of input.subjects) {
-    if (!validSubjectIds.has(s.subjectId)) {
+    const classSubject = classSubjectBySubjectId.get(s.subjectId);
+    if (!classSubject) {
       throw new ValidationError(
         'Une matière sélectionnée ne figure pas au programme de la classe.'
       );
@@ -879,7 +880,7 @@ export async function createAssessmentGroup(
       subjectId: s.subjectId,
       assessmentDate: s.assessmentDate ?? input.assessmentDate,
       maxScore: s.maxScore ?? input.maxScore,
-      weight: s.weight ?? input.weight,
+      weight: s.weight ?? Number(classSubject.coefficient),
     });
   }
 
@@ -990,16 +991,22 @@ export async function updateAssessmentGroup(
     | undefined;
 
   if (input.subjects) {
+    const classCurriculum = await subjectRepo.findClassSubjectsByClassId(classId);
+    const classSubjectBySubjectId = new Map(classCurriculum.map((cs) => [cs.subjectId, cs]));
     const dedup = new Map<
       number,
       { subjectId: number; assessmentDate: string; maxScore: number; weight: number }
     >();
     for (const s of input.subjects) {
+      const classSubject = classSubjectBySubjectId.get(s.subjectId);
+      if (!classSubject) {
+        throw new ValidationError('Une matière sélectionnée ne figure pas au programme de la classe.');
+      }
       dedup.set(s.subjectId, {
         subjectId: s.subjectId,
         assessmentDate: s.assessmentDate ?? nextDate,
         maxScore: s.maxScore ?? nextMaxScore,
-        weight: s.weight ?? nextWeight,
+        weight: s.weight ?? Number(classSubject.coefficient),
       });
     }
     normalizedSubjects = Array.from(dedup.values());
