@@ -73,7 +73,10 @@ function getLocalLanUrls(port, scheme = undefined) {
   const safePort = Number.isInteger(Number(port)) && Number(port) > 0 ? Number(port) : 3000;
   const resolvedScheme =
     scheme ||
-    (process.env.ACADEMIA_TLS_CERT_PATH && process.env.ACADEMIA_TLS_KEY_PATH ? 'https' : 'http');
+    (serverHandle?.tlsEnabled ||
+    (process.env.ACADEMIA_TLS_CERT_PATH && process.env.ACADEMIA_TLS_KEY_PATH)
+      ? 'https'
+      : 'http');
   const interfaces = os.networkInterfaces();
   const urls = [];
   const seen = new Set();
@@ -213,7 +216,10 @@ function buildConfigPayload(cfg = currentConfig) {
     ...cfg,
     activePort: effectivePort,
     backendUrl: resolvedBackendUrl,
-    lanUrls: cfg.mode === 'local' ? getLocalLanUrls(effectivePort) : [],
+    lanUrls: cfg.mode === 'local'
+      ? getLocalLanUrls(effectivePort, serverHandle?.tlsEnabled ? 'https' : undefined)
+      : [],
+    tlsEnabled: Boolean(serverHandle?.tlsEnabled),
     isPackaged: app.isPackaged,
   };
 }
@@ -414,7 +420,8 @@ async function startEmbeddedBackend(requestedPort, shareOnLan = false) {
 
   // Always connect the host window via loopback (connecting to 0.0.0.0 fails on Windows)
   resolvedActivePort = serverHandle.port;
-  resolvedBackendUrl = `http://127.0.0.1:${serverHandle.port}`;
+  const protocol = serverHandle.tlsEnabled ? 'https' : 'http';
+  resolvedBackendUrl = `${protocol}://127.0.0.1:${serverHandle.port}`;
   return resolvedBackendUrl;
 }
 
