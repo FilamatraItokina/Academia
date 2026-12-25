@@ -521,6 +521,23 @@ function StaffReportCardsView() {
                     ? 'Exporter classe PDF (bilan A4)'
                     : 'Exporter classe PDF (2 / A4)'}
                 </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPreviewState({
+                      title: `Impression A4 2 par page · ${data.classInfo.name} (${data.termInfo.name})`,
+                      endpointPath: `/report-cards/class/pdf-2up?classId=${selectedClassId}&termId=${selectedTermId}`,
+                      filename: `bulletins-2up-${data.classInfo.name}-${data.termInfo.name}.pdf`.replace(
+                        /\s+/g,
+                        '_'
+                      ),
+                    });
+                  }}
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:border-indigo-400 rounded-md cursor-pointer shrink-0 whitespace-nowrap"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  PDF 2 / A4 (en-tête centré)
+                </button>
               </>
             )}
             {canManage && !isClosedYear && data && data.stats.draftCount > 0 && (
@@ -1390,6 +1407,40 @@ function StaffReportCardsView() {
             </div>
 
             <div className="space-y-3 pt-2 border-t border-slate-200 dark:border-slate-700/80">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Décision de passage (Rang niveau :{' '}
+                  <span className="font-mono tabular-nums">
+                    {detail.levelRank ?? '—'}/{detail.levelTotalStudents || '—'}
+                  </span>
+                  )
+                </label>
+                <select
+                  disabled={!canManage || isClosedYear}
+                  value={detail.promotionDecision ?? 'A_DELIBERER'}
+                  onChange={async (e) => {
+                    const nextDecision = e.target.value;
+                    try {
+                      await apiFetch(`/report-cards/${detail.id}/decision`, {
+                        method: 'PATCH',
+                        body: JSON.stringify({ promotionDecision: nextDecision }),
+                      });
+                      void queryClient.invalidateQueries({ queryKey: ['report-cards'] });
+                      void queryClient.invalidateQueries({ queryKey: ['report-card-detail', detail.id] });
+                    } catch {
+                      // Handled silently if forbidden
+                    }
+                  }}
+                  className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md disabled:bg-slate-100 dark:disabled:bg-slate-800/70"
+                >
+                  <option value="A_DELIBERER">À délibérer</option>
+                  <option value="ADMIS">Admis(e)</option>
+                  <option value="REDOUBLE">Redouble</option>
+                  <option value="ORIENTE">Orienté(e)</option>
+                  <option value="EXCLU">Exclu(e)</option>
+                </select>
+              </div>
+
               <div>
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                   Distinction / Mention du conseil

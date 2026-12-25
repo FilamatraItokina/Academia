@@ -20,6 +20,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AppLayout } from '../../components/layout/AppLayout.tsx';
 import { ClassContextTabs } from '../../components/ui/ClassContextTabs.tsx';
+import { TimetableBreaksPanel } from './TimetableBreaksPanel.tsx';
 import {
   ConfirmModal,
   EmptyState,
@@ -259,6 +260,7 @@ function WeeklyScheduleGrid({
                   key={slot.id}
                   type="button"
                   onClick={() => onSelectSlot?.(slot)}
+                  style={slot.subjectColor ? { borderLeftWidth: 4, borderLeftColor: slot.subjectColor } : undefined}
                   className={`w-full text-left rounded-xl border p-3.5 transition-all cursor-pointer ${palette.card}`}
                 >
                   <div className="flex items-start justify-between gap-2">
@@ -418,7 +420,13 @@ function WeeklyScheduleGrid({
                         e.stopPropagation();
                         onSelectSlot?.(slot);
                       }}
-                      style={{ top: `${topPx}px`, height: `${heightPx}px` }}
+                      style={{
+                        top: `${topPx}px`,
+                        height: `${heightPx}px`,
+                        ...(slot.subjectColor
+                          ? { borderLeftWidth: 4, borderLeftColor: slot.subjectColor }
+                          : {}),
+                      }}
                       className={`absolute left-1 right-1 rounded-xl border px-2 py-1.5 text-left transition-all overflow-hidden flex flex-col justify-between shadow-[0_1px_2px_rgba(15,23,42,0.04)] z-10 cursor-pointer ${palette.card}`}
                     >
                       <div className="min-w-0">
@@ -1079,8 +1087,13 @@ function StaffTimetableView() {
                 }
               />
             ) : (
-              <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_310px] gap-5 items-start">
-                <div>
+              <div className="space-y-4">
+                <TimetableBreaksPanel
+                  academicYearId={selectedYearId || null}
+                  canManage={canEditCurrentClass}
+                />
+                <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_310px] gap-5 items-start">
+                  <div>
                   <WeeklyScheduleGrid
                     slots={activeClassTimetable.slots}
                     perspective="class"
@@ -1186,6 +1199,7 @@ function StaffTimetableView() {
                     })}
                   </div>
                 </aside>
+                </div>
               </div>
             )}
           </>

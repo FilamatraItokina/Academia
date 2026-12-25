@@ -15,6 +15,8 @@ export interface TimetableSlotItem {
   subjectCode: string;
   subjectName: string;
   subjectDepartment: string;
+  subjectColor?: string;
+  subjectDisciplineColor?: string;
   weeklyHoursTarget: number;
   teacherId: number | null;
   teacherEmployeeCode: string | null;

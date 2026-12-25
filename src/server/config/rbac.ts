@@ -99,6 +99,13 @@ export const SYSTEM_PERMISSIONS: PermissionDefinition[] = [
   { code: 'announcements:read', module: 'Communication', description: 'Consulter les annonces et notifications' },
   { code: 'announcements:write', module: 'Communication', description: 'Publier des annonces officielles' },
   { code: 'analytics:read', module: 'Statistiques', description: 'Consulter les indicateurs et tableaux de bord' },
+  { code: 'exams:read', module: 'Examens', description: 'Consulter les sessions, épreuves, surveillants et délibérations' },
+  { code: 'exams:manage', module: 'Examens', description: 'Gérer les sessions, candidats, résultats, délibérations et PV' },
+  { code: 'tasks:read', module: 'Tâches', description: 'Consulter sa liste de tâches et les notifications internes' },
+  { code: 'tasks:manage', module: 'Tâches', description: 'Créer, assigner et gérer les tâches internes' },
+  { code: 'calendar:read', module: 'Calendrier', description: 'Consulter le calendrier scolaire unifié' },
+  { code: 'calendar:manage', module: 'Calendrier', description: 'Créer et modifier les événements et dates administratives' },
+  { code: 'archives:snapshot', module: 'Archives', description: 'Créer et consulter les instantanés immuables de résultats' },
 ];
 
 export const DEFAULT_ROLE_PERMISSIONS: Record<RoleCode, string[]> = {
@@ -132,6 +139,13 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleCode, string[]> = {
     'announcements:write',
     'analytics:read',
     'subjects:write',
+    'exams:read',
+    'exams:manage',
+    'tasks:read',
+    'tasks:manage',
+    'calendar:read',
+    'calendar:manage',
+    'archives:snapshot',
   ],
   SECRETARY: [
     'settings:read',
@@ -152,6 +166,11 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleCode, string[]> = {
     'timetables:read',
     'announcements:read',
     'announcements:write',
+    'exams:read',
+    'tasks:read',
+    'tasks:manage',
+    'calendar:read',
+    'calendar:manage',
   ],
   ACCOUNTANT: [
     'settings:read',
@@ -162,6 +181,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleCode, string[]> = {
     'finance:manage',
     'announcements:read',
     'analytics:read',
+    'tasks:read',
+    'calendar:read',
   ],
   SUPERVISOR: [
     'academic_years:read',
@@ -175,6 +196,9 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleCode, string[]> = {
     'timetables:read',
     'announcements:read',
     'announcements:write',
+    'exams:read',
+    'tasks:read',
+    'calendar:read',
   ],
 };
 

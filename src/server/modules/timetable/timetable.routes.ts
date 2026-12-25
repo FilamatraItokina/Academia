@@ -1,6 +1,10 @@
+import { asc, eq } from 'drizzle-orm';
 import { Router } from 'express';
+import { z } from 'zod';
+import { db } from '../../../db/index.ts';
+import { timetableBreaks } from '../../../db/schema.ts';
 import { requireAuth, requirePermission } from '../../middleware/auth.ts';
-import { ValidationError } from '../../shared/errors.ts';
+import { NotFoundError, ValidationError } from '../../shared/errors.ts';
 import {
   classroomTimetableQuerySchema,
   copyTimetableSchema,
@@ -12,6 +16,80 @@ import {
 import * as service from './timetable.service.ts';
 
 export const timetableRouter = Router();
+
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+const timetableBreakSchema = z
+  .object({
+    academicYearId: z.coerce.number().int().positive(),
+    label: z.string().trim().min(2).max(80),
+    breakType: z.enum(['RECESS', 'LUNCH', 'OTHER']).default('RECESS'),
+    dayOfWeek: z.coerce.number().int().min(1).max(6).nullable().optional(),
+    startTime: z.string().regex(TIME_RE, 'Format HH:MM requis.'),
+    endTime: z.string().regex(TIME_RE, 'Format HH:MM requis.'),
+    sortOrder: z.coerce.number().int().min(1).max(50).default(1),
+    isActive: z.boolean().default(true),
+  })
+  .refine((d) => d.endTime > d.startTime, {
+    message: 'L’heure de fin doit être postérieure à l’heure de début.',
+    path: ['endTime'],
+  });
+
+timetableRouter.get('/breaks', requireAuth, requirePermission('timetables:read'), async (req, res, next) => {
+  try {
+    const yearId = req.query.academicYearId ? Number(req.query.academicYearId) : null;
+    const rows = await db
+      .select()
+      .from(timetableBreaks)
+      .where(yearId && Number.isInteger(yearId) ? eq(timetableBreaks.academicYearId, yearId) : undefined)
+      .orderBy(asc(timetableBreaks.startTime), asc(timetableBreaks.sortOrder));
+    res.json({ items: rows });
+  } catch (error) {
+    next(error);
+  }
+});
+
+timetableRouter.post('/breaks', requireAuth, requirePermission('timetables:manage'), async (req, res, next) => {
+  try {
+    const parsed = timetableBreakSchema.safeParse(req.body);
+    if (!parsed.success) throw new ValidationError('Pause invalide.', parsed.error.flatten());
+    const [created] = await db
+      .insert(timetableBreaks)
+      .values({ ...parsed.data, dayOfWeek: parsed.data.dayOfWeek ?? null })
+      .returning();
+    res.status(201).json(created);
+  } catch (error) {
+    next(error);
+  }
+});
+
+timetableRouter.patch('/breaks/:id', requireAuth, requirePermission('timetables:manage'), async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) throw new ValidationError('Identifiant invalide.');
+    const parsed = timetableBreakSchema.partial().safeParse(req.body);
+    if (!parsed.success) throw new ValidationError('Pause invalide.', parsed.error.flatten());
+    const [updated] = await db
+      .update(timetableBreaks)
+      .set({ ...parsed.data, updatedAt: new Date() })
+      .where(eq(timetableBreaks.id, id))
+      .returning();
+    if (!updated) throw new NotFoundError('Pause introuvable.');
+    res.json(updated);
+  } catch (error) {
+    next(error);
+  }
+});
+
+timetableRouter.delete('/breaks/:id', requireAuth, requirePermission('timetables:manage'), async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) throw new ValidationError('Identifiant invalide.');
+    await db.delete(timetableBreaks).where(eq(timetableBreaks.id, id));
+    res.status(204).send();
+  } catch (error) {
+    next(error);
+  }
+});
 
 timetableRouter.get(
   '/my-schedule',

@@ -23,6 +23,19 @@ const REQUIRED_TABLES = [
   'idempotency_keys',
   'rate_limit_buckets',
   'audit_logs',
+  'technical_categories',
+  'timetable_breaks',
+  'exam_sessions',
+  'exam_papers',
+  'exam_candidates',
+  'exam_invigilators',
+  'exam_results',
+  'exam_deliberations',
+  'result_archives',
+  'result_archive_entries',
+  'tasks',
+  'internal_notifications',
+  'user_access_scopes',
 ];
 
 async function main() {

@@ -1,4 +1,4 @@
-export type EducationCycle = 'COLLEGE' | 'LYCEE';
+export type EducationCycle = 'COLLEGE' | 'LYCEE' | 'TECHNIQUE';
 export type RoomType = 'CLASSROOM' | 'LAB' | 'IT_ROOM' | 'EXAM_HALL';
 
 export interface LevelItem {
@@ -6,6 +6,7 @@ export interface LevelItem {
   code: string;
   name: string;
   cycle: EducationCycle;
+  categoryCode: string;
   orderIndex: number;
 }
 

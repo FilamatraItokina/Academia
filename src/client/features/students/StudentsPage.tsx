@@ -43,6 +43,7 @@ import type {
 } from '../../types/api.ts';
 
 const studentFormSchema = z.object({
+  matricule: z.string().trim().max(40),
   firstName: z.string().trim().min(1, 'Prénom requis.').max(80),
   lastName: z.string().trim().min(1, 'Nom requis.').max(80),
   gender: z.enum(['M', 'F']),
@@ -56,6 +57,10 @@ const studentFormSchema = z.object({
   photoUrl: z.string().nullable(),
   enrollYearId: z.number().int().min(0),
   enrollClassId: z.number().int().min(0),
+  guardianFirstName: z.string().trim().max(80),
+  guardianLastName: z.string().trim().max(80),
+  guardianPhone: z.string().trim().max(30),
+  guardianRelationship: z.enum(['FATHER', 'MOTHER', 'LEGAL_GUARDIAN', 'OTHER']),
 });
 
 const enrollmentFormSchema = z.object({
@@ -145,6 +150,10 @@ export function StudentsPage() {
   const [deleteEnrollmentTarget, setDeleteEnrollmentTarget] = useState<
     StudentDossier['enrollments'][number] | null
   >(null);
+  const [matriculeStatus, setMatriculeStatus] = useState<{
+    checkedValue: string;
+    available: boolean;
+  } | null>(null);
 
   // Deep link from Command Palette (?studentId=123) or quick actions (?action=new)
   useEffect(() => {
@@ -211,6 +220,7 @@ export function StudentsPage() {
   const studentForm = useForm<z.infer<typeof studentFormSchema>>({
     resolver: zodResolver(studentFormSchema),
     defaultValues: {
+      matricule: '',
       firstName: '',
       lastName: '',
       gender: 'F',
@@ -224,6 +234,10 @@ export function StudentsPage() {
       photoUrl: null,
       enrollYearId: 0,
       enrollClassId: 0,
+      guardianFirstName: '',
+      guardianLastName: '',
+      guardianPhone: '',
+      guardianRelationship: 'LEGAL_GUARDIAN',
     },
   });
 
@@ -258,6 +272,7 @@ export function StudentsPage() {
       }
 
       const payload: Record<string, unknown> = {
+        ...(vals.matricule.trim() ? { matricule: vals.matricule.trim() } : {}),
         firstName: vals.firstName,
         lastName: vals.lastName,
         gender: vals.gender,
@@ -275,6 +290,21 @@ export function StudentsPage() {
           academicYearId: vals.enrollYearId,
           classId: vals.enrollClassId,
         };
+      }
+      if (
+        vals.guardianFirstName.trim() &&
+        vals.guardianLastName.trim() &&
+        vals.guardianPhone.trim().length >= 4
+      ) {
+        payload.guardians = [
+          {
+            firstName: vals.guardianFirstName.trim(),
+            lastName: vals.guardianLastName.trim(),
+            phone: vals.guardianPhone.trim(),
+            relationship: vals.guardianRelationship,
+            isPrimaryContact: true,
+          },
+        ];
       }
       return apiFetch<StudentDossier>('/students', {
         method: 'POST',
@@ -465,8 +495,10 @@ export function StudentsPage() {
 
   const openCreateStudent = () => {
     setEditingStudent(null);
+    setMatriculeStatus(null);
     const activeYear = yearsQuery.data?.items.find((y) => y.status === 'ACTIVE');
     studentForm.reset({
+      matricule: '',
       firstName: '',
       lastName: '',
       gender: 'F',
@@ -480,13 +512,19 @@ export function StudentsPage() {
       photoUrl: null,
       enrollYearId: activeYear?.id ?? 0,
       enrollClassId: 0,
+      guardianFirstName: '',
+      guardianLastName: '',
+      guardianPhone: '',
+      guardianRelationship: 'LEGAL_GUARDIAN',
     });
     setFormModalOpen(true);
   };
 
   const openEditStudent = (st: StudentItem) => {
     setEditingStudent(st);
+    setMatriculeStatus(null);
     studentForm.reset({
+      matricule: st.matricule,
       firstName: st.firstName,
       lastName: st.lastName,
       gender: st.gender,
@@ -500,8 +538,28 @@ export function StudentsPage() {
       photoUrl: st.photoUrl,
       enrollYearId: 0,
       enrollClassId: 0,
+      guardianFirstName: '',
+      guardianLastName: '',
+      guardianPhone: '',
+      guardianRelationship: 'LEGAL_GUARDIAN',
     });
     setFormModalOpen(true);
+  };
+
+  const handleCheckMatricule = async (rawValue: string) => {
+    const trimmed = rawValue.trim();
+    if (!trimmed) {
+      setMatriculeStatus(null);
+      return;
+    }
+    try {
+      const res = await apiFetch<{ available: boolean }>(
+        `/students/check-matricule?matricule=${encodeURIComponent(trimmed)}`
+      );
+      setMatriculeStatus({ checkedValue: trimmed, available: res.available });
+    } catch {
+      setMatriculeStatus(null);
+    }
   };
 
   const openEnrollmentInDrawer = () => {
@@ -836,6 +894,7 @@ export function StudentsPage() {
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/50 text-xs font-medium text-slate-600 dark:text-slate-400">
+                    <th className="py-3 px-3 w-10 text-center">#</th>
                     <th className="py-3 px-4">Élève</th>
                     <th className="py-3 px-4">Matricule</th>
                     <th className="py-3 px-4">Naissance</th>
@@ -845,7 +904,7 @@ export function StudentsPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
-                  {studentsQuery.data?.items.map((st) => (
+                  {studentsQuery.data?.items.map((st, idx) => (
                     <tr
                       key={st.id}
                       onClick={() => {
@@ -854,6 +913,9 @@ export function StudentsPage() {
                       }}
                       className="hover:bg-slate-50/80 dark:hover:bg-slate-800/60 cursor-pointer transition-colors"
                     >
+                      <td className="py-3 px-3 text-center font-mono text-xs tabular-nums text-slate-400 dark:text-slate-500">
+                        {(page - 1) * 15 + idx + 1}
+                      </td>
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-3">
                           {sanitizeImageSrc(st.photoUrl) ? (
@@ -1391,6 +1453,35 @@ export function StudentsPage() {
                 </div>
               </div>
 
+              {!editingStudent && (
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Matricule (optionnel — généré automatiquement si vide)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Ex. EL-2026-0042"
+                    {...studentForm.register('matricule', {
+                      onBlur: (e) => void handleCheckMatricule(e.target.value),
+                    })}
+                    className="w-full px-3 py-2 text-sm font-mono border border-slate-200 dark:border-slate-700/80 rounded-md"
+                  />
+                  {matriculeStatus && (
+                    <p
+                      className={`mt-1 text-xs ${
+                        matriculeStatus.available
+                          ? 'text-emerald-700 dark:text-emerald-400'
+                          : 'text-red-700 dark:text-red-400'
+                      }`}
+                    >
+                      {matriculeStatus.available
+                        ? `Matricule « ${matriculeStatus.checkedValue} » disponible.`
+                        : `Matricule « ${matriculeStatus.checkedValue} » déjà utilisé.`}
+                    </p>
+                  )}
+                </div>
+              )}
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Prénom *</label>
@@ -1545,6 +1636,60 @@ export function StudentsPage() {
                             {c.name} ({c.enrolledCount}/{c.capacity})
                           </option>
                         ))}
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {!editingStudent && (
+                <div className="p-4 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-md space-y-3">
+                  <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                    Parent / Tuteur principal (optionnel)
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                        Prénom du responsable
+                      </label>
+                      <input
+                        type="text"
+                        {...studentForm.register('guardianFirstName')}
+                        className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                        Nom du responsable
+                      </label>
+                      <input
+                        type="text"
+                        {...studentForm.register('guardianLastName')}
+                        className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                        Téléphone du responsable
+                      </label>
+                      <input
+                        type="tel"
+                        {...studentForm.register('guardianPhone')}
+                        className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                        Lien familial
+                      </label>
+                      <select
+                        {...studentForm.register('guardianRelationship')}
+                        className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md"
+                      >
+                        <option value="FATHER">Père</option>
+                        <option value="MOTHER">Mère</option>
+                        <option value="LEGAL_GUARDIAN">Tuteur légal</option>
+                        <option value="OTHER">Autre responsable</option>
                       </select>
                     </div>
                   </div>

@@ -4,7 +4,8 @@ import { paginationQuerySchema } from '../../shared/pagination.ts';
 export const createLevelSchema = z.object({
   code: z.string().trim().min(1).max(20).toUpperCase(),
   name: z.string().trim().min(2).max(80),
-  cycle: z.enum(['COLLEGE', 'LYCEE']),
+  cycle: z.enum(['COLLEGE', 'LYCEE', 'TECHNIQUE']),
+  categoryCode: z.string().trim().max(20).toUpperCase().default(''),
   orderIndex: z.number().int().min(1).max(50),
 });
 

@@ -112,6 +112,8 @@ export const schoolSettings = sqliteTable('school_settings', {
   email: text('email').notNull().default(''),
   prefectName: text('prefect_name').notNull().default(''),
   prefectTitle: text('prefect_title').notNull().default('Préfet d’études'),
+  schoolSlogan: text('school_slogan').notNull().default(''),
+  headerSubtitle: text('header_subtitle').notNull().default(''),
   reportCardSigningSecret: text('report_card_signing_secret').notNull().default(''),
   updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
     .default(nowMsSql)
@@ -210,7 +212,8 @@ export const levels = sqliteTable(
     id: integer('id').primaryKey({ autoIncrement: true }),
     code: text('code').notNull().unique(),
     name: text('name').notNull(),
-    cycle: text('cycle').notNull().default('COLLEGE'), // COLLEGE | LYCEE
+    cycle: text('cycle').notNull().default('COLLEGE'), // COLLEGE | LYCEE | TECHNIQUE
+    categoryCode: text('category_code').notNull().default(''), // FM | EN | GN | custom
     orderIndex: integer('order_index').notNull(),
     createdAt: integer('created_at', { mode: 'timestamp_ms' })
       .default(nowMsSql)
@@ -686,6 +689,8 @@ export const schoolEvents = sqliteTable(
     startTime: text('start_time').notNull().default(''),
     location: text('location').notNull().default(''),
     targetAudience: text('target_audience').notNull().default('ALL'), // ALL | STAFF | TEACHERS | STUDENTS_PARENTS
+    isAdministrative: integer('is_administrative', { mode: 'boolean' }).notNull().default(false),
+    color: text('color').notNull().default('#1e4ed8'),
     academicYearId: integer('academic_year_id').references(() => academicYears.id, {
       onDelete: 'set null',
     }),
@@ -730,6 +735,10 @@ export const subjects = sqliteTable(
     code: text('code').notNull().unique(),
     name: text('name').notNull(),
     department: text('department').notNull().default('Général'),
+    color: text('color').notNull().default('#1e4ed8'),
+    disciplineColor: text('discipline_color').notNull().default('#1e4ed8'),
+    displayOrder: integer('display_order').notNull().default(100),
+    seriesGroup: text('series_group').notNull().default('GENERAL'), // GENERAL | SCIENTIFIC | LITERARY | OSE | TECHNICAL
     defaultCoefficient: text('default_coefficient').notNull().default('1.0'),
     description: text('description').notNull().default(''),
     isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
@@ -764,6 +773,7 @@ export const classSubjects = sqliteTable(
     }),
     coefficient: text('coefficient').notNull().default('1.0'),
     weeklyHours: text('weekly_hours').notNull().default('2.0'),
+    displayOrder: integer('display_order').notNull().default(100),
     isOptional: integer('is_optional', { mode: 'boolean' }).notNull().default(false),
     createdAt: integer('created_at', { mode: 'timestamp_ms' })
       .default(nowMsSql)
@@ -1011,6 +1021,9 @@ export const reportCards = sqliteTable(
     cohortClassCount: integer('cohort_class_count').notNull().default(1),
     rank: integer('rank'),
     totalStudents: integer('total_students').notNull().default(0),
+    levelRank: integer('level_rank'),
+    levelTotalStudents: integer('level_total_students').notNull().default(0),
+    promotionDecision: text('promotion_decision').notNull().default('A_DELIBERER'), // ADMIS | REDOUBLE | ORIENTE | EXCLU | A_DELIBERER
     absencesCount: integer('absences_count').notNull().default(0),
     latesCount: integer('lates_count').notNull().default(0),
     honorMention: text('honor_mention').notNull().default(''),
@@ -1271,3 +1284,397 @@ export const rateLimitBuckets = sqliteTable(
   },
   (table) => [index('rate_limit_buckets_reset_at_idx').on(table.resetAt)]
 );
+
+// ==========================================
+// FILIÈRES / CATÉGORIES CYCLE TECHNIQUE (FM, EN, GN, ...)
+// ==========================================
+
+export const technicalCategories = sqliteTable('technical_categories', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  code: text('code').notNull().unique(),
+  name: text('name').notNull(),
+  description: text('description').notNull().default(''),
+  isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' })
+    .default(nowMsSql)
+    .$defaultFn(() => new Date())
+    .notNull(),
+  updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+    .default(nowMsSql)
+    .$defaultFn(() => new Date())
+    .$onUpdate(() => new Date())
+    .notNull(),
+});
+
+// ==========================================
+// EMPLOIS DU TEMPS — PAUSES & RÉCRÉATIONS
+// ==========================================
+
+export const timetableBreaks = sqliteTable(
+  'timetable_breaks',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    academicYearId: integer('academic_year_id')
+      .references(() => academicYears.id, { onDelete: 'cascade' })
+      .notNull(),
+    label: text('label').notNull(),
+    breakType: text('break_type').notNull().default('RECESS'), // RECESS | LUNCH | OTHER
+    dayOfWeek: integer('day_of_week'), // null = tous les jours, ou 1..6
+    startTime: text('start_time').notNull(),
+    endTime: text('end_time').notNull(),
+    sortOrder: integer('sort_order').notNull().default(1),
+    isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    index('timetable_breaks_year_idx').on(table.academicYearId),
+    index('timetable_breaks_day_time_idx').on(table.dayOfWeek, table.startTime),
+  ]
+);
+
+// ==========================================
+// EXAMENS, SURVEILLANTS, DÉLIBÉRATIONS & PV
+// ==========================================
+
+export const examSessions = sqliteTable(
+  'exam_sessions',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    academicYearId: integer('academic_year_id')
+      .references(() => academicYears.id, { onDelete: 'cascade' })
+      .notNull(),
+    termId: integer('term_id').references(() => terms.id, { onDelete: 'set null' }),
+    levelId: integer('level_id').references(() => levels.id, { onDelete: 'set null' }),
+    seriesId: integer('series_id').references(() => series.id, { onDelete: 'set null' }),
+    name: text('name').notNull(),
+    examType: text('exam_type').notNull().default('TRIMESTRIEL'), // TRIMESTRIEL | BLANC | NATIONAL | RATTRAPAGE | INTERNE
+    startDate: text('start_date').notNull(),
+    endDate: text('end_date').notNull(),
+    status: text('status').notNull().default('PLANNED'), // PLANNED | IN_PROGRESS | DELIBERATION | CLOSED
+    notes: text('notes').notNull().default(''),
+    createdByUserId: integer('created_by_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    index('exam_sessions_year_idx').on(table.academicYearId),
+    index('exam_sessions_dates_idx').on(table.startDate, table.endDate),
+  ]
+);
+
+export const examPapers = sqliteTable(
+  'exam_papers',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    sessionId: integer('session_id')
+      .references(() => examSessions.id, { onDelete: 'cascade' })
+      .notNull(),
+    subjectId: integer('subject_id')
+      .references(() => subjects.id, { onDelete: 'restrict' })
+      .notNull(),
+    classId: integer('class_id').references(() => classes.id, { onDelete: 'set null' }),
+    classroomId: integer('classroom_id').references(() => classrooms.id, { onDelete: 'set null' }),
+    examDate: text('exam_date').notNull(),
+    startTime: text('start_time').notNull(),
+    endTime: text('end_time').notNull(),
+    maxScore: text('max_score').notNull().default('20.00'),
+    coefficient: text('coefficient').notNull().default('1.0'),
+    notes: text('notes').notNull().default(''),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    index('exam_papers_session_idx').on(table.sessionId),
+    index('exam_papers_date_idx').on(table.examDate),
+  ]
+);
+
+export const examCandidates = sqliteTable(
+  'exam_candidates',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    sessionId: integer('session_id')
+      .references(() => examSessions.id, { onDelete: 'cascade' })
+      .notNull(),
+    studentId: integer('student_id')
+      .references(() => students.id, { onDelete: 'cascade' })
+      .notNull(),
+    classId: integer('class_id')
+      .references(() => classes.id, { onDelete: 'restrict' })
+      .notNull(),
+    candidateNumber: text('candidate_number').notNull().default(''),
+    status: text('status').notNull().default('REGISTERED'), // REGISTERED | PRESENT | ABSENT | DISQUALIFIED
+    finalAverage: text('final_average'),
+    rank: integer('rank'),
+    decision: text('decision').notNull().default('A_DELIBERER'), // ADMIS | REDOUBLE | ORIENTE | EXCLU | A_DELIBERER
+    mention: text('mention').notNull().default(''),
+    notes: text('notes').notNull().default(''),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex('exam_candidates_session_student_uidx').on(table.sessionId, table.studentId),
+    index('exam_candidates_session_idx').on(table.sessionId),
+  ]
+);
+
+export const examInvigilators = sqliteTable(
+  'exam_invigilators',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    paperId: integer('paper_id')
+      .references(() => examPapers.id, { onDelete: 'cascade' })
+      .notNull(),
+    teacherId: integer('teacher_id').references(() => teachers.id, { onDelete: 'set null' }),
+    userId: integer('user_id').references(() => users.id, { onDelete: 'set null' }),
+    role: text('role').notNull().default('INVIGILATOR'), // CHIEF | INVIGILATOR
+    notes: text('notes').notNull().default(''),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .notNull(),
+  },
+  (table) => [index('exam_invigilators_paper_idx').on(table.paperId)]
+);
+
+export const examResults = sqliteTable(
+  'exam_results',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    paperId: integer('paper_id')
+      .references(() => examPapers.id, { onDelete: 'cascade' })
+      .notNull(),
+    candidateId: integer('candidate_id')
+      .references(() => examCandidates.id, { onDelete: 'cascade' })
+      .notNull(),
+    score: text('score'),
+    isAbsent: integer('is_absent', { mode: 'boolean' }).notNull().default(false),
+    comment: text('comment').notNull().default(''),
+    recordedByUserId: integer('recorded_by_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex('exam_results_paper_candidate_uidx').on(table.paperId, table.candidateId),
+    index('exam_results_candidate_idx').on(table.candidateId),
+  ]
+);
+
+export const examDeliberations = sqliteTable(
+  'exam_deliberations',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    sessionId: integer('session_id')
+      .references(() => examSessions.id, { onDelete: 'cascade' })
+      .notNull(),
+    deliberationDate: text('deliberation_date').notNull(),
+    presidentName: text('president_name').notNull().default(''),
+    secretaryName: text('secretary_name').notNull().default(''),
+    summaryNotes: text('summary_notes').notNull().default(''),
+    passThreshold: text('pass_threshold').notNull().default('10.0'),
+    pvNumber: text('pv_number'),
+    status: text('status').notNull().default('DRAFT'), // DRAFT | VALIDATED
+    validatedByUserId: integer('validated_by_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    validatedAt: integer('validated_at', { mode: 'timestamp_ms' }),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex('exam_deliberations_pv_number_uidx').on(table.pvNumber),
+    index('exam_deliberations_session_idx').on(table.sessionId),
+  ]
+);
+
+// ==========================================
+// ARCHIVES IMMUABLES DE RÉSULTATS
+// ==========================================
+
+export const resultArchives = sqliteTable(
+  'result_archives',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    title: text('title').notNull(),
+    academicYearId: integer('academic_year_id').notNull(),
+    academicYearName: text('academic_year_name').notNull(),
+    classId: integer('class_id').notNull(),
+    className: text('class_name').notNull(),
+    levelName: text('level_name').notNull(),
+    seriesName: text('series_name').notNull().default(''),
+    termId: integer('term_id'),
+    termName: text('term_name').notNull(),
+    studentsCount: integer('students_count').notNull().default(0),
+    classAverage: text('class_average'),
+    cohortAverage: text('cohort_average'),
+    archivedByUserId: integer('archived_by_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    archivedByName: text('archived_by_name').notNull().default(''),
+    notes: text('notes').notNull().default(''),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    index('result_archives_year_class_idx').on(table.academicYearId, table.classId),
+    index('result_archives_term_idx').on(table.termId),
+  ]
+);
+
+export const resultArchiveEntries = sqliteTable(
+  'result_archive_entries',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    archiveId: integer('archive_id')
+      .references(() => resultArchives.id, { onDelete: 'cascade' })
+      .notNull(),
+    studentId: integer('student_id').notNull(),
+    studentMatricule: text('student_matricule').notNull(),
+    studentLastName: text('student_last_name').notNull(),
+    studentFirstName: text('student_first_name').notNull(),
+    generalAverage: text('general_average'),
+    classRank: integer('class_rank'),
+    levelRank: integer('level_rank'),
+    totalStudents: integer('total_students').notNull().default(0),
+    absencesCount: integer('absences_count').notNull().default(0),
+    latesCount: integer('lates_count').notNull().default(0),
+    honorMention: text('honor_mention').notNull().default(''),
+    promotionDecision: text('promotion_decision').notNull().default('A_DELIBERER'),
+    councilRemark: text('council_remark').notNull().default(''),
+    subjectsJson: text('subjects_json').notNull().default('[]'),
+  },
+  (table) => [index('result_archive_entries_archive_idx').on(table.archiveId)]
+);
+
+// ==========================================
+// TO-DO LIST & NOTIFICATIONS INTERNES
+// ==========================================
+
+export const tasks = sqliteTable(
+  'tasks',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    title: text('title').notNull(),
+    description: text('description').notNull().default(''),
+    status: text('status').notNull().default('TODO'), // TODO | IN_PROGRESS | DONE | CANCELLED
+    priority: text('priority').notNull().default('MEDIUM'), // LOW | MEDIUM | HIGH | URGENT
+    dueDate: text('due_date'),
+    scheduledAt: text('scheduled_at'),
+    assigneeUserId: integer('assignee_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    createdByUserId: integer('created_by_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    completedAt: integer('completed_at', { mode: 'timestamp_ms' }),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    index('tasks_assignee_idx').on(table.assigneeUserId),
+    index('tasks_status_idx').on(table.status),
+    index('tasks_due_date_idx').on(table.dueDate),
+  ]
+);
+
+export const internalNotifications = sqliteTable(
+  'internal_notifications',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    userId: integer('user_id')
+      .references(() => users.id, { onDelete: 'cascade' })
+      .notNull(),
+    taskId: integer('task_id').references(() => tasks.id, { onDelete: 'set null' }),
+    notifType: text('notif_type').notNull().default('TASK_ASSIGNED'), // TASK_ASSIGNED | TASK_UPDATED | TASK_DUE | SYSTEM
+    title: text('title').notNull(),
+    message: text('message').notNull().default(''),
+    isRead: integer('is_read', { mode: 'boolean' }).notNull().default(false),
+    readAt: integer('read_at', { mode: 'timestamp_ms' }),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .notNull(),
+  },
+  (table) => [index('internal_notifications_user_read_idx').on(table.userId, table.isRead)]
+);
+
+// ==========================================
+// PERMISSIONS AVANCÉES — PORTÉES D'ACCÈS (SCOPED RBAC)
+// ==========================================
+
+export const userAccessScopes = sqliteTable(
+  'user_access_scopes',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    userId: integer('user_id')
+      .references(() => users.id, { onDelete: 'cascade' })
+      .notNull(),
+    scopeType: text('scope_type').notNull(), // CYCLE | LEVEL | CLASS
+    scopeValue: text('scope_value').notNull(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .default(nowMsSql)
+      .$defaultFn(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex('user_access_scopes_uidx').on(table.userId, table.scopeType, table.scopeValue),
+    index('user_access_scopes_user_idx').on(table.userId),
+  ]
+);
+

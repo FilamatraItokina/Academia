@@ -1,4 +1,9 @@
 import { Router } from 'express';
+import {
+  assertGuardianInScope,
+  getAllowedGuardianIdsForScope,
+  resolveUserAccessScope,
+} from '../../middleware/accessScope.ts';
 import { requireAuth, requirePermission } from '../../middleware/auth.ts';
 import { ValidationError } from '../../shared/errors.ts';
 import {
@@ -22,6 +27,20 @@ guardiansRouter.get(
         throw new ValidationError('Critères de recherche invalides.', parsed.error.flatten());
       }
       const result = await service.listGuardians(parsed.data);
+      const scope = await resolveUserAccessScope(req.currentUser!);
+      const allowedIds = await getAllowedGuardianIdsForScope(scope);
+      if (allowedIds !== null) {
+        const filtered = result.items.filter((g) => allowedIds.includes(g.id));
+        res.json({
+          items: filtered,
+          pagination: {
+            ...result.pagination,
+            total: filtered.length,
+            totalPages: Math.max(1, Math.ceil(filtered.length / result.pagination.limit)),
+          },
+        });
+        return;
+      }
       res.json(result);
     } catch (error) {
       next(error);
@@ -59,6 +78,7 @@ guardiansRouter.get(
     try {
       const id = Number(req.params.id);
       if (!Number.isInteger(id) || id <= 0) throw new ValidationError('Identifiant invalide.');
+      await assertGuardianInScope(req.currentUser!, id);
       const guardian = await service.getGuardianById(id);
       res.json(guardian);
     } catch (error) {
@@ -75,6 +95,7 @@ guardiansRouter.patch(
     try {
       const id = Number(req.params.id);
       if (!Number.isInteger(id) || id <= 0) throw new ValidationError('Identifiant invalide.');
+      await assertGuardianInScope(req.currentUser!, id);
       const parsed = updateGuardianSchema.safeParse(req.body);
       if (!parsed.success) {
         throw new ValidationError('Données invalides.', parsed.error.flatten());
@@ -146,6 +167,7 @@ guardiansRouter.delete(
     try {
       const id = Number(req.params.id);
       if (!Number.isInteger(id) || id <= 0) throw new ValidationError('Identifiant invalide.');
+      await assertGuardianInScope(req.currentUser!, id);
       await service.deleteGuardian(id, {
         id: req.currentUser!.id,
         email: req.currentUser!.email,

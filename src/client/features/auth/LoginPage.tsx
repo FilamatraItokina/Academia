@@ -1,11 +1,9 @@
 import {
   ImagePlus,
   Lock,
-  Moon,
   PlusCircle,
   Server,
   ShieldCheck,
-  Sun,
   Trash2,
 } from 'lucide-react';
 import { type ChangeEvent, type FormEvent, useEffect, useState } from 'react';
@@ -13,7 +11,6 @@ import { AcademiaLogo } from '../../components/brand/AcademiaLogo.tsx';
 import { PWAInstallButton } from '../../components/pwa/PWAInstallButton.tsx';
 import { ErrorBanner } from '../../components/ui/States.tsx';
 import { useAuth } from '../../context/AuthContext.tsx';
-import { useTheme } from '../../context/ThemeContext.tsx';
 import { getDesktopConfig, isDesktop } from '../../lib/desktop.ts';
 import { fileToResizedIconDataUrl } from '../../utils/imageUpload.ts';
 
@@ -30,7 +27,6 @@ export function LoginPage() {
     authMode,
     refreshAuthMode,
   } = useAuth();
-  const { isDark, toggleTheme } = useTheme();
   const [retryingSchoolCheck, setRetryingSchoolCheck] = useState(false);
 
   const hasRegisteredSchool = registeredSchools.length > 0;
@@ -154,26 +150,14 @@ export function LoginPage() {
   };
 
   return (
-    <div className="min-h-[100dvh] flex items-center justify-center bg-[#1746B8] px-4 py-6 sm:px-6">
+    <div className="min-h-[100dvh] flex items-center justify-center bg-[#F7F6F2] dark:bg-[#0B0E14] bg-atelier-grid px-4 py-6 sm:px-6">
       <div className="w-full max-w-[560px] flex flex-col min-h-[calc(100dvh-3rem)] py-2 overflow-y-auto">
         <div className="flex items-center justify-end gap-3 mb-5">
-
-          <div className="flex items-center gap-2">
-            {!inDesktop && <PWAInstallButton compact />}
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-label={isDark ? 'Passer en mode clair' : 'Passer en mode sombre'}
-              className="inline-flex items-center justify-center gap-1.5 min-h-[36px] px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-[#121721] hover:bg-[#F0EEE8] dark:hover:bg-[#19202E] border border-[#E5E2D9] dark:border-[#232B3B] rounded-lg transition-colors cursor-pointer"
-            >
-              {isDark ? (
-                <Sun className="w-3.5 h-3.5 text-amber-400" />
-              ) : (
-                <Moon className="w-3.5 h-3.5 text-slate-600" />
-              )}
-              <span className="hidden sm:inline">{isDark ? 'Clair' : 'Sombre'}</span>
-            </button>
-          </div>
+          {!inDesktop && (
+            <div className="flex items-center gap-2">
+              <PWAInstallButton compact />
+            </div>
+          )}
         </div>
 
         <div className="flex-1 flex items-center justify-center py-2">

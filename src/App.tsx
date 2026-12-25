@@ -18,16 +18,20 @@ import { AcademicYearsPage } from './client/features/academic-years/AcademicYear
 import { AttendancePage } from './client/features/attendance/AttendancePage.tsx';
 import { AuditLogsPage } from './client/features/audit/AuditLogsPage.tsx';
 import { LoginPage } from './client/features/auth/LoginPage.tsx';
+import { CalendarPage } from './client/features/calendar/CalendarPage.tsx';
 import { ClassesPage } from './client/features/classes/ClassesPage.tsx';
 import { DashboardPage } from './client/features/dashboard/DashboardPage.tsx';
+import { ExamsPage } from './client/features/exams/ExamsPage.tsx';
 import { GradesPage } from './client/features/grades/GradesPage.tsx';
 import { GuardiansPage } from './client/features/guardians/GuardiansPage.tsx';
 import { ProfilePage } from './client/features/profile/ProfilePage.tsx';
 import { ReportCardsPage } from './client/features/report-cards/ReportCardsPage.tsx';
 import { RolesPage } from './client/features/roles/RolesPage.tsx';
 import { SettingsPage } from './client/features/settings/SettingsPage.tsx';
+import { StatisticsPage } from './client/features/statistics/StatisticsPage.tsx';
 import { StudentsPage } from './client/features/students/StudentsPage.tsx';
 import { SubjectsPage } from './client/features/subjects/SubjectsPage.tsx';
+import { TasksPage } from './client/features/tasks/TasksPage.tsx';
 import { TeachersPage } from './client/features/teachers/TeachersPage.tsx';
 import { TimetablePage } from './client/features/timetable/TimetablePage.tsx';
 import { UsersPage } from './client/features/users/UsersPage.tsx';
@@ -176,6 +180,38 @@ function AppRoutes() {
         element={
           <ProtectedRoute permission="grades:read">
             <GradesPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/exams"
+        element={
+          <ProtectedRoute permission="exams:read">
+            <ExamsPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/calendar"
+        element={
+          <ProtectedRoute permission="calendar:read">
+            <CalendarPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/tasks"
+        element={
+          <ProtectedRoute permission="tasks:read">
+            <TasksPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/statistics"
+        element={
+          <ProtectedRoute permission="analytics:read">
+            <StatisticsPage />
           </ProtectedRoute>
         }
       />

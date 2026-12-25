@@ -6,19 +6,24 @@ import { errorHandler } from './middleware/errorHandler.ts';
 import { SqliteRateLimitStore } from './middleware/sqliteRateLimitStore.ts';
 import { academicYearsRouter } from './modules/academic-years/academic-year.routes.ts';
 import { archivesRouter } from './modules/archives/archive.routes.ts';
+import { archiveSnapshotsRouter } from './modules/archives/snapshot.routes.ts';
 import { attendanceRouter } from './modules/attendance/attendance.routes.ts';
 import { auditRouter } from './modules/audit/audit.routes.ts';
 import { authRouter } from './modules/auth/auth.routes.ts';
+import { calendarRouter } from './modules/calendar/calendar.routes.ts';
 import { classesRouter } from './modules/classes/class.routes.ts';
 import { docsRouter } from './modules/docs/openapi.ts';
 import { eventsRouter } from './modules/events/event.routes.ts';
+import { examsRouter } from './modules/exams/exam.routes.ts';
 import { gradesRouter } from './modules/grades/grade.routes.ts';
 import { guardiansRouter } from './modules/guardians/guardian.routes.ts';
 import { reportCardsRouter } from './modules/report-cards/report-card.routes.ts';
 import { schoolsRouter } from './modules/schools/school.routes.ts';
 import { settingsRouter } from './modules/settings/settings.routes.ts';
+import { statisticsRouter } from './modules/statistics/statistics.routes.ts';
 import { studentsRouter } from './modules/students/student.routes.ts';
 import { subjectsRouter } from './modules/subjects/subject.routes.ts';
+import { tasksRouter } from './modules/tasks/task.routes.ts';
 import { teachersRouter } from './modules/teachers/teacher.routes.ts';
 import { timetableRouter } from './modules/timetable/timetable.routes.ts';
 import { rolesRouter, usersRouter } from './modules/users/user.routes.ts';
@@ -254,6 +259,11 @@ export function createApiApp() {
   app.get('/api/v1/report-cards/:id/docx', exportLimiter);
   app.use('/api/v1/report-cards', reportCardsRouter);
   app.use('/api/v1/timetable', timetableRouter);
+  app.use('/api/v1/exams', examsRouter);
+  app.use('/api/v1/tasks', tasksRouter);
+  app.use('/api/v1/calendar', calendarRouter);
+  app.use('/api/v1/statistics', statisticsRouter);
+  app.use('/api/v1/archives', exportLimiter, noStoreCacheMiddleware, archiveSnapshotsRouter);
   app.use('/api/v1/archives', exportLimiter, noStoreCacheMiddleware, archivesRouter);
 
   app.use('/api/v1', (_req, res) => {

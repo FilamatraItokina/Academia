@@ -41,6 +41,7 @@ function mapLevel(row: typeof levels.$inferSelect): LevelItem {
     code: row.code,
     name: row.name,
     cycle: row.cycle as EducationCycle,
+    categoryCode: row.categoryCode ?? '',
     orderIndex: row.orderIndex,
   };
 }
@@ -116,13 +117,13 @@ export async function updateLevelRecord(
 
 export async function seedDefaultLevels(): Promise<LevelItem[]> {
   const defaults: CreateLevelInput[] = [
-    { code: '6E', name: 'Sixième (6e)', cycle: 'COLLEGE', orderIndex: 1 },
-    { code: '5E', name: 'Cinquième (5e)', cycle: 'COLLEGE', orderIndex: 2 },
-    { code: '4E', name: 'Quatrième (4e)', cycle: 'COLLEGE', orderIndex: 3 },
-    { code: '3E', name: 'Troisième (3e)', cycle: 'COLLEGE', orderIndex: 4 },
-    { code: '2NDE', name: 'Seconde', cycle: 'LYCEE', orderIndex: 5 },
-    { code: '1ERE', name: 'Première', cycle: 'LYCEE', orderIndex: 6 },
-    { code: 'TLE', name: 'Terminale', cycle: 'LYCEE', orderIndex: 7 },
+    { code: '6E', name: 'Sixième (6e)', cycle: 'COLLEGE', categoryCode: '', orderIndex: 1 },
+    { code: '5E', name: 'Cinquième (5e)', cycle: 'COLLEGE', categoryCode: '', orderIndex: 2 },
+    { code: '4E', name: 'Quatrième (4e)', cycle: 'COLLEGE', categoryCode: '', orderIndex: 3 },
+    { code: '3E', name: 'Troisième (3e)', cycle: 'COLLEGE', categoryCode: '', orderIndex: 4 },
+    { code: '2NDE', name: 'Seconde', cycle: 'LYCEE', categoryCode: '', orderIndex: 5 },
+    { code: '1ERE', name: 'Première', cycle: 'LYCEE', categoryCode: '', orderIndex: 6 },
+    { code: 'TLE', name: 'Terminale', cycle: 'LYCEE', categoryCode: '', orderIndex: 7 },
   ];
   try {
     for (const item of defaults) {

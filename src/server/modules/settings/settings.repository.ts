@@ -17,6 +17,8 @@ const PUBLIC_SETTINGS_COLUMNS = {
   email: schoolSettings.email,
   prefectName: schoolSettings.prefectName,
   prefectTitle: schoolSettings.prefectTitle,
+  schoolSlogan: schoolSettings.schoolSlogan,
+  headerSubtitle: schoolSettings.headerSubtitle,
   updatedAt: schoolSettings.updatedAt,
 };
 
@@ -52,6 +54,8 @@ export async function updateSettings(
         email: input.email,
         prefectName: input.prefectName,
         prefectTitle: input.prefectTitle || 'Préfet d’études',
+        schoolSlogan: input.schoolSlogan ?? '',
+        headerSubtitle: input.headerSubtitle ?? '',
         updatedAt: new Date(),
       })
       .where(eq(schoolSettings.id, current.id))

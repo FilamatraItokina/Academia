@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Edit3, KeyRound, Plus, Search, Trash2, UserCheck, UserX, X } from 'lucide-react';
+import { Edit3, ImagePlus, KeyRound, Plus, Search, ShieldCheck, Trash2, UserCheck, UserX, X } from 'lucide-react';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
@@ -19,22 +19,33 @@ import type {
   RoleWithPermissions,
   UserProfile,
 } from '../../types/api.ts';
+import { fileToResizedIconDataUrl } from '../../utils/imageUpload.ts';
+import { UserScopesModal } from './UserScopesModal.tsx';
 
-const userFormSchema = z.object({
-  email: z.string().trim().email('Adresse e-mail valide requise.'),
-  firstName: z.string().trim().min(1, 'Prénom requis.').max(80),
-  lastName: z.string().trim().min(1, 'Nom requis.').max(80),
-  phone: z.string().trim().max(30).optional(),
-  isActive: z.boolean(),
-  roleCodes: z.array(z.string()).min(1, 'Sélectionnez au moins un rôle.'),
-  localPassword: z
-    .string()
-    .trim()
-    .refine((v) => v === '' || v.length >= 10, {
-      message: 'Minimum 10 caractères si renseigné.',
-    })
-    .optional(),
-});
+const userFormSchema = z
+  .object({
+    email: z.string().trim().email('Adresse e-mail valide requise.'),
+    firstName: z.string().trim().min(1, 'Prénom requis.').max(80),
+    lastName: z.string().trim().min(1, 'Nom requis.').max(80),
+    phone: z.string().trim().max(30).optional(),
+    isActive: z.boolean(),
+    roleCodes: z.array(z.string()).min(1, 'Sélectionnez au moins un rôle.'),
+    localPassword: z
+      .string()
+      .trim()
+      .refine((v) => v === '' || v.length >= 10, {
+        message: 'Minimum 10 caractères si renseigné.',
+      })
+      .optional(),
+    confirmLocalPassword: z.string().optional(),
+  })
+  .refine(
+    (d) => !d.localPassword || !d.confirmLocalPassword || d.confirmLocalPassword === d.localPassword,
+    {
+      message: 'La confirmation du mot de passe ne correspond pas.',
+      path: ['confirmLocalPassword'],
+    }
+  );
 
 type UserFormValues = z.infer<typeof userFormSchema>;
 
@@ -53,8 +64,11 @@ export function UsersPage() {
   const [toggleTarget, setToggleTarget] = useState<UserProfile | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<UserProfile | null>(null);
   const [passwordTarget, setPasswordTarget] = useState<UserProfile | null>(null);
+  const [scopesTarget, setScopesTarget] = useState<UserProfile | null>(null);
   const [nextLocalPassword, setNextLocalPassword] = useState('');
+  const [avatarBusy, setAvatarBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const canManageScopes = hasPermission('roles:manage');
 
   const queryParams = new URLSearchParams({
     page: String(page),
@@ -97,6 +111,7 @@ export function UsersPage() {
       isActive: true,
       roleCodes: ['SECRETARY'],
       localPassword: '',
+      confirmLocalPassword: '',
     });
     setModalOpen(true);
   };
@@ -112,8 +127,51 @@ export function UsersPage() {
       isActive: user.isActive,
       roleCodes: user.roles.map((r) => r.code),
       localPassword: '',
+      confirmLocalPassword: '',
     });
     setModalOpen(true);
+  };
+
+  const handleAvatarUpload = async (userId: number, file: File | undefined) => {
+    if (!file) return;
+    setAvatarBusy(true);
+    try {
+      const dataUrl = await fileToResizedIconDataUrl(file);
+      const updated = await apiFetch<{ id: number; avatarUrl: string | null }>(
+        `/users/${userId}/avatar`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ avatarUrl: dataUrl }),
+        }
+      );
+      setEditingUser((prev) => (prev && prev.id === userId ? { ...prev, avatarUrl: updated.avatarUrl } : prev));
+      queryClient.invalidateQueries({ queryKey: ['users'] });
+      setFeedback({ type: 'success', text: 'Photo de profil mise à jour.' });
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text: err instanceof ApiClientError ? err.message : 'Impossible de téléverser la photo.',
+      });
+    } finally {
+      setAvatarBusy(false);
+    }
+  };
+
+  const handleAvatarDelete = async (userId: number) => {
+    setAvatarBusy(true);
+    try {
+      await apiFetch(`/users/${userId}/avatar`, { method: 'DELETE' });
+      setEditingUser((prev) => (prev && prev.id === userId ? { ...prev, avatarUrl: null } : prev));
+      queryClient.invalidateQueries({ queryKey: ['users'] });
+      setFeedback({ type: 'success', text: 'Photo de profil supprimée.' });
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text: err instanceof ApiClientError ? err.message : 'Suppression impossible.',
+      });
+    } finally {
+      setAvatarBusy(false);
+    }
   };
 
   const saveUserMutation = useMutation({
@@ -140,7 +198,10 @@ export function UsersPage() {
           isActive: values.isActive,
           roleCodes: values.roleCodes,
           ...(authMode.localSinglePcMode && values.localPassword?.trim()
-            ? { localPassword: values.localPassword.trim() }
+            ? {
+                localPassword: values.localPassword.trim(),
+                confirmLocalPassword: (values.confirmLocalPassword ?? values.localPassword).trim(),
+              }
             : {}),
         }),
       });
@@ -541,6 +602,17 @@ export function UsersPage() {
                               <Edit3 className="w-3.5 h-3.5" />
                               Modifier
                             </button>
+                            {canManageScopes && (
+                              <button
+                                type="button"
+                                onClick={() => setScopesTarget(user)}
+                                title="Limiter le périmètre d’accès (cycle, niveau, classe)"
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 hover:bg-emerald-100 dark:hover:bg-emerald-950/70 rounded cursor-pointer"
+                              >
+                                <ShieldCheck className="w-3.5 h-3.5" />
+                                Périmètres
+                              </button>
+                            )}
                             {authMode.localSinglePcMode && (
                               <button
                                 type="button"
@@ -652,6 +724,52 @@ export function UsersPage() {
               onSubmit={form.handleSubmit((vals) => saveUserMutation.mutate(vals))}
               className="p-5 sm:p-6 space-y-4 overflow-y-auto pb-[max(1.25rem,env(safe-area-inset-bottom))]"
             >
+              {editingUser && (
+                <div className="flex items-center gap-4 pb-3 border-b border-slate-100 dark:border-slate-800">
+                  {editingUser.avatarUrl ? (
+                    <img
+                      src={editingUser.avatarUrl}
+                      alt={`${editingUser.firstName} ${editingUser.lastName}`}
+                      className="w-12 h-12 rounded-full object-cover border border-slate-200 dark:border-slate-700/80 shrink-0"
+                    />
+                  ) : (
+                    <div className="w-12 h-12 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 flex items-center justify-center text-sm font-semibold shrink-0">
+                      {editingUser.firstName[0]}
+                      {editingUser.lastName[0]}
+                    </div>
+                  )}
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <label className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded cursor-pointer">
+                        <ImagePlus className="w-3.5 h-3.5" />
+                        {avatarBusy ? 'Envoi...' : 'Changer photo'}
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp,image/gif"
+                          disabled={avatarBusy}
+                          className="sr-only"
+                          onChange={(e) => void handleAvatarUpload(editingUser.id, e.target.files?.[0])}
+                        />
+                      </label>
+                      {editingUser.avatarUrl && (
+                        <button
+                          type="button"
+                          disabled={avatarBusy}
+                          onClick={() => void handleAvatarDelete(editingUser.id)}
+                          className="inline-flex items-center gap-1 px-2 py-1 text-xs text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/50 rounded cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          Retirer
+                        </button>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      PNG, JPEG, WebP ou GIF (max 400 Ko).
+                    </p>
+                  </div>
+                </div>
+              )}
+
               <div>
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                   Adresse e-mail professionnelle ou scolaire
@@ -750,21 +868,39 @@ export function UsersPage() {
               </div>
 
               {!editingUser && authMode.localSinglePcMode && (
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    Mot de passe local initial (optionnel, 8+ caractères)
-                  </label>
-                  <input
-                    type="password"
-                    {...form.register('localPassword')}
-                    placeholder="Permet la connexion directe sur ce poste"
-                    className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  />
-                  {form.formState.errors.localPassword && (
-                    <p className="mt-1 text-xs text-red-700 dark:text-red-400">
-                      {form.formState.errors.localPassword.message}
-                    </p>
-                  )}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      Mot de passe local (optionnel, 10+ car.)
+                    </label>
+                    <input
+                      type="password"
+                      {...form.register('localPassword')}
+                      placeholder="Connexion directe sur ce poste"
+                      className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                    {form.formState.errors.localPassword && (
+                      <p className="mt-1 text-xs text-red-700 dark:text-red-400">
+                        {form.formState.errors.localPassword.message}
+                      </p>
+                    )}
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      Confirmer le mot de passe
+                    </label>
+                    <input
+                      type="password"
+                      {...form.register('confirmLocalPassword')}
+                      placeholder="Répéter le mot de passe"
+                      className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                    {form.formState.errors.confirmLocalPassword && (
+                      <p className="mt-1 text-xs text-red-700 dark:text-red-400">
+                        {form.formState.errors.confirmLocalPassword.message}
+                      </p>
+                    )}
+                  </div>
                 </div>
               )}
 
@@ -904,6 +1040,7 @@ export function UsersPage() {
           </div>
         </div>
       )}
+      <UserScopesModal user={scopesTarget} onClose={() => setScopesTarget(null)} />
     </AppLayout>
   );
 }

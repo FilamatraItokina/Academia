@@ -51,6 +51,24 @@ export const createStudentSchema = z.object({
       notes: z.string().trim().max(300).default(''),
     })
     .optional(),
+  guardians: z
+    .array(
+      z.object({
+        existingGuardianId: z.number().int().positive().optional(),
+        firstName: z.string().trim().min(1).max(80).optional(),
+        lastName: z.string().trim().min(1).max(80).optional(),
+        phone: z.string().trim().min(4).max(30).optional(),
+        email: z.union([z.string().trim().email(), z.literal('')]).optional(),
+        address: z.string().trim().max(240).optional(),
+        profession: z.string().trim().max(100).optional(),
+        relationship: z.enum(['FATHER', 'MOTHER', 'LEGAL_GUARDIAN', 'OTHER']).default('LEGAL_GUARDIAN'),
+        isPrimaryContact: z.boolean().default(false),
+        hasLegalCustody: z.boolean().default(true),
+        canPickup: z.boolean().default(true),
+      })
+    )
+    .max(6)
+    .optional(),
 });
 
 export const updateStudentSchema = z.object({

@@ -11,6 +11,8 @@ export const updateSettingsSchema = z.object({
   email: z.union([z.string().trim().email('E-mail invalide.'), z.literal('')]).default(''),
   prefectName: z.string().trim().max(120).default(''),
   prefectTitle: z.string().trim().max(80).default('Préfet d’études'),
+  schoolSlogan: z.string().trim().max(200).default(''),
+  headerSubtitle: z.string().trim().max(200).default(''),
 });
 
 export type UpdateSettingsInput = z.infer<typeof updateSettingsSchema>;

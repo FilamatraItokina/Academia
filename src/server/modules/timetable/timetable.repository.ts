@@ -31,6 +31,8 @@ function mapJoinedSlotRow(row: {
   subjectCode: string;
   subjectName: string;
   subjectDepartment: string;
+  subjectColor: string;
+  subjectDisciplineColor: string;
   weeklyHoursTarget: string;
   teacherId: number | null;
   teacherEmployeeCode: string | null;
@@ -65,6 +67,8 @@ function mapJoinedSlotRow(row: {
     subjectCode: row.subjectCode,
     subjectName: row.subjectName,
     subjectDepartment: row.subjectDepartment,
+    subjectColor: row.subjectColor || '#2563EB',
+    subjectDisciplineColor: row.subjectDisciplineColor || row.subjectColor || '#1E40AF',
     weeklyHoursTarget: Number(row.weeklyHoursTarget),
     teacherId: row.teacherId,
     teacherEmployeeCode: row.teacherEmployeeCode ?? null,
@@ -107,6 +111,8 @@ async function queryTimetableSlots(
         subjectCode: subjects.code,
         subjectName: subjects.name,
         subjectDepartment: subjects.department,
+        subjectColor: subjects.color,
+        subjectDisciplineColor: subjects.disciplineColor,
         weeklyHoursTarget: classSubjects.weeklyHours,
         teacherId: classSubjects.teacherId,
         teacherEmployeeCode: teachers.employeeCode,

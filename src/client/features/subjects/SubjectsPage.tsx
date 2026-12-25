@@ -51,6 +51,25 @@ const parseDecimalInput = (raw: string): number => {
   return Number.isFinite(num) ? num : Number.NaN;
 };
 
+const SERIES_GROUP_OPTIONS = [
+  { value: 'GENERAL', label: 'Général' },
+  { value: 'SCIENTIFIC', label: 'Scientifique (S)' },
+  { value: 'LITERARY', label: 'Littéraire (L)' },
+  { value: 'OSE', label: 'OSE / Économique' },
+  { value: 'TECHNICAL', label: 'Technique' },
+] as const;
+
+const COLOR_SWATCHES = [
+  '#2563EB',
+  '#4F46E5',
+  '#0891B2',
+  '#059669',
+  '#D97706',
+  '#DC2626',
+  '#7C3AED',
+  '#475569',
+] as const;
+
 const subjectFormSchema = z.object({
   code: z
     .string()
@@ -69,6 +88,10 @@ const subjectFormSchema = z.object({
     return !Number.isNaN(n) && n >= 0.5 && n <= 20;
   }, 'Coefficient entre 0.5 et 20.'),
   description: z.string().max(500, '500 caractères maximum.'),
+  seriesGroup: z.enum(['GENERAL', 'SCIENTIFIC', 'LITERARY', 'OSE', 'TECHNICAL']),
+  displayOrder: z.string(),
+  color: z.string(),
+  disciplineColor: z.string(),
   isActive: z.boolean(),
 });
 
@@ -191,6 +214,10 @@ export function SubjectsPage() {
       department: 'Sciences',
       defaultCoefficient: '2',
       description: '',
+      seriesGroup: 'GENERAL',
+      displayOrder: '0',
+      color: '#2563EB',
+      disciplineColor: '#4F46E5',
       isActive: true,
     },
   });
@@ -204,6 +231,10 @@ export function SubjectsPage() {
         department: editingSubject.department,
         defaultCoefficient: String(editingSubject.defaultCoefficient),
         description: editingSubject.description,
+        seriesGroup: editingSubject.seriesGroup ?? 'GENERAL',
+        displayOrder: String(editingSubject.displayOrder ?? 0),
+        color: editingSubject.color ?? '#2563EB',
+        disciplineColor: editingSubject.disciplineColor ?? '#4F46E5',
         isActive: editingSubject.isActive,
       });
     } else {
@@ -213,6 +244,10 @@ export function SubjectsPage() {
         department: 'Sciences',
         defaultCoefficient: '2',
         description: '',
+        seriesGroup: 'GENERAL',
+        displayOrder: '0',
+        color: '#2563EB',
+        disciplineColor: '#4F46E5',
         isActive: true,
       });
     }
@@ -221,6 +256,12 @@ export function SubjectsPage() {
   const saveSubjectMutation = useMutation({
     mutationFn: (values: SubjectFormValues) => {
       const defaultCoefficient = parseDecimalInput(values.defaultCoefficient);
+      const parsedOrder = Number.parseInt(values.displayOrder, 10);
+      const displayOrder = Number.isFinite(parsedOrder) && parsedOrder >= 0 ? parsedOrder : 0;
+      const colorVal = /^#[0-9A-Fa-f]{6}$/.test(values.color.trim()) ? values.color.trim() : null;
+      const discColorVal = /^#[0-9A-Fa-f]{6}$/.test(values.disciplineColor.trim())
+        ? values.disciplineColor.trim()
+        : null;
       if (editingSubject) {
         return apiFetch<SubjectItem>(`/subjects/${editingSubject.id}`, {
           method: 'PATCH',
@@ -230,6 +271,10 @@ export function SubjectsPage() {
             department: values.department.trim(),
             defaultCoefficient,
             description: values.description.trim(),
+            seriesGroup: values.seriesGroup,
+            displayOrder,
+            color: colorVal,
+            disciplineColor: discColorVal,
             isActive: values.isActive,
           }),
         });
@@ -242,6 +287,10 @@ export function SubjectsPage() {
           department: values.department.trim(),
           defaultCoefficient,
           description: values.description.trim(),
+          seriesGroup: values.seriesGroup,
+          displayOrder,
+          color: colorVal,
+          disciplineColor: discColorVal,
         }),
       });
     },
@@ -1174,6 +1223,82 @@ export function SubjectsPage() {
                       {subjectForm.formState.errors.defaultCoefficient.message}
                     </p>
                   )}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Groupe / Série prioritaire
+                  </label>
+                  <select
+                    {...subjectForm.register('seriesGroup')}
+                    className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md"
+                  >
+                    {SERIES_GROUP_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Ordre d’affichage (bulletins)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={999}
+                    {...subjectForm.register('displayOrder')}
+                    className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm font-mono bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Couleur matière (emploi du temps)
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="color"
+                      {...subjectForm.register('color')}
+                      className="w-9 h-9 p-0.5 rounded border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 cursor-pointer shrink-0"
+                    />
+                    <div className="flex flex-wrap gap-1.5">
+                      {COLOR_SWATCHES.map((hex) => (
+                        <button
+                          key={hex}
+                          type="button"
+                          onClick={() => subjectForm.setValue('color', hex)}
+                          aria-label={`Choisir ${hex}`}
+                          className="w-5 h-5 rounded-full border border-slate-300 dark:border-slate-600 cursor-pointer"
+                          style={{ backgroundColor: hex }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Couleur discipline / pôle
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="color"
+                      {...subjectForm.register('disciplineColor')}
+                      className="w-9 h-9 p-0.5 rounded border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 cursor-pointer shrink-0"
+                    />
+                    <input
+                      type="text"
+                      {...subjectForm.register('disciplineColor')}
+                      className="w-full px-2.5 py-2 text-xs font-mono bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md"
+                    />
+                  </div>
                 </div>
               </div>
 

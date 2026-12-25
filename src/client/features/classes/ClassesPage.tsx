@@ -55,7 +55,8 @@ const classFormSchema = z.object({
 const levelFormSchema = z.object({
   code: z.string().trim().min(1, 'Code requis.').max(20),
   name: z.string().trim().min(2, 'Nom requis.').max(80),
-  cycle: z.enum(['COLLEGE', 'LYCEE']),
+  cycle: z.enum(['COLLEGE', 'LYCEE', 'TECHNIQUE']),
+  categoryCode: z.string().trim().max(12).optional(),
   orderIndex: z.number().int().min(1).max(50),
 });
 
@@ -1066,7 +1067,7 @@ export function ClassesPage() {
                           </span>
                         </p>
                         <p className="text-xs text-slate-500 dark:text-slate-400">
-                          Ordre #{lvl.orderIndex} · {lvl.cycle === 'COLLEGE' ? 'Collège' : 'Lycée'}
+                          Ordre #{lvl.orderIndex} · {lvl.cycle === 'COLLEGE' ? 'Collège' : lvl.cycle === 'TECHNIQUE' ? `Technique${lvl.categoryCode ? ` (${lvl.categoryCode})` : ''}` : 'Lycée'}
                         </p>
                       </div>
                       {canManage && (
@@ -1118,7 +1119,7 @@ export function ClassesPage() {
                           </td>
                           <td className="py-3 px-4 font-medium text-slate-900 dark:text-slate-100">{lvl.name}</td>
                           <td className="py-3 px-4 text-xs text-slate-600 dark:text-slate-400">
-                            {lvl.cycle === 'COLLEGE' ? 'Collège' : 'Lycée'}
+                            {lvl.cycle === 'COLLEGE' ? 'Collège' : lvl.cycle === 'TECHNIQUE' ? `Technique${lvl.categoryCode ? ` (${lvl.categoryCode})` : ''}` : 'Lycée'}
                           </td>
                           {canManage && (
                             <td className="py-3 px-4 text-right whitespace-nowrap">
@@ -1631,8 +1632,23 @@ export function ClassesPage() {
                 >
                   <option value="COLLEGE">Collège</option>
                   <option value="LYCEE">Lycée</option>
+                  <option value="TECHNIQUE">Technique (FM / EN / GN)</option>
                 </select>
               </div>
+              {levelForm.watch('cycle') === 'TECHNIQUE' && (
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Filière technique (FM, EN, GN…)
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={12}
+                    placeholder="ex: FM, EN, GN"
+                    {...levelForm.register('categoryCode')}
+                    className="w-full px-3 py-2 text-sm font-mono uppercase bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md"
+                  />
+                </div>
+              )}
               <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex justify-end gap-3">
                 <button
                   type="button"

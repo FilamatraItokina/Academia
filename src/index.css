@@ -139,6 +139,37 @@ html.dark .bg-atelier-grid {
   }
 }
 
+@keyframes modalPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes pageFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pageFadeOut {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
 .animate-fade-in {
   animation: fadeIn 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
@@ -149,6 +180,63 @@ html.dark .bg-atelier-grid {
 
 .animate-slide-in-right {
   animation: slideInRight 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-modal-in {
+  animation: modalPopIn 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-page-in {
+  animation: pageFadeIn 190ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-page-out {
+  animation: pageFadeOut 110ms ease-out both;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  button:not(:disabled) {
+    transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1),
+      background-color 150ms ease,
+      border-color 150ms ease,
+      color 150ms ease,
+      box-shadow 150ms ease,
+      opacity 150ms ease;
+  }
+
+  button:not(:disabled):active {
+    transform: scale(0.975);
+  }
+}
+
+/* Independent light-mode sidebar surface override when dark mode is active */
+.sidebar-forced-light {
+  color-scheme: light;
+  background-color: #ffffff !important;
+  color: #14181f !important;
+  border-color: #e5e2d9 !important;
+}
+
+.sidebar-forced-light .sidebar-muted-text {
+  color: #64748b !important;
+}
+
+.sidebar-forced-light .sidebar-nav-item {
+  color: #334155 !important;
+}
+
+.sidebar-forced-light .sidebar-nav-item:hover {
+  background-color: #f0eee8 !important;
+  color: #0f172a !important;
+}
+
+.sidebar-forced-light .sidebar-nav-item-active {
+  background-color: #eef4ff !important;
+  color: #1e4ed8 !important;
+}
+
+.sidebar-forced-light .sidebar-divider {
+  border-color: #eae7df !important;
 }
 
 .no-scrollbar {
@@ -167,7 +255,14 @@ html.dark .bg-atelier-grid {
 
   .animate-fade-in,
   .animate-slide-up,
-  .animate-slide-in-right {
+  .animate-slide-in-right,
+  .animate-modal-in,
+  .animate-page-in,
+  .animate-page-out {
     animation: none !important;
+  }
+
+  button:not(:disabled):active {
+    transform: none !important;
   }
 }

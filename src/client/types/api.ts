@@ -63,6 +63,8 @@ export interface SchoolSettings {
   email: string;
   prefectName: string;
   prefectTitle: string;
+  schoolSlogan?: string;
+  headerSubtitle?: string;
   updatedAt: string;
 }
 
@@ -122,7 +124,7 @@ export interface AcademicYearItem {
   stats?: AcademicYearStats;
 }
 
-export type EducationCycle = 'COLLEGE' | 'LYCEE';
+export type EducationCycle = 'COLLEGE' | 'LYCEE' | 'TECHNIQUE';
 export type RoomType = 'CLASSROOM' | 'LAB' | 'IT_ROOM' | 'EXAM_HALL';
 
 export interface LevelItem {
@@ -130,7 +132,16 @@ export interface LevelItem {
   code: string;
   name: string;
   cycle: EducationCycle;
+  categoryCode?: string;
   orderIndex: number;
+}
+
+export interface TechnicalCategoryItem {
+  id: number;
+  code: string;
+  name: string;
+  description: string;
+  isActive: boolean;
 }
 
 export interface SeriesItem {
@@ -232,6 +243,7 @@ export interface StudentDossier extends StudentItem {
 }
 
 export interface ClassRosterStudent {
+  classOrderNumber?: number;
   enrollmentId: number;
   studentId: number;
   matricule: string;
@@ -407,6 +419,10 @@ export interface SubjectItem {
   code: string;
   name: string;
   department: string;
+  color?: string;
+  disciplineColor?: string;
+  displayOrder?: number;
+  seriesGroup?: 'GENERAL' | 'SCIENTIFIC' | 'LITERARY' | 'OSE' | 'TECHNICAL';
   defaultCoefficient: number;
   description: string;
   isActive: boolean;
@@ -423,6 +439,9 @@ export interface ClassSubjectItem {
   subjectCode: string;
   subjectName: string;
   subjectDepartment: string;
+  subjectColor?: string;
+  subjectDisciplineColor?: string;
+  displayOrder?: number;
   subjectIsActive: boolean;
   teacherId: number | null;
   teacherEmployeeCode: string | null;
@@ -698,6 +717,8 @@ export interface ReportCardAnnualSummary {
   subjectAnnualAverages: ReportCardAnnualSubjectSummary[];
 }
 
+export type PromotionDecision = 'ADMIS' | 'REDOUBLE' | 'ORIENTE' | 'EXCLU' | 'A_DELIBERER';
+
 export interface ReportCardItem {
   id: number;
   studentId: number;
@@ -728,6 +749,9 @@ export interface ReportCardItem {
   classAverage: number | null;
   rank: number | null;
   totalStudents: number;
+  levelRank?: number | null;
+  levelTotalStudents?: number;
+  promotionDecision?: PromotionDecision;
   absencesCount: number;
   latesCount: number;
   honorMention: string;
@@ -908,6 +932,8 @@ export interface TimetableSlotItem {
   subjectCode: string;
   subjectName: string;
   subjectDepartment: string;
+  subjectColor?: string;
+  subjectDisciplineColor?: string;
   weeklyHoursTarget: number;
   teacherId: number | null;
   teacherEmployeeCode: string | null;

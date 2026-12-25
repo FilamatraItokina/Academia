@@ -10,5 +10,7 @@ export interface SchoolSettingsItem {
   email: string;
   prefectName: string;
   prefectTitle: string;
+  schoolSlogan: string;
+  headerSubtitle: string;
   updatedAt: Date;
 }

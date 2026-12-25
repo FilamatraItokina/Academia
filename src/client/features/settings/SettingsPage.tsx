@@ -37,6 +37,8 @@ import { apiFetch, apiFetchBlob, ApiClientError, persistSessionToken } from '../
 import type { SchoolSettings } from '../../types/api.ts';
 import { fileToResizedIconDataUrl } from '../../utils/imageUpload.ts';
 import { ArchivesPanel } from './ArchivesPanel.tsx';
+import { ResultSnapshotsPanel } from './ResultSnapshotsPanel.tsx';
+import { TechnicalCategoriesPanel } from './TechnicalCategoriesPanel.tsx';
 
 const settingsFormSchema = z.object({
   schoolName: z.string().trim().min(2, 'Nom de l’établissement requis.').max(140),
@@ -49,6 +51,8 @@ const settingsFormSchema = z.object({
   email: z.union([z.string().trim().email('Adresse e-mail invalide.'), z.literal('')]),
   prefectName: z.string().trim().max(120),
   prefectTitle: z.string().trim().min(2, 'Intitulé requis.').max(80),
+  schoolSlogan: z.string().trim().max(180),
+  headerSubtitle: z.string().trim().max(180),
 });
 
 type SettingsFormValues = z.infer<typeof settingsFormSchema>;
@@ -149,6 +153,8 @@ export function SettingsPage() {
       email: '',
       prefectName: '',
       prefectTitle: 'Préfet d’études',
+      schoolSlogan: '',
+      headerSubtitle: '',
     },
   });
 
@@ -165,6 +171,8 @@ export function SettingsPage() {
         email: settingsQuery.data.email,
         prefectName: settingsQuery.data.prefectName ?? '',
         prefectTitle: settingsQuery.data.prefectTitle || 'Préfet d’études',
+        schoolSlogan: settingsQuery.data.schoolSlogan ?? '',
+        headerSubtitle: settingsQuery.data.headerSubtitle ?? '',
       });
     }
   }, [settingsQuery.data, form]);
@@ -421,6 +429,32 @@ export function SettingsPage() {
                       />
                     </div>
                   </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                        Slogan / Devise de l’établissement (en-tête des bulletins)
+                      </label>
+                      <input
+                        type="text"
+                        disabled={!canManage}
+                        placeholder="ex: Discipline · Travail · Excellence"
+                        {...form.register('schoolSlogan')}
+                        className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md disabled:bg-slate-50 dark:disabled:bg-slate-800/50 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                        Sous-titre d’en-tête officiel
+                      </label>
+                      <input
+                        type="text"
+                        disabled={!canManage}
+                        placeholder="ex: Ministère de l’Éducation Nationale"
+                        {...form.register('headerSubtitle')}
+                        className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md disabled:bg-slate-50 dark:disabled:bg-slate-800/50 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      />
+                    </div>
+                  </div>
                   <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">
                     Le titulaire de classe se définit individuellement dans le module Classes.
                   </p>
@@ -441,6 +475,13 @@ export function SettingsPage() {
               )}
             </form>
           )
+        )}
+
+        {activeTab === 'general' && !settingsQuery.isLoading && !settingsQuery.isError && (
+          <div className="space-y-4">
+            <TechnicalCategoriesPanel canManage={canManage} />
+            <ResultSnapshotsPanel canManage={canManage} />
+          </div>
         )}
 
         {activeTab === 'general' && !settingsQuery.isLoading && !settingsQuery.isError && (

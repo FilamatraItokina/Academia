@@ -2,6 +2,7 @@ import { and, asc, count, eq, inArray, or } from 'drizzle-orm';
 import { db } from '../../../db/index.ts';
 import { assessments, classes, classSubjects, subjects, teachers } from '../../../db/schema.ts';
 import { ciLike, escapeLikePattern } from '../../shared/sanitize.ts';
+import { defaultColorForDepartment, sortSubjectsForSeries } from './subject-order.ts';
 import type { ListSubjectsQuery } from './subject.schema.ts';
 import type { ClassSubjectItem, SubjectItem } from './subject.types.ts';
 
@@ -14,6 +15,10 @@ function mapSubjectRow(
     code: row.code,
     name: row.name,
     department: row.department,
+    color: row.color || defaultColorForDepartment(row.department),
+    disciplineColor: row.disciplineColor || defaultColorForDepartment(row.department),
+    displayOrder: row.displayOrder ?? 100,
+    seriesGroup: row.seriesGroup || 'GENERAL',
     defaultCoefficient: Number(row.defaultCoefficient),
     description: row.description,
     isActive: row.isActive,
@@ -102,16 +107,25 @@ export async function insertSubject(input: {
   code: string;
   name: string;
   department: string;
+  color?: string;
+  disciplineColor?: string;
+  displayOrder?: number;
+  seriesGroup?: string;
   defaultCoefficient: number;
   description: string;
 }): Promise<SubjectItem> {
   try {
+    const fallbackColor = defaultColorForDepartment(input.department);
     const rows = await db
       .insert(subjects)
       .values({
         code: input.code.toUpperCase(),
         name: input.name,
         department: input.department,
+        color: input.color || fallbackColor,
+        disciplineColor: input.disciplineColor || input.color || fallbackColor,
+        displayOrder: input.displayOrder ?? 100,
+        seriesGroup: input.seriesGroup || 'GENERAL',
         defaultCoefficient: input.defaultCoefficient.toFixed(1),
         description: input.description,
         isActive: true,
@@ -131,6 +145,10 @@ export async function updateSubjectRecord(
     code: string;
     name: string;
     department: string;
+    color: string;
+    disciplineColor: string;
+    displayOrder: number;
+    seriesGroup: string;
     defaultCoefficient: number;
     description: string;
     isActive: boolean;
@@ -143,6 +161,10 @@ export async function updateSubjectRecord(
         ...(updates.code !== undefined ? { code: updates.code.toUpperCase() } : {}),
         ...(updates.name !== undefined ? { name: updates.name } : {}),
         ...(updates.department !== undefined ? { department: updates.department } : {}),
+        ...(updates.color !== undefined ? { color: updates.color } : {}),
+        ...(updates.disciplineColor !== undefined ? { disciplineColor: updates.disciplineColor } : {}),
+        ...(updates.displayOrder !== undefined ? { displayOrder: updates.displayOrder } : {}),
+        ...(updates.seriesGroup !== undefined ? { seriesGroup: updates.seriesGroup } : {}),
         ...(updates.defaultCoefficient !== undefined
           ? { defaultCoefficient: updates.defaultCoefficient.toFixed(1) }
           : {}),
@@ -212,6 +234,10 @@ export async function findClassSubjectsByClassId(classId: number): Promise<Class
         subjectCode: subjects.code,
         subjectName: subjects.name,
         subjectDepartment: subjects.department,
+        subjectColor: subjects.color,
+        subjectDisciplineColor: subjects.disciplineColor,
+        subjectDisplayOrder: subjects.displayOrder,
+        subjectSeriesGroup: subjects.seriesGroup,
         subjectIsActive: subjects.isActive,
         teacherEmployeeCode: teachers.employeeCode,
         teacherFirstName: teachers.firstName,
@@ -223,9 +249,9 @@ export async function findClassSubjectsByClassId(classId: number): Promise<Class
       .innerJoin(subjects, eq(classSubjects.subjectId, subjects.id))
       .leftJoin(teachers, eq(classSubjects.teacherId, teachers.id))
       .where(eq(classSubjects.classId, classId))
-      .orderBy(asc(classSubjects.isOptional), asc(subjects.name));
+      .orderBy(asc(classSubjects.isOptional), asc(classSubjects.displayOrder), asc(subjects.name));
 
-    return rows.map((r) => ({
+    const mapped = rows.map((r) => ({
       id: r.cs.id,
       classId: r.cs.classId,
       className: r.className,
@@ -233,6 +259,10 @@ export async function findClassSubjectsByClassId(classId: number): Promise<Class
       subjectCode: r.subjectCode,
       subjectName: r.subjectName,
       subjectDepartment: r.subjectDepartment,
+      subjectColor: r.subjectColor || defaultColorForDepartment(r.subjectDepartment),
+      subjectDisciplineColor: r.subjectDisciplineColor || defaultColorForDepartment(r.subjectDepartment),
+      subjectSeriesGroup: r.subjectSeriesGroup || 'GENERAL',
+      displayOrder: r.cs.displayOrder ?? r.subjectDisplayOrder ?? 100,
       subjectIsActive: r.subjectIsActive,
       teacherId: r.cs.teacherId,
       teacherEmployeeCode: r.teacherEmployeeCode ?? null,
@@ -247,6 +277,10 @@ export async function findClassSubjectsByClassId(classId: number): Promise<Class
       createdAt: r.cs.createdAt.toISOString(),
       updatedAt: r.cs.updatedAt.toISOString(),
     }));
+    return sortSubjectsForSeries(
+      mapped.map((m) => ({ ...m, seriesGroup: m.subjectSeriesGroup })),
+      rows[0]?.className ?? ''
+    ).map(({ seriesGroup: _unused, ...rest }) => rest);
   } catch (error) {
     console.error('Database query failed in findClassSubjectsByClassId:', error);
     throw new Error('Impossible de charger le programme de la classe.', { cause: error });
@@ -262,6 +296,9 @@ export async function findClassSubjectById(id: number): Promise<ClassSubjectItem
         subjectCode: subjects.code,
         subjectName: subjects.name,
         subjectDepartment: subjects.department,
+        subjectColor: subjects.color,
+        subjectDisciplineColor: subjects.disciplineColor,
+        subjectSeriesGroup: subjects.seriesGroup,
         subjectIsActive: subjects.isActive,
         teacherEmployeeCode: teachers.employeeCode,
         teacherFirstName: teachers.firstName,
@@ -286,6 +323,10 @@ export async function findClassSubjectById(id: number): Promise<ClassSubjectItem
       subjectCode: r.subjectCode,
       subjectName: r.subjectName,
       subjectDepartment: r.subjectDepartment,
+      subjectColor: r.subjectColor || defaultColorForDepartment(r.subjectDepartment),
+      subjectDisciplineColor: r.subjectDisciplineColor || defaultColorForDepartment(r.subjectDepartment),
+      subjectSeriesGroup: r.subjectSeriesGroup || 'GENERAL',
+      displayOrder: r.cs.displayOrder ?? 100,
       subjectIsActive: r.subjectIsActive,
       teacherId: r.cs.teacherId,
       teacherEmployeeCode: r.teacherEmployeeCode ?? null,

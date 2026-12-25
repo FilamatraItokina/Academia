@@ -3,6 +3,10 @@ export interface SubjectItem {
   code: string;
   name: string;
   department: string;
+  color: string;
+  disciplineColor: string;
+  displayOrder: number;
+  seriesGroup: string;
   defaultCoefficient: number;
   description: string;
   isActive: boolean;
@@ -19,6 +23,10 @@ export interface ClassSubjectItem {
   subjectCode: string;
   subjectName: string;
   subjectDepartment: string;
+  subjectColor?: string;
+  subjectDisciplineColor?: string;
+  subjectSeriesGroup?: string;
+  displayOrder?: number;
   subjectIsActive: boolean;
   teacherId: number | null;
   teacherEmployeeCode: string | null;
