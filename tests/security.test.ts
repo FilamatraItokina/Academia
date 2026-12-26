@@ -140,8 +140,7 @@ describe('Security Hardening & Access Control', () => {
     expect(() => assertStaffGradesAnalyticsRole(['TEACHER'])).toThrow(ForbiddenError);
     expect(() => assertStaffGradesAnalyticsRole(['STUDENT'])).toThrow(ForbiddenError);
     expect(() => assertStaffGradesAnalyticsRole(['PARENT'])).toThrow(ForbiddenError);
-    expect(isPrivilegedGradeStaffRole(['SECRETARY'], true)).toBe(true);
-    expect(isPrivilegedGradeStaffRole(['SECRETARY'], false)).toBe(false);
+    expect(isPrivilegedGradeStaffRole(['SECRETARY'])).toBe(true);
     expect(isPrivilegedGradeStaffRole(['TEACHER'])).toBe(false);
   });
 

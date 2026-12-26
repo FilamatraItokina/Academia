@@ -14,10 +14,10 @@ import {
 } from '../src/server/modules/grades/grade.service.ts';
 
 describe('Phase 2 Module 8 — Évaluations, Notes & Moyennes', () => {
-  it('allows secretaries to read grades without granting grade-write privileges', () => {
-    expect(isPrivilegedGradeStaffRole(['SECRETARY'], true)).toBe(true);
-    expect(isPrivilegedGradeStaffRole(['SECRETARY'], false)).toBe(false);
+  it('allows secretaries to access grade services in every deployment mode', () => {
+    expect(isPrivilegedGradeStaffRole(['SECRETARY'])).toBe(true);
     expect(isPrivilegedGradeStaffRole(['PRINCIPAL'])).toBe(true);
+    expect(isPrivilegedGradeStaffRole(['TEACHER'])).toBe(false);
   });
 
   it('validates assessment creation and bulk scores schema', () => {
@@ -140,4 +140,3 @@ describe('Phase 2 Module 8 — Évaluations, Notes & Moyennes', () => {
     expect(analytics.summary.overallPassRatePct).toBe(50);
   });
 });
-

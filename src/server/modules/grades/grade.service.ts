@@ -41,7 +41,7 @@ interface ActorContext {
   ipAddress?: string;
 }
 
-const ADMIN_OR_DIRECTION = new Set(['ADMIN', 'PRINCIPAL']);
+const PRIVILEGED_GRADE_STAFF = new Set(['ADMIN', 'PRINCIPAL', 'SECRETARY']);
 const STAFF_ANALYTICS_ROLES = new Set([
   'ADMIN',
   'PRINCIPAL',
@@ -49,14 +49,8 @@ const STAFF_ANALYTICS_ROLES = new Set([
   'SUPERVISOR',
 ]);
 
-export function isPrivilegedGradeStaffRole(
-  roleCodes: string[],
-  localSinglePcMode = false
-): boolean {
-  return (
-    roleCodes.some((code) => ADMIN_OR_DIRECTION.has(code)) ||
-    (localSinglePcMode && roleCodes.includes('SECRETARY'))
-  );
+export function isPrivilegedGradeStaffRole(roleCodes: string[]): boolean {
+  return roleCodes.some((code) => PRIVILEGED_GRADE_STAFF.has(code));
 }
 
 export function assertCanViewClassTermSummary(params: {
@@ -1120,4 +1114,3 @@ export async function deleteAssessmentGroup(
     ipAddress: actor.ipAddress,
   });
 }
-
