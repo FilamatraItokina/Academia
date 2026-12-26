@@ -23,4 +23,6 @@ contextBridge.exposeInMainWorld('academiaDesktop', {
   setWindowBranding: (branding) => ipcRenderer.invoke('desktop:set-branding', branding),
   saveBinaryFile: (defaultFileName, bytes) =>
     ipcRenderer.invoke('desktop:save-binary-file', { defaultFileName, bytes }),
+  openPdfPreview: (defaultFileName, bytes) =>
+    ipcRenderer.invoke('desktop:open-pdf-preview', { defaultFileName, bytes }),
 });
