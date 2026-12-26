@@ -68,7 +68,7 @@ export function SettingsPage() {
   const canManage = hasPermission('settings:manage');
   const inDesktop = isDesktop();
 
-  const [activeTab, setActiveTab] = useState<'general' | 'archives' | 'sync' | 'openapi'>('general');
+  const [activeTab, setActiveTab] = useState<'general' | 'pedagogical' | 'archives' | 'sync' | 'openapi'>('general');
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [backingUp, setBackingUp] = useState(false);
   const [desktopInfo, setDesktopInfo] = useState<DesktopInfo | null>(null);
@@ -220,6 +220,17 @@ export function SettingsPage() {
               }`}
             >
               Général
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('pedagogical')}
+              className={`px-3 py-1.5 min-h-[36px] text-xs font-medium rounded transition-colors whitespace-nowrap cursor-pointer ${
+                activeTab === 'pedagogical'
+                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+              }`}
+            >
+              Configuration pédagogique
             </button>
             <button
               type="button"
@@ -478,9 +489,21 @@ export function SettingsPage() {
         )}
 
         {activeTab === 'general' && !settingsQuery.isLoading && !settingsQuery.isError && (
+          <ResultSnapshotsPanel canManage={canManage} />
+        )}
+
+        {activeTab === 'pedagogical' && (
           <div className="space-y-4">
+            <div className="rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-700/80 dark:bg-slate-900 sm:p-6">
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                Organisation pédagogique
+              </h2>
+              <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
+                Gérez les filières du cycle technique utilisées lors de la configuration des niveaux et des classes.
+                Les niveaux et les séries se configurent dans le module Classes.
+              </p>
+            </div>
             <TechnicalCategoriesPanel canManage={canManage} />
-            <ResultSnapshotsPanel canManage={canManage} />
           </div>
         )}
 
