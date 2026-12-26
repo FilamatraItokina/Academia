@@ -71,6 +71,7 @@ describe('Phases 6, 7 & 8 — LAN/TLS Preflight, Sensitive Data Protection & Enc
         lastName: 'Compta',
         roleCodes: ['ACCOUNTANT'],
         localPassword: 'ComptaVaultPassword#2026',
+        confirmLocalPassword: 'ComptaVaultPassword#2026',
       }),
     });
     expect(accRes.status).toBe(201);
@@ -84,6 +85,7 @@ describe('Phases 6, 7 & 8 — LAN/TLS Preflight, Sensitive Data Protection & Enc
         lastName: 'Surv',
         roleCodes: ['SUPERVISOR'],
         localPassword: 'SurvVaultPassword#2026',
+        confirmLocalPassword: 'SurvVaultPassword#2026',
       }),
     });
     expect(supRes.status).toBe(201);

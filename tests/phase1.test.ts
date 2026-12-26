@@ -54,6 +54,8 @@ describe('Phase 1 — RBAC & Fondations techniques', () => {
       lastName: 'Dupont',
       roleCodes: ['SECRETARY'],
       isActive: true,
+      localPassword: 'SecretaryPassword#2026',
+      confirmLocalPassword: 'SecretaryPassword#2026',
     });
     expect(valid.success).toBe(true);
     if (valid.success) {

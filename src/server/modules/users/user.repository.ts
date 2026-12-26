@@ -185,6 +185,7 @@ export async function createUserWithRoles(input: {
   phone?: string | null;
   isActive: boolean;
   roleIds: number[];
+  passwordHash: string;
 }): Promise<UserWithRoles> {
   try {
     const createdId = await db.transaction(async (tx) => {
@@ -206,6 +207,10 @@ export async function createUserWithRoles(input: {
           roleId,
         }))
       );
+      await tx.insert(localCredentials).values({
+        userId: newUser.id,
+        passwordHash: input.passwordHash,
+      });
       return newUser.id;
     });
 
