@@ -88,48 +88,54 @@ function getDepartmentPalette(department: string): {
   card: string;
   accent: string;
   codeText: string;
+  typeBadge: string;
 } {
   const norm = department.toLowerCase();
-  if (norm.includes('science') && !norm.includes('humaine')) {
-    return {
-      card: 'bg-indigo-50/90 dark:bg-indigo-950/55 border-indigo-200/80 dark:border-indigo-800/70 hover:border-indigo-400 dark:hover:border-indigo-600',
-      accent: 'bg-indigo-600 dark:bg-indigo-400',
-      codeText: 'text-indigo-700 dark:text-indigo-300',
-    };
-  }
-  if (norm.includes('lettre') || norm.includes('langue')) {
-    return {
-      card: 'bg-emerald-50/90 dark:bg-emerald-950/50 border-emerald-200/80 dark:border-emerald-800/70 hover:border-emerald-400 dark:hover:border-emerald-600',
-      accent: 'bg-emerald-600 dark:bg-emerald-400',
-      codeText: 'text-emerald-700 dark:text-emerald-300',
-    };
-  }
-  if (norm.includes('humaine') || norm.includes('histoire') || norm.includes('philo')) {
-    return {
-      card: 'bg-amber-50/90 dark:bg-amber-950/45 border-amber-200/80 dark:border-amber-800/70 hover:border-amber-400 dark:hover:border-amber-600',
-      accent: 'bg-amber-600 dark:bg-amber-400',
-      codeText: 'text-amber-700 dark:text-amber-300',
-    };
-  }
-  if (norm.includes('art') || norm.includes('sport') || norm.includes('eps')) {
-    return {
-      card: 'bg-rose-50/90 dark:bg-rose-950/45 border-rose-200/80 dark:border-rose-800/70 hover:border-rose-400 dark:hover:border-rose-600',
-      accent: 'bg-rose-600 dark:bg-rose-400',
-      codeText: 'text-rose-700 dark:text-rose-300',
-    };
-  }
-  if (norm.includes('tech') || norm.includes('info')) {
-    return {
-      card: 'bg-sky-50/90 dark:bg-sky-950/50 border-sky-200/80 dark:border-sky-800/70 hover:border-sky-400 dark:hover:border-sky-600',
-      accent: 'bg-sky-600 dark:bg-sky-400',
-      codeText: 'text-sky-700 dark:text-sky-300',
-    };
-  }
+  if (norm.includes('science') && !norm.includes('humaine')) return {
+    card: 'bg-white dark:bg-slate-900/90 border-indigo-200/80 dark:border-indigo-900/80 hover:border-indigo-400 dark:hover:border-indigo-600',
+    accent: 'bg-indigo-600 dark:bg-indigo-400',
+    codeText: 'text-indigo-700 dark:text-indigo-300',
+    typeBadge: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300',
+  };
+  if (norm.includes('lettre') || norm.includes('langue')) return {
+    card: 'bg-white dark:bg-slate-900/90 border-emerald-200/80 dark:border-emerald-900/80 hover:border-emerald-400 dark:hover:border-emerald-600',
+    accent: 'bg-emerald-600 dark:bg-emerald-400',
+    codeText: 'text-emerald-700 dark:text-emerald-300',
+    typeBadge: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300',
+  };
+  if (norm.includes('humaine') || norm.includes('histoire') || norm.includes('philo')) return {
+    card: 'bg-white dark:bg-slate-900/90 border-amber-200/80 dark:border-amber-900/80 hover:border-amber-400 dark:hover:border-amber-600',
+    accent: 'bg-amber-600 dark:bg-amber-400',
+    codeText: 'text-amber-700 dark:text-amber-300',
+    typeBadge: 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300',
+  };
+  if (norm.includes('art') || norm.includes('sport') || norm.includes('eps')) return {
+    card: 'bg-white dark:bg-slate-900/90 border-rose-200/80 dark:border-rose-900/80 hover:border-rose-400 dark:hover:border-rose-600',
+    accent: 'bg-rose-600 dark:bg-rose-400',
+    codeText: 'text-rose-700 dark:text-rose-300',
+    typeBadge: 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300',
+  };
+  if (norm.includes('tech') || norm.includes('info')) return {
+    card: 'bg-white dark:bg-slate-900/90 border-sky-200/80 dark:border-sky-900/80 hover:border-sky-400 dark:hover:border-sky-600',
+    accent: 'bg-sky-600 dark:bg-sky-400',
+    codeText: 'text-sky-700 dark:text-sky-300',
+    typeBadge: 'bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300',
+  };
   return {
-    card: 'bg-slate-50/95 dark:bg-slate-900/80 border-slate-200 dark:border-slate-700/80 hover:border-slate-400 dark:hover:border-slate-500',
+    card: 'bg-white dark:bg-slate-900/90 border-slate-200 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-500',
     accent: 'bg-slate-600 dark:bg-slate-400',
     codeText: 'text-slate-700 dark:text-slate-300',
+    typeBadge: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
   };
+}
+
+function getSlotTypeBadge(slotType: SlotType): string {
+  switch (slotType) {
+    case 'LAB': return 'bg-cyan-100 text-cyan-800 dark:bg-cyan-950 dark:text-cyan-200';
+    case 'TUTORIAL': return 'bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-200';
+    case 'EXAM_PREP': return 'bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-200';
+    default: return 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300';
+  }
 }
 
 export function TimetablePage() {
@@ -261,27 +267,27 @@ function WeeklyScheduleGrid({
                   type="button"
                   onClick={() => onSelectSlot?.(slot)}
                   style={slot.subjectColor ? { borderLeftWidth: 4, borderLeftColor: slot.subjectColor } : undefined}
-                  className={`w-full text-left rounded-xl border p-3.5 transition-all cursor-pointer ${palette.card}`}
+                  className={`group w-full overflow-hidden rounded-2xl border p-4 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-950 cursor-pointer ${palette.card}`}
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className={`w-1.5 h-4 rounded-full shrink-0 ${palette.accent}`} />
-                      <span className="font-mono text-xs font-semibold tabular-nums text-slate-900 dark:text-slate-100">
-                        {slot.startTime} – {slot.endTime}
-                      </span>
-                      <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                        • {SLOT_TYPE_LABELS[slot.slotType]}
-                      </span>
-                    </div>
-                    <span className={`text-[11px] font-mono font-bold shrink-0 ${palette.codeText}`}>
-                      {slot.subjectCode}
+                  <div className="flex items-center justify-between gap-3">
+                    <span className={`inline-flex items-center rounded-md px-2 py-1 text-[10px] font-bold uppercase tracking-wide ${getSlotTypeBadge(slot.slotType)}`}>
+                      {SLOT_TYPE_LABELS[slot.slotType]}
+                    </span>
+                    <span className="font-mono text-xs font-semibold tabular-nums text-slate-500 dark:text-slate-400">
+                      {slot.startTime} – {slot.endTime}
                     </span>
                   </div>
-
-                  <p className="mt-1.5 text-sm font-semibold text-slate-900 dark:text-white">
-                    {slot.subjectName}
-                  </p>
-
+                  <div className="mt-3 flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-base font-bold leading-snug tracking-tight text-slate-950 dark:text-white">
+                        {slot.subjectName}
+                      </p>
+                      <p className={`mt-1 text-[11px] font-mono font-bold tracking-wide ${palette.codeText}`}>
+                        {slot.subjectCode}
+                      </p>
+                    </div>
+                    <span className={`mt-1 h-2.5 w-2.5 shrink-0 rounded-full ${palette.accent}`} />
+                  </div>
                   <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600 dark:text-slate-300">
                     {perspective !== 'class' && (
                       <span className="inline-flex items-center gap-1">
@@ -420,6 +426,7 @@ function WeeklyScheduleGrid({
                         e.stopPropagation();
                         onSelectSlot?.(slot);
                       }}
+                      title={`${slot.subjectName} · ${SLOT_TYPE_LABELS[slot.slotType]} · ${slot.startTime}–${slot.endTime}`}
                       style={{
                         top: `${topPx}px`,
                         height: `${heightPx}px`,
@@ -427,36 +434,42 @@ function WeeklyScheduleGrid({
                           ? { borderLeftWidth: 4, borderLeftColor: slot.subjectColor }
                           : {}),
                       }}
-                      className={`absolute left-1 right-1 rounded-xl border px-2 py-1.5 text-left transition-all overflow-hidden flex flex-col justify-between shadow-[0_1px_2px_rgba(15,23,42,0.04)] z-10 cursor-pointer ${palette.card}`}
+                      className={`group absolute left-1 right-1 z-10 flex cursor-pointer flex-col justify-between overflow-hidden rounded-xl border bg-white px-2.5 py-2 text-left shadow-sm transition-all hover:z-20 hover:-translate-y-px hover:shadow-md focus-visible:z-20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:bg-slate-900 ${palette.card}`}
                     >
                       <div className="min-w-0">
-                        <div className="flex items-center justify-between gap-1">
-                          <span className="font-mono text-[10px] font-semibold tabular-nums text-slate-600 dark:text-slate-300 truncate">
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span className="truncate font-mono text-[10px] font-semibold tabular-nums text-slate-500 dark:text-slate-400">
                             {slot.startTime}–{slot.endTime}
                           </span>
-                          <span className={`text-[10px] font-mono font-bold shrink-0 ${palette.codeText}`}>
-                            {slot.subjectCode}
-                          </span>
+                          {isCompact ? (
+                            <span className={`shrink-0 font-mono text-[9px] font-bold ${palette.codeText}`}>
+                              {slot.subjectCode}
+                            </span>
+                          ) : (
+                            <span className={`shrink-0 rounded px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide ${getSlotTypeBadge(slot.slotType)}`}>
+                              {slot.slotType === 'COURSE' ? 'Cours' : slot.slotType === 'EXAM_PREP' ? 'Révision' : SLOT_TYPE_LABELS[slot.slotType]}
+                            </span>
+                          )}
                         </div>
-                        <p className="text-[12px] font-semibold text-slate-900 dark:text-white leading-tight truncate mt-0.5">
+                        <p className="mt-1 truncate text-[12px] font-bold leading-tight tracking-tight text-slate-950 dark:text-white" title={slot.subjectName}>
                           {slot.subjectName}
                         </p>
                       </div>
-
                       {!isCompact && (
-                        <div className="flex items-center justify-between gap-1 text-[10.5px] text-slate-600 dark:text-slate-300 truncate">
-                          <span className="truncate">
+                        <div className="flex min-w-0 items-center justify-between gap-1 border-t border-slate-100 pt-1 dark:border-slate-800">
+                          <span className="min-w-0 truncate text-[10px] font-medium text-slate-600 dark:text-slate-300">
                             {perspective === 'teacher'
                               ? slot.className
                               : perspective === 'classroom'
                               ? `${slot.className}${slot.teacherFullName ? ` · ${slot.teacherFullName}` : ''}`
                               : slot.teacherFullName ?? 'Prof. à affecter'}
                           </span>
-                          {perspective !== 'classroom' && slot.effectiveClassroomCode && (
-                            <span className="font-mono text-[10px] text-slate-500 dark:text-slate-400 shrink-0">
-                              {slot.effectiveClassroomCode}
-                            </span>
-                          )}
+                          <span className={`shrink-0 font-mono text-[9px] font-bold ${palette.codeText}`}>
+                            {slot.subjectCode}
+                            {perspective !== 'classroom' && slot.effectiveClassroomCode
+                              ? ` · ${slot.effectiveClassroomCode}`
+                              : ''}
+                          </span>
                         </div>
                       )}
                     </button>
