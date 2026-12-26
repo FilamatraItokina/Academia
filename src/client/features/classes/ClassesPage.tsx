@@ -1869,15 +1869,20 @@ export function ClassesPage() {
               ) : rosterQuery.data && rosterQuery.data.students.length > 0 ? (
                 <div className="border border-slate-200 dark:border-slate-700/80 rounded-md overflow-hidden">
                   <ul className="sm:hidden divide-y divide-slate-100 dark:divide-slate-800">
-                    {rosterQuery.data.students.map((st) => (
+                    {rosterQuery.data.students.map((st, idx) => (
                       <li key={st.enrollmentId} className="p-3 flex items-center justify-between gap-2 text-xs">
-                        <div className="min-w-0">
-                          <p className="font-semibold text-slate-900 dark:text-slate-100 truncate">
-                            {st.lastName} {st.firstName}
-                          </p>
-                          <p className="font-mono text-slate-500 dark:text-slate-400 tabular-nums">
-                            {st.matricule} · {st.dateOfBirth}
-                          </p>
+                        <div className="min-w-0 flex items-start gap-2">
+                          <span className="font-mono font-semibold text-slate-500 dark:text-slate-400 tabular-nums shrink-0 w-6">
+                            {st.classOrderNumber ?? idx + 1}.
+                          </span>
+                          <div className="min-w-0">
+                            <p className="font-semibold text-slate-900 dark:text-slate-100 truncate">
+                              {st.lastName} {st.firstName}
+                            </p>
+                            <p className="font-mono text-slate-500 dark:text-slate-400 tabular-nums">
+                              {st.matricule} · {st.dateOfBirth}
+                            </p>
+                          </div>
                         </div>
                         <span className="font-medium text-emerald-700 dark:text-emerald-400 shrink-0">
                           {st.status === 'ACTIVE' ? 'Inscrit' : st.status}
@@ -1889,6 +1894,7 @@ export function ClassesPage() {
                   <table className="hidden sm:table w-full text-left border-collapse">
                     <thead>
                       <tr className="border-b border-slate-200 dark:border-slate-700/80 bg-slate-50 dark:bg-slate-800/60 text-xs font-medium text-slate-600 dark:text-slate-400">
+                        <th className="py-2.5 px-3 w-12">N°</th>
                         <th className="py-2.5 px-3">Matricule</th>
                         <th className="py-2.5 px-3">Élève</th>
                         <th className="py-2.5 px-3">Genre</th>
@@ -1897,8 +1903,11 @@ export function ClassesPage() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
-                      {rosterQuery.data.students.map((st) => (
+                      {rosterQuery.data.students.map((st, idx) => (
                         <tr key={st.enrollmentId} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/60">
+                          <td className="py-2.5 px-3 font-mono text-xs font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
+                            {st.classOrderNumber ?? idx + 1}
+                          </td>
                           <td className="py-2.5 px-3 font-mono text-xs font-medium text-slate-700 dark:text-slate-300">
                             {st.matricule}
                           </td>

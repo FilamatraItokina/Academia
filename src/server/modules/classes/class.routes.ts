@@ -6,6 +6,7 @@ import { technicalCategories } from '../../../db/schema.ts';
 import { assertClassInScope, resolveUserAccessScope } from '../../middleware/accessScope.ts';
 import { requireAuth, requirePermission } from '../../middleware/auth.ts';
 import { ConflictError, NotFoundError, ValidationError } from '../../shared/errors.ts';
+import { sortAndNumberClassStudents } from '../students/student.order.ts';
 import { findStudentsInClass } from '../students/student.repository.ts';
 import {
   createClassSchema,
@@ -490,12 +491,8 @@ classesRouter.get(
         service.getClassById(id),
         findStudentsInClass(id),
       ]);
-      // Alphabetical numbering within class roster
-      const sorted = [...students]
-        .sort((a, b) =>
-          `${a.lastName} ${a.firstName}`.localeCompare(`${b.lastName} ${b.firstName}`, 'fr')
-        )
-        .map((s, idx) => ({ ...s, classOrderNumber: idx + 1 }));
+      // Deterministic alphabetical numbering within class roster (with homonym tie-breaking)
+      const sorted = sortAndNumberClassStudents(students);
       res.json({
         classInfo,
         students: sorted,

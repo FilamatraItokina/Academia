@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { Router } from 'express';
 import { db } from '../../../db/index.ts';
-import { guardians, studentGuardians, students } from '../../../db/schema.ts';
+import { students } from '../../../db/schema.ts';
 import {
   assertClassInScope,
   assertStudentInScope,
@@ -153,49 +153,10 @@ studentsRouter.post(
         ipAddress: req.ip,
       });
 
-      // Atomically link/create inline guardians synced with Organisation > Parents & Tuteurs
-      if (parsed.data.guardians && parsed.data.guardians.length > 0) {
-        for (const g of parsed.data.guardians) {
-          let guardianId = g.existingGuardianId ?? null;
-          if (!guardianId && g.firstName && g.lastName && g.phone) {
-            const [inserted] = await db
-              .insert(guardians)
-              .values({
-                firstName: g.firstName,
-                lastName: g.lastName,
-                phone: g.phone,
-                email: g.email ?? '',
-                address: g.address ?? '',
-                profession: g.profession ?? '',
-              })
-              .returning({ id: guardians.id });
-            guardianId = inserted.id;
-          }
-          if (guardianId) {
-            await db
-              .insert(studentGuardians)
-              .values({
-                studentId: created.id,
-                guardianId,
-                relationship: g.relationship,
-                isPrimaryContact: g.isPrimaryContact,
-                hasLegalCustody: g.hasLegalCustody,
-                canPickup: g.canPickup,
-              })
-              .onConflictDoNothing();
-          }
-        }
-      }
-
-      const refreshed =
-        parsed.data.guardians && parsed.data.guardians.length > 0
-          ? await service.getStudentDossier(created.id)
-          : created;
-
       res.status(201).json(
         hasPermission(req.currentUser!, 'students:medical_read')
-          ? refreshed
-          : { ...refreshed, medicalNotes: '' }
+          ? created
+          : { ...created, medicalNotes: '' }
       );
     } catch (error) {
       next(error);

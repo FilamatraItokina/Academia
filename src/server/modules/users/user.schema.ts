@@ -23,16 +23,13 @@ export const createUserSchema = z
     localPassword: z
       .string()
       .min(10, 'Le mot de passe doit contenir au moins 10 caractères.')
-      .max(128),
+      .max(128, 'Le mot de passe ne doit pas dépasser 128 caractères.'),
     confirmLocalPassword: z.string().min(1, 'La confirmation du mot de passe est requise.'),
   })
-  .refine(
-    (d) => d.confirmLocalPassword === d.localPassword,
-    {
-      message: 'La confirmation du mot de passe ne correspond pas.',
-      path: ['confirmLocalPassword'],
-    }
-  );
+  .refine((d) => d.confirmLocalPassword === d.localPassword, {
+    message: 'La confirmation du mot de passe ne correspond pas.',
+    path: ['confirmLocalPassword'],
+  });
 
 export const updateUserSchema = z.object({
   firstName: z.string().trim().min(1).max(80).optional(),
@@ -42,12 +39,21 @@ export const updateUserSchema = z.object({
   roleCodes: z.array(z.string().trim().min(1)).min(1).optional(),
 });
 
-export const setUserLocalPasswordSchema = z.object({
-  password: z
-    .string()
-    .min(10, 'Le mot de passe doit contenir au moins 10 caractères.')
-    .max(128, 'Le mot de passe ne doit pas dépasser 128 caractères.'),
-});
+export const setUserLocalPasswordSchema = z
+  .object({
+    password: z
+      .string()
+      .min(10, 'Le mot de passe doit contenir au moins 10 caractères.')
+      .max(128, 'Le mot de passe ne doit pas dépasser 128 caractères.'),
+    confirmPassword: z.string().optional(),
+  })
+  .refine(
+    (d) => d.confirmPassword === undefined || d.confirmPassword === d.password,
+    {
+      message: 'La confirmation du mot de passe ne correspond pas.',
+      path: ['confirmPassword'],
+    }
+  );
 
 export const updateRolePermissionsSchema = z.object({
   permissionCodes: z.array(z.string().trim().min(1)),

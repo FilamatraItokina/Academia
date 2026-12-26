@@ -143,6 +143,12 @@ export async function createGuardianTransaction(
 
       const guardian = inserted[0];
       if (input.initialStudentLink) {
+        if (input.initialStudentLink.isPrimaryContact) {
+          await tx
+            .update(studentGuardians)
+            .set({ isPrimaryContact: false })
+            .where(eq(studentGuardians.studentId, input.initialStudentLink.studentId));
+        }
         await tx.insert(studentGuardians).values({
           guardianId: guardian.id,
           studentId: input.initialStudentLink.studentId,
@@ -187,25 +193,33 @@ export async function upsertStudentGuardianLink(
   input: LinkStudentInput
 ): Promise<GuardianItem> {
   try {
-    await db
-      .insert(studentGuardians)
-      .values({
-        guardianId,
-        studentId: input.studentId,
-        relationship: input.relationship,
-        isPrimaryContact: input.isPrimaryContact,
-        hasLegalCustody: input.hasLegalCustody,
-        canPickup: input.canPickup,
-      })
-      .onConflictDoUpdate({
-        target: [studentGuardians.studentId, studentGuardians.guardianId],
-        set: {
+    await db.transaction(async (tx) => {
+      if (input.isPrimaryContact) {
+        await tx
+          .update(studentGuardians)
+          .set({ isPrimaryContact: false })
+          .where(eq(studentGuardians.studentId, input.studentId));
+      }
+      await tx
+        .insert(studentGuardians)
+        .values({
+          guardianId,
+          studentId: input.studentId,
           relationship: input.relationship,
           isPrimaryContact: input.isPrimaryContact,
           hasLegalCustody: input.hasLegalCustody,
           canPickup: input.canPickup,
-        },
-      });
+        })
+        .onConflictDoUpdate({
+          target: [studentGuardians.studentId, studentGuardians.guardianId],
+          set: {
+            relationship: input.relationship,
+            isPrimaryContact: input.isPrimaryContact,
+            hasLegalCustody: input.hasLegalCustody,
+            canPickup: input.canPickup,
+          },
+        });
+    });
 
     const updated = await findGuardianById(guardianId);
     if (!updated) throw new Error('Parent introuvable.');

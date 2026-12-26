@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { AppLayout } from '../../components/layout/AppLayout.tsx';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { useTheme } from '../../context/ThemeContext.tsx';
-import { apiFetch, ApiClientError } from '../../services/apiClient.ts';
+import { apiFetch, ApiClientError, persistSessionToken } from '../../services/apiClient.ts';
 import type { UserProfile } from '../../types/api.ts';
 
 const profileSchema = z.object({
@@ -19,7 +19,7 @@ const profileSchema = z.object({
 type ProfileFormValues = z.infer<typeof profileSchema>;
 
 export function ProfilePage() {
-  const { profile, refreshProfile, authMode } = useAuth();
+  const { profile, refreshProfile } = useAuth();
   const { theme, setTheme } = useTheme();
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [currentPassword, setCurrentPassword] = useState('');
@@ -69,18 +69,21 @@ export function ProfilePage() {
 
   const passwordMutation = useMutation({
     mutationFn: () =>
-      apiFetch<void>('/auth/local-password', {
+      apiFetch<{ token: string; user: UserProfile }>('/auth/change-password', {
         method: 'POST',
         body: JSON.stringify({
-          currentPassword: currentPassword || undefined,
+          currentPassword,
           newPassword,
         }),
       }),
-    onSuccess: () => {
+    onSuccess: async (res) => {
+      if (res?.token) {
+        await persistSessionToken(res.token);
+      }
       setCurrentPassword('');
       setNewPassword('');
       setConfirmNewPassword('');
-      setFeedback({ type: 'success', text: 'Mot de passe local mis à jour avec succès.' });
+      setFeedback({ type: 'success', text: 'Mot de passe mis à jour avec succès.' });
     },
     onError: (err) => {
       setFeedback({
@@ -92,6 +95,10 @@ export function ProfilePage() {
 
   const handlePasswordSubmit = (e: FormEvent) => {
     e.preventDefault();
+    if (!currentPassword) {
+      setFeedback({ type: 'error', text: 'Le mot de passe actuel est requis.' });
+      return;
+    }
     if (newPassword.length < 10) {
       setFeedback({ type: 'error', text: 'Le nouveau mot de passe doit contenir au moins 10 caractères.' });
       return;
@@ -224,71 +231,73 @@ export function ProfilePage() {
           </div>
         </div>
 
-        {authMode.localSinglePcMode && (
-          <form
-            onSubmit={handlePasswordSubmit}
-            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 sm:p-6 space-y-4"
-          >
-            <div className="flex items-center gap-2">
-              <KeyRound className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-                Mot de passe local du logiciel
-              </h2>
+        <form
+          onSubmit={handlePasswordSubmit}
+          className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 sm:p-6 space-y-4"
+        >
+          <div className="flex items-center gap-2">
+            <KeyRound className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+              Mot de passe du compte
+            </h2>
+          </div>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Modifiez le mot de passe utilisé pour vous connecter à Academia.
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                Mot de passe actuel
+              </label>
+              <input
+                type="password"
+                required
+                autoComplete="current-password"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Modifiez le mot de passe utilisé pour vous connecter hors ligne sur ce poste.
-            </p>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div>
-                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  Mot de passe actuel
-                </label>
-                <input
-                  type="password"
-                  value={currentPassword}
-                  onChange={(e) => setCurrentPassword(e.target.value)}
-                  className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  Nouveau mot de passe (10+ car.)
-                </label>
-                <input
-                  type="password"
-                  required
-                  minLength={10}
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  Confirmer
-                </label>
-                <input
-                  type="password"
-                  required
-                  minLength={10}
-                  value={confirmNewPassword}
-                  onChange={(e) => setConfirmNewPassword(e.target.value)}
-                  className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                />
-              </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                Nouveau mot de passe (10+ car.)
+              </label>
+              <input
+                type="password"
+                required
+                autoComplete="new-password"
+                minLength={10}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
             </div>
-            <div className="flex justify-end">
-              <button
-                type="submit"
-                disabled={passwordMutation.isPending}
-                className="inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md cursor-pointer disabled:opacity-60"
-              >
-                <KeyRound className="w-4 h-4 shrink-0" />
-                {passwordMutation.isPending ? 'Mise à jour...' : 'Mettre à jour le mot de passe'}
-              </button>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                Confirmer
+              </label>
+              <input
+                type="password"
+                required
+                autoComplete="new-password"
+                minLength={10}
+                value={confirmNewPassword}
+                onChange={(e) => setConfirmNewPassword(e.target.value)}
+                className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
             </div>
-          </form>
-        )}
+          </div>
+          <div className="flex justify-end">
+            <button
+              type="submit"
+              disabled={passwordMutation.isPending}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md cursor-pointer disabled:opacity-60"
+            >
+              <KeyRound className="w-4 h-4 shrink-0" />
+              {passwordMutation.isPending ? 'Mise à jour...' : 'Mettre à jour le mot de passe'}
+            </button>
+          </div>
+        </form>
 
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 sm:p-6">
           <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">Rôles & Permissions actives</h2>

@@ -208,7 +208,10 @@ export interface StudentGuardianSummary {
   firstName: string;
   lastName: string;
   phone: string;
+  secondaryPhone?: string;
   email: string;
+  address?: string;
+  profession?: string;
   relationship: 'FATHER' | 'MOTHER' | 'LEGAL_GUARDIAN' | 'OTHER';
   isPrimaryContact: boolean;
   hasLegalCustody: boolean;

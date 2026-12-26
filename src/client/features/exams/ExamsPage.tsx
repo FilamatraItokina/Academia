@@ -198,17 +198,17 @@ export function ExamsPage() {
 
   const levelsQuery = useQuery({
     queryKey: ['levels'],
-    queryFn: () => apiFetch<LevelItem[]>('/classes/levels'),
+    queryFn: () => apiFetch<{ items: LevelItem[] }>('/classes/levels'),
   });
 
   const subjectsQuery = useQuery({
     queryKey: ['subjects-all'],
-    queryFn: () => apiFetch<SubjectItem[]>('/subjects'),
+    queryFn: () => apiFetch<{ items: SubjectItem[] }>('/subjects'),
   });
 
   const roomsQuery = useQuery({
     queryKey: ['classrooms'],
-    queryFn: () => apiFetch<ClassroomItem[]>('/classes/classrooms'),
+    queryFn: () => apiFetch<{ items: ClassroomItem[] }>('/classes/classrooms'),
   });
 
   const teachersQuery = useQuery({
@@ -955,7 +955,7 @@ export function ExamsPage() {
               <span className="text-xs font-medium">Niveau (optionnel)</span>
               <select value={sessionLevelId} onChange={(e) => setSessionLevelId(e.target.value)} className={INPUT_CLS}>
                 <option value="">Tous les niveaux</option>
-                {(levelsQuery.data ?? []).map((l) => (
+                {(levelsQuery.data?.items ?? []).map((l) => (
                   <option key={l.id} value={l.id}>{l.name}</option>
                 ))}
               </select>
@@ -1000,7 +1000,7 @@ export function ExamsPage() {
               <span className="text-xs font-medium">Matière *</span>
               <select required value={paperSubjectId} onChange={(e) => setPaperSubjectId(e.target.value)} className={INPUT_CLS}>
                 <option value="">Choisir…</option>
-                {(subjectsQuery.data ?? []).map((s) => (
+                {(subjectsQuery.data?.items ?? []).map((s) => (
                   <option key={s.id} value={s.id}>{s.name} ({s.code})</option>
                 ))}
               </select>
@@ -1009,7 +1009,7 @@ export function ExamsPage() {
               <span className="text-xs font-medium">Salle</span>
               <select value={paperRoomId} onChange={(e) => setPaperRoomId(e.target.value)} className={INPUT_CLS}>
                 <option value="">Non définie</option>
-                {(roomsQuery.data ?? []).map((r) => (
+                {(roomsQuery.data?.items ?? []).map((r) => (
                   <option key={r.id} value={r.id}>{r.name} ({r.capacity} places)</option>
                 ))}
               </select>

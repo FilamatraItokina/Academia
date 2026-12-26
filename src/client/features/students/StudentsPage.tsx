@@ -20,6 +20,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { z } from 'zod';
 import { AppLayout } from '../../components/layout/AppLayout.tsx';
 import { DetailDrawer } from '../../components/ui/DetailDrawer.tsx';
+import { StudentGuardiansSection } from './StudentGuardiansSection.tsx';
 import {
   ConfirmModal,
   EmptyState,
@@ -82,6 +83,35 @@ const RELATIONSHIP_LABELS: Record<string, string> = {
   LEGAL_GUARDIAN: 'Tuteur légal',
   OTHER: 'Autre responsable',
 };
+
+interface DraftGuardianInput {
+  key: string;
+  firstName: string;
+  lastName: string;
+  phone: string;
+  email: string;
+  address: string;
+  profession: string;
+  relationship: 'FATHER' | 'MOTHER' | 'LEGAL_GUARDIAN' | 'OTHER';
+  isPrimaryContact: boolean;
+}
+
+function createDraftGuardian(
+  relationship: DraftGuardianInput['relationship'] = 'FATHER',
+  isPrimaryContact = false
+): DraftGuardianInput {
+  return {
+    key: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    firstName: '',
+    lastName: '',
+    phone: '',
+    email: '',
+    address: '',
+    profession: '',
+    relationship,
+    isPrimaryContact,
+  };
+}
 
 const SAMPLE_CSV = [
   'firstName;lastName;gender;dateOfBirth;placeOfBirth;nationality;phone;email;address',
@@ -150,6 +180,7 @@ export function StudentsPage() {
   const [deleteEnrollmentTarget, setDeleteEnrollmentTarget] = useState<
     StudentDossier['enrollments'][number] | null
   >(null);
+  const [draftGuardians, setDraftGuardians] = useState<DraftGuardianInput[]>([]);
   const [matriculeStatus, setMatriculeStatus] = useState<{
     checkedValue: string;
     available: boolean;
@@ -291,20 +322,23 @@ export function StudentsPage() {
           classId: vals.enrollClassId,
         };
       }
-      if (
-        vals.guardianFirstName.trim() &&
-        vals.guardianLastName.trim() &&
-        vals.guardianPhone.trim().length >= 4
-      ) {
-        payload.guardians = [
-          {
-            firstName: vals.guardianFirstName.trim(),
-            lastName: vals.guardianLastName.trim(),
-            phone: vals.guardianPhone.trim(),
-            relationship: vals.guardianRelationship,
-            isPrimaryContact: true,
-          },
-        ];
+      const filledGuardians = draftGuardians
+        .filter((g) => g.firstName.trim() && g.lastName.trim() && g.phone.trim().length >= 4)
+        .map((g) => ({
+          firstName: g.firstName.trim(),
+          lastName: g.lastName.trim(),
+          phone: g.phone.trim(),
+          email: g.email.trim(),
+          address: g.address.trim(),
+          profession: g.profession.trim(),
+          relationship: g.relationship,
+          isPrimaryContact: g.isPrimaryContact,
+        }));
+      if (filledGuardians.length > 0) {
+        if (!filledGuardians.some((g) => g.isPrimaryContact)) {
+          filledGuardians[0].isPrimaryContact = true;
+        }
+        payload.guardians = filledGuardians;
       }
       return apiFetch<StudentDossier>('/students', {
         method: 'POST',
@@ -496,6 +530,7 @@ export function StudentsPage() {
   const openCreateStudent = () => {
     setEditingStudent(null);
     setMatriculeStatus(null);
+    setDraftGuardians([]);
     const activeYear = yearsQuery.data?.items.find((y) => y.status === 'ACTIVE');
     studentForm.reset({
       matricule: '',
@@ -1341,49 +1376,11 @@ export function StudentsPage() {
             </div>
 
             {/* Responsables légaux */}
-            <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                  Parents & Responsables légaux
-                </h3>
-                <Link
-                  to="/guardians"
-                  className="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300"
-                >
-                  Gérer dans Parents & Tuteurs
-                </Link>
-              </div>
-
-              {dossierQuery.data.guardians.length === 0 ? (
-                <p className="text-xs text-slate-500 dark:text-slate-400 py-3 border border-dashed border-slate-200 dark:border-slate-700/80 rounded text-center">
-                  Aucun responsable légal associé à cet élève.
-                </p>
-              ) : (
-                <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-700/80 rounded-md">
-                  {dossierQuery.data.guardians.map((g) => (
-                    <div key={g.guardianId} className="p-3 text-xs space-y-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-slate-900 dark:text-slate-100">
-                          {g.firstName} {g.lastName}
-                        </span>
-                        <span className="text-slate-600 dark:text-slate-400">
-                          {RELATIONSHIP_LABELS[g.relationship] ?? g.relationship}
-                          {g.isPrimaryContact ? ' · Contact principal' : ''}
-                        </span>
-                      </div>
-                      <p className="text-slate-600 dark:text-slate-400 font-mono tabular-nums">
-                        {g.phone}
-                        {g.email ? ` · ${g.email}` : ''}
-                      </p>
-                      <p className="text-slate-500 dark:text-slate-400">
-                        {g.hasLegalCustody ? 'Autorité parentale' : 'Sans autorité parentale'} ·{' '}
-                        {g.canPickup ? 'Autorisé à récupérer l’élève' : 'Sortie non autorisée'}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
+            <StudentGuardiansSection
+              studentId={dossierQuery.data.id}
+              guardians={dossierQuery.data.guardians}
+              canEdit={canWrite}
+            />
           </div>
         ) : null}
       </DetailDrawer>
@@ -1644,55 +1641,179 @@ export function StudentsPage() {
 
               {!editingStudent && (
                 <div className="p-4 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-md space-y-3">
-                  <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                    Parent / Tuteur principal (optionnel)
-                  </p>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                        Prénom du responsable
-                      </label>
-                      <input
-                        type="text"
-                        {...studentForm.register('guardianFirstName')}
-                        className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                        Nom du responsable
-                      </label>
-                      <input
-                        type="text"
-                        {...studentForm.register('guardianLastName')}
-                        className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                        Téléphone du responsable
-                      </label>
-                      <input
-                        type="tel"
-                        {...studentForm.register('guardianPhone')}
-                        className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                        Lien familial
-                      </label>
-                      <select
-                        {...studentForm.register('guardianRelationship')}
-                        className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md"
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                      Parents &amp; tuteurs (optionnel, jusqu’à 6)
+                    </p>
+                    {draftGuardians.length < 6 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDraftGuardians((prev) => [
+                            ...prev,
+                            createDraftGuardian(
+                              prev.length === 0 ? 'FATHER' : prev.length === 1 ? 'MOTHER' : 'LEGAL_GUARDIAN',
+                              prev.length === 0
+                            ),
+                          ])
+                        }
+                        className="inline-flex items-center gap-1 text-xs font-medium text-indigo-700 dark:text-indigo-300 bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800/70 px-2.5 py-1 rounded hover:bg-indigo-50 dark:hover:bg-indigo-950/50 cursor-pointer"
                       >
-                        <option value="FATHER">Père</option>
-                        <option value="MOTHER">Mère</option>
-                        <option value="LEGAL_GUARDIAN">Tuteur légal</option>
-                        <option value="OTHER">Autre responsable</option>
-                      </select>
-                    </div>
+                        <Plus className="w-3.5 h-3.5" />
+                        Ajouter un responsable
+                      </button>
+                    )}
                   </div>
+                  {draftGuardians.length === 0 ? (
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Vous pouvez associer le père, la mère ou un tuteur légal dès l’inscription (ou plus tard dans le dossier élève).
+                    </p>
+                  ) : (
+                    <div className="space-y-3">
+                      {draftGuardians.map((g, idx) => (
+                        <div
+                          key={g.key}
+                          className="p-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md space-y-2.5"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
+                              <input
+                                type="radio"
+                                name="primary-draft-guardian"
+                                checked={g.isPrimaryContact}
+                                onChange={() =>
+                                  setDraftGuardians((prev) =>
+                                    prev.map((item) => ({
+                                      ...item,
+                                      isPrimaryContact: item.key === g.key,
+                                    }))
+                                  )
+                                }
+                              />
+                              Responsable {idx + 1} · Contact principal
+                            </label>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setDraftGuardians((prev) => {
+                                  const next = prev.filter((item) => item.key !== g.key);
+                                  if (next.length > 0 && !next.some((item) => item.isPrimaryContact)) {
+                                    next[0] = { ...next[0], isPrimaryContact: true };
+                                  }
+                                  return next;
+                                })
+                              }
+                              aria-label={`Retirer le responsable ${idx + 1}`}
+                              className="text-slate-400 hover:text-rose-600 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <input
+                              type="text"
+                              placeholder="Prénom *"
+                              value={g.firstName}
+                              onChange={(e) =>
+                                setDraftGuardians((prev) =>
+                                  prev.map((item) =>
+                                    item.key === g.key ? { ...item, firstName: e.target.value } : item
+                                  )
+                                )
+                              }
+                              className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md"
+                            />
+                            <input
+                              type="text"
+                              placeholder="Nom *"
+                              value={g.lastName}
+                              onChange={(e) =>
+                                setDraftGuardians((prev) =>
+                                  prev.map((item) =>
+                                    item.key === g.key ? { ...item, lastName: e.target.value } : item
+                                  )
+                                )
+                              }
+                              className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md"
+                            />
+                            <input
+                              type="tel"
+                              placeholder="Téléphone *"
+                              value={g.phone}
+                              onChange={(e) =>
+                                setDraftGuardians((prev) =>
+                                  prev.map((item) =>
+                                    item.key === g.key ? { ...item, phone: e.target.value } : item
+                                  )
+                                )
+                              }
+                              className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md"
+                            />
+                            <select
+                              value={g.relationship}
+                              onChange={(e) =>
+                                setDraftGuardians((prev) =>
+                                  prev.map((item) =>
+                                    item.key === g.key
+                                      ? {
+                                          ...item,
+                                          relationship: e.target.value as DraftGuardianInput['relationship'],
+                                        }
+                                      : item
+                                  )
+                                )
+                              }
+                              className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md"
+                            >
+                              <option value="FATHER">Père</option>
+                              <option value="MOTHER">Mère</option>
+                              <option value="LEGAL_GUARDIAN">Tuteur légal</option>
+                              <option value="OTHER">Autre responsable</option>
+                            </select>
+                            <input
+                              type="email"
+                              placeholder="E-mail"
+                              value={g.email}
+                              onChange={(e) =>
+                                setDraftGuardians((prev) =>
+                                  prev.map((item) =>
+                                    item.key === g.key ? { ...item, email: e.target.value } : item
+                                  )
+                                )
+                              }
+                              className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md"
+                            />
+                            <input
+                              type="text"
+                              placeholder="Profession"
+                              value={g.profession}
+                              onChange={(e) =>
+                                setDraftGuardians((prev) =>
+                                  prev.map((item) =>
+                                    item.key === g.key ? { ...item, profession: e.target.value } : item
+                                  )
+                                )
+                              }
+                              className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md"
+                            />
+                            <input
+                              type="text"
+                              placeholder="Adresse"
+                              value={g.address}
+                              onChange={(e) =>
+                                setDraftGuardians((prev) =>
+                                  prev.map((item) =>
+                                    item.key === g.key ? { ...item, address: e.target.value } : item
+                                  )
+                                )
+                              }
+                              className="sm:col-span-2 w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md"
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
 

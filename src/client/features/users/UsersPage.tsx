@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Edit3, ImagePlus, KeyRound, Plus, Search, ShieldCheck, Trash2, UserCheck, UserX, X } from 'lucide-react';
+import { Edit3, Eye, EyeOff, ImagePlus, KeyRound, Plus, Search, ShieldCheck, Trash2, UserCheck, UserX, X } from 'lucide-react';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
@@ -24,27 +24,44 @@ import { UserScopesModal } from './UserScopesModal.tsx';
 
 const userFormSchema = z
   .object({
+    isEditing: z.boolean(),
     email: z.string().trim().email('Adresse e-mail valide requise.'),
     firstName: z.string().trim().min(1, 'Prénom requis.').max(80),
     lastName: z.string().trim().min(1, 'Nom requis.').max(80),
     phone: z.string().trim().max(30).optional(),
     isActive: z.boolean(),
     roleCodes: z.array(z.string()).min(1, 'Sélectionnez au moins un rôle.'),
-    localPassword: z.string().min(10, 'Minimum 10 caractères.').max(128),
-    confirmLocalPassword: z.string().min(1, 'La confirmation du mot de passe est requise.'),
+    localPassword: z.string().max(128, '128 caractères maximum.').optional(),
+    confirmLocalPassword: z.string().max(128).optional(),
   })
-  .refine(
-    (d) => !d.localPassword || d.confirmLocalPassword === d.localPassword,
-    {
-      message: 'La confirmation du mot de passe ne correspond pas.',
-      path: ['confirmLocalPassword'],
+  .superRefine((d, ctx) => {
+    if (d.isEditing) return;
+    if (!d.localPassword || d.localPassword.length < 10) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['localPassword'],
+        message: 'Minimum 10 caractères (lettre et chiffre requis).',
+      });
     }
-  );
+    if (!d.confirmLocalPassword) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['confirmLocalPassword'],
+        message: 'La confirmation du mot de passe est requise.',
+      });
+    } else if (d.confirmLocalPassword !== d.localPassword) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['confirmLocalPassword'],
+        message: 'La confirmation du mot de passe ne correspond pas.',
+      });
+    }
+  });
 
 type UserFormValues = z.infer<typeof userFormSchema>;
 
 export function UsersPage() {
-  const { profile: currentUser, hasPermission, authMode } = useAuth();
+  const { profile: currentUser, hasPermission } = useAuth();
   const queryClient = useQueryClient();
   const canWrite = hasPermission('users:write');
 
@@ -60,6 +77,11 @@ export function UsersPage() {
   const [passwordTarget, setPasswordTarget] = useState<UserProfile | null>(null);
   const [scopesTarget, setScopesTarget] = useState<UserProfile | null>(null);
   const [nextLocalPassword, setNextLocalPassword] = useState('');
+  const [confirmNextPassword, setConfirmNextPassword] = useState('');
+  const [showCreatePassword, setShowCreatePassword] = useState(false);
+  const [showResetPassword, setShowResetPassword] = useState(false);
+  const [modalError, setModalError] = useState<string | null>(null);
+  const [passwordModalError, setPasswordModalError] = useState<string | null>(null);
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const canManageScopes = hasPermission('roles:manage');
@@ -85,19 +107,25 @@ export function UsersPage() {
   const form = useForm<UserFormValues>({
     resolver: zodResolver(userFormSchema),
     defaultValues: {
+      isEditing: false,
       email: '',
       firstName: '',
       lastName: '',
       phone: '',
       isActive: true,
       roleCodes: ['SECRETARY'],
+      localPassword: '',
+      confirmLocalPassword: '',
     },
   });
 
   const openCreateModal = () => {
     setEditingUser(null);
     setFeedback(null);
-      form.reset({
+    setModalError(null);
+    setShowCreatePassword(false);
+    form.reset({
+      isEditing: false,
       email: '',
       firstName: '',
       lastName: '',
@@ -113,7 +141,10 @@ export function UsersPage() {
   const openEditModal = (user: UserProfile) => {
     setEditingUser(user);
     setFeedback(null);
+    setModalError(null);
+    setShowCreatePassword(false);
     form.reset({
+      isEditing: true,
       email: user.email,
       firstName: user.firstName,
       lastName: user.lastName,
@@ -200,6 +231,7 @@ export function UsersPage() {
       queryClient.invalidateQueries({ queryKey: ['users'] });
       queryClient.invalidateQueries({ queryKey: ['roles'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard-users-count'] });
+      setModalError(null);
       setModalOpen(false);
       setFeedback({
         type: 'success',
@@ -209,10 +241,9 @@ export function UsersPage() {
       });
     },
     onError: (err) => {
-      setFeedback({
-        type: 'error',
-        text: err instanceof ApiClientError ? err.message : 'Erreur lors de l’enregistrement.',
-      });
+      setModalError(
+        err instanceof ApiClientError ? err.message : 'Erreur lors de l’enregistrement.'
+      );
     },
   });
 
@@ -266,27 +297,36 @@ export function UsersPage() {
   });
 
   const setLocalPasswordMutation = useMutation({
-    mutationFn: async ({ userId, password }: { userId: number; password: string }) =>
+    mutationFn: async ({
+      userId,
+      password,
+      confirmPassword,
+    }: {
+      userId: number;
+      password: string;
+      confirmPassword: string;
+    }) =>
       apiFetch<void>(`/users/${userId}/local-password`, {
         method: 'PUT',
-        body: JSON.stringify({ password }),
+        body: JSON.stringify({ password, confirmPassword }),
       }),
     onSuccess: () => {
       const target = passwordTarget;
       setPasswordTarget(null);
       setNextLocalPassword('');
+      setConfirmNextPassword('');
+      setPasswordModalError(null);
       setFeedback({
         type: 'success',
         text: target
-          ? `Mot de passe local défini pour ${target.firstName} ${target.lastName}.`
-          : 'Mot de passe local enregistré.',
+          ? `Mot de passe défini pour ${target.firstName} ${target.lastName}.`
+          : 'Mot de passe enregistré.',
       });
     },
     onError: (err) => {
-      setFeedback({
-        type: 'error',
-        text: err instanceof ApiClientError ? err.message : 'Impossible de définir le mot de passe.',
-      });
+      setPasswordModalError(
+        err instanceof ApiClientError ? err.message : 'Impossible de définir le mot de passe.'
+      );
     },
   });
 
@@ -489,19 +529,20 @@ export function UsersPage() {
                         <Edit3 className="w-3.5 h-3.5" />
                         Modifier
                       </button>
-                      {authMode.localSinglePcMode && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setPasswordTarget(user);
-                            setNextLocalPassword('');
-                          }}
-                          className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[40px] text-xs font-medium text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800/70 rounded-md cursor-pointer"
-                        >
-                          <KeyRound className="w-3.5 h-3.5" />
-                          Mot de passe
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPasswordTarget(user);
+                          setNextLocalPassword('');
+                          setConfirmNextPassword('');
+                          setShowResetPassword(false);
+                          setPasswordModalError(null);
+                        }}
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[40px] text-xs font-medium text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800/70 rounded-md cursor-pointer"
+                      >
+                        <KeyRound className="w-3.5 h-3.5" />
+                        Mot de passe
+                      </button>
                       {currentUser?.id !== user.id && (
                         <>
                           <button
@@ -603,20 +644,21 @@ export function UsersPage() {
                                 Périmètres
                               </button>
                             )}
-                            {authMode.localSinglePcMode && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setPasswordTarget(user);
-                                  setNextLocalPassword('');
-                                }}
-                                title="Définir le mot de passe local"
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800/70 hover:bg-indigo-100 dark:hover:bg-indigo-950/80 rounded cursor-pointer"
-                              >
-                                <KeyRound className="w-3.5 h-3.5" />
-                                Mot de passe
-                              </button>
-                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPasswordTarget(user);
+                                setNextLocalPassword('');
+                                setConfirmNextPassword('');
+                                setShowResetPassword(false);
+                                setPasswordModalError(null);
+                              }}
+                              title="Définir ou réinitialiser le mot de passe"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800/70 hover:bg-indigo-100 dark:hover:bg-indigo-950/80 rounded cursor-pointer"
+                            >
+                              <KeyRound className="w-3.5 h-3.5" />
+                              Mot de passe
+                            </button>
                             {currentUser?.id !== user.id && (
                               <>
                                 <button
@@ -711,9 +753,13 @@ export function UsersPage() {
             </div>
 
             <form
-              onSubmit={form.handleSubmit((vals) => saveUserMutation.mutate(vals))}
+              onSubmit={form.handleSubmit((vals) => {
+                setModalError(null);
+                saveUserMutation.mutate(vals);
+              })}
               className="p-5 sm:p-6 space-y-4 overflow-y-auto pb-[max(1.25rem,env(safe-area-inset-bottom))]"
             >
+              {modalError && <ErrorBanner message={modalError} />}
               {editingUser && (
                 <div className="flex items-center gap-4 pb-3 border-b border-slate-100 dark:border-slate-800">
                   {editingUser.avatarUrl ? (
@@ -811,6 +857,64 @@ export function UsersPage() {
                 </div>
               </div>
 
+              {!editingUser && (
+                <div className="space-y-3 pt-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                      Mot de passe * (10+ car., lettre et chiffre)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowCreatePassword((v) => !v)}
+                      className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 cursor-pointer shrink-0"
+                    >
+                      {showCreatePassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                      {showCreatePassword ? 'Masquer' : 'Afficher'}
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] text-slate-600 dark:text-slate-400 mb-1">
+                        Mot de passe *
+                      </label>
+                      <input
+                        type={showCreatePassword ? 'text' : 'password'}
+                        required
+                        minLength={10}
+                        autoComplete="new-password"
+                        {...form.register('localPassword')}
+                        placeholder="Minimum 10 caractères"
+                        className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      />
+                      {form.formState.errors.localPassword && (
+                        <p className="mt-1 text-xs text-red-700 dark:text-red-400">
+                          {form.formState.errors.localPassword.message}
+                        </p>
+                      )}
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-slate-600 dark:text-slate-400 mb-1">
+                        Confirmer le mot de passe *
+                      </label>
+                      <input
+                        type={showCreatePassword ? 'text' : 'password'}
+                        required
+                        minLength={10}
+                        autoComplete="new-password"
+                        {...form.register('confirmLocalPassword')}
+                        placeholder="Répéter le mot de passe"
+                        className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      />
+                      {form.formState.errors.confirmLocalPassword && (
+                        <p className="mt-1 text-xs text-red-700 dark:text-red-400">
+                          {form.formState.errors.confirmLocalPassword.message}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+
               <div>
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                   Téléphone (optionnel)
@@ -856,49 +960,6 @@ export function UsersPage() {
                   </p>
                 )}
               </div>
-
-              {!editingUser && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                      Mot de passe (10 caractères minimum) *
-                    </label>
-                    <input
-                      type="password"
-                      required
-                      minLength={10}
-                      autoComplete="new-password"
-                      {...form.register('localPassword')}
-                      placeholder="Mot de passe du compte"
-                      className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                    />
-                    {form.formState.errors.localPassword && (
-                      <p className="mt-1 text-xs text-red-700 dark:text-red-400">
-                        {form.formState.errors.localPassword.message}
-                      </p>
-                    )}
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                      Confirmer le mot de passe *
-                    </label>
-                    <input
-                      type="password"
-                      required
-                      minLength={10}
-                      autoComplete="new-password"
-                      {...form.register('confirmLocalPassword')}
-                      placeholder="Répéter le mot de passe"
-                      className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                    />
-                    {form.formState.errors.confirmLocalPassword && (
-                      <p className="mt-1 text-xs text-red-700 dark:text-red-400">
-                        {form.formState.errors.confirmLocalPassword.message}
-                      </p>
-                    )}
-                  </div>
-                </div>
-              )}
 
               <label className="flex items-center gap-2.5 pt-1 min-h-[38px] text-sm text-slate-700 dark:text-slate-300 cursor-pointer">
                 <input
@@ -974,15 +1035,32 @@ export function UsersPage() {
 
       {passwordTarget && (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 p-0 sm:p-4">
-          <div
+          <form
             role="dialog"
             aria-modal="true"
-            className="w-full max-w-md bg-white dark:bg-slate-900 border-t sm:border border-slate-200 dark:border-slate-700/80 rounded-t-2xl sm:rounded-lg shadow-xl p-5 sm:p-6 space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              setPasswordModalError(null);
+              if (nextLocalPassword.length < 10) {
+                setPasswordModalError('Le mot de passe doit contenir au moins 10 caractères.');
+                return;
+              }
+              if (nextLocalPassword !== confirmNextPassword) {
+                setPasswordModalError('La confirmation du mot de passe ne correspond pas.');
+                return;
+              }
+              setLocalPasswordMutation.mutate({
+                userId: passwordTarget.id,
+                password: nextLocalPassword,
+                confirmPassword: confirmNextPassword,
+              });
+            }}
+            className="w-full max-w-md bg-white dark:bg-slate-900 border-t sm:border border-slate-200 dark:border-slate-700/80 rounded-t-2xl sm:rounded-lg shadow-xl p-5 sm:p-6 space-y-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]"
           >
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-                  Mot de passe local
+                  Définir le mot de passe
                 </h2>
                 <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                   {passwordTarget.firstName} {passwordTarget.lastName} ({passwordTarget.email})
@@ -990,7 +1068,12 @@ export function UsersPage() {
               </div>
               <button
                 type="button"
-                onClick={() => setPasswordTarget(null)}
+                onClick={() => {
+                  setPasswordTarget(null);
+                  setNextLocalPassword('');
+                  setConfirmNextPassword('');
+                  setPasswordModalError(null);
+                }}
                 aria-label="Fermer"
                 className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1 rounded cursor-pointer"
               >
@@ -998,42 +1081,71 @@ export function UsersPage() {
               </button>
             </div>
 
-            <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                Nouveau mot de passe (10 caractères minimum)
-              </label>
-              <input
-                type="password"
-                minLength={10}
-                value={nextLocalPassword}
-                onChange={(e) => setNextLocalPassword(e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              />
+            {passwordModalError && <ErrorBanner message={passwordModalError} />}
+
+            <div className="space-y-3">
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                    Nouveau mot de passe * (10+ car., lettre et chiffre)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setShowResetPassword((v) => !v)}
+                    className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 cursor-pointer shrink-0"
+                  >
+                    {showResetPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                    {showResetPassword ? 'Masquer' : 'Afficher'}
+                  </button>
+                </div>
+                <input
+                  type={showResetPassword ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  required
+                  minLength={10}
+                  value={nextLocalPassword}
+                  onChange={(e) => setNextLocalPassword(e.target.value)}
+                  className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Confirmer le mot de passe *
+                </label>
+                <input
+                  type={showResetPassword ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  required
+                  minLength={10}
+                  value={confirmNextPassword}
+                  onChange={(e) => setConfirmNextPassword(e.target.value)}
+                  className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
             </div>
 
             <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setPasswordTarget(null)}
+                onClick={() => {
+                  setPasswordTarget(null);
+                  setNextLocalPassword('');
+                  setConfirmNextPassword('');
+                  setPasswordModalError(null);
+                }}
                 className="px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md cursor-pointer"
               >
                 Annuler
               </button>
               <button
-                type="button"
+                type="submit"
                 disabled={nextLocalPassword.length < 10 || setLocalPasswordMutation.isPending}
-                onClick={() =>
-                  setLocalPasswordMutation.mutate({
-                    userId: passwordTarget.id,
-                    password: nextLocalPassword,
-                  })
-                }
                 className="px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md disabled:opacity-60 cursor-pointer"
               >
                 {setLocalPasswordMutation.isPending ? 'Enregistrement...' : 'Enregistrer'}
               </button>
             </div>
-          </div>
+          </form>
         </div>
       )}
       <UserScopesModal user={scopesTarget} onClose={() => setScopesTarget(null)} />

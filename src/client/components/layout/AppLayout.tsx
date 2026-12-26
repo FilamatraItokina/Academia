@@ -1384,8 +1384,7 @@ export function AppLayout({
         </header>
 
         <main
-          key={location.pathname}
-          className="flex-1 px-3.5 py-5 sm:p-6 lg:p-8 pb-24 lg:pb-10 max-w-[1440px] w-full mx-auto animate-page-in"
+          className="flex-1 px-3.5 py-5 sm:p-6 lg:p-8 pb-24 lg:pb-10 max-w-[1440px] w-full mx-auto"
         >
           {headerAction && (
             <div className="sm:hidden mb-4 flex flex-wrap items-center justify-end gap-2">

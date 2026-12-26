@@ -10,7 +10,84 @@ export const tasksRouter = Router();
 
 const TASK_STATUSES = ['TODO', 'IN_PROGRESS', 'DONE', 'CANCELLED'] as const;
 const TASK_PRIORITIES = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'] as const;
-const isoDateOpt = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional();
+
+export function isValidCalendarDate(dateStr: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr);
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return false;
+  const d = new Date(Date.UTC(year, month - 1, day));
+  return d.getUTCFullYear() === year && d.getUTCMonth() === month - 1 && d.getUTCDate() === day;
+}
+
+export function normalizeAndValidateScheduledAt(value: string | null | undefined): string | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+
+  // Date only: YYYY-MM-DD
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    return isValidCalendarDate(trimmed) ? trimmed : '__INVALID__';
+  }
+
+  // Date + time: YYYY-MM-DDTHH:MM (or space separator, optional :SS)
+  const dtMatch = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?(?:Z)?$/.exec(trimmed);
+  if (!dtMatch) return '__INVALID__';
+  const datePart = dtMatch[1];
+  const hour = Number(dtMatch[2]);
+  const minute = Number(dtMatch[3]);
+  const second = dtMatch[4] !== undefined ? Number(dtMatch[4]) : 0;
+  if (!isValidCalendarDate(datePart) || hour < 0 || hour > 23 || minute < 0 || minute > 59 || second < 0 || second > 59) {
+    return '__INVALID__';
+  }
+  return `${datePart}T${dtMatch[2]}:${dtMatch[3]}`;
+}
+
+export function computeTaskTemporalFlags(task: { status: string; dueDate: string | null; scheduledAt: string | null }, now: Date = new Date()) {
+  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const isClosed = task.status === 'DONE' || task.status === 'CANCELLED';
+  const isScheduled = Boolean(task.scheduledAt);
+  const effectiveDate = task.dueDate ?? (task.scheduledAt ? task.scheduledAt.slice(0, 10) : null);
+
+  let isOverdue = false;
+  if (!isClosed && effectiveDate) {
+    if (task.dueDate) {
+      isOverdue = task.dueDate < todayStr;
+    } else if (task.scheduledAt && task.scheduledAt.includes('T')) {
+      const scheduledTime = new Date(task.scheduledAt);
+      isOverdue = Number.isFinite(scheduledTime.getTime()) && scheduledTime.getTime() < now.getTime();
+    } else if (task.scheduledAt) {
+      isOverdue = task.scheduledAt < todayStr;
+    }
+  }
+
+  const isUpcoming = !isClosed && !isOverdue && Boolean(effectiveDate && effectiveDate >= todayStr);
+  return { isOverdue, isUpcoming, isScheduled };
+}
+
+const isoDateOpt = z
+  .string()
+  .trim()
+  .transform((v) => (v === '' ? null : v))
+  .refine((v) => v === null || isValidCalendarDate(v), {
+    message: 'Date d’échéance invalide (format AAAA-MM-JJ).',
+  })
+  .nullable()
+  .optional();
+
+const scheduledAtOpt = z
+  .string()
+  .trim()
+  .max(40)
+  .transform((v) => normalizeAndValidateScheduledAt(v))
+  .refine((v) => v !== '__INVALID__', {
+    message: 'Date/heure planifiée invalide (AAAA-MM-JJ ou AAAA-MM-JJTHH:MM).',
+  })
+  .nullable()
+  .optional();
 
 const createTaskSchema = z.object({
   title: z.string().trim().min(2, 'Titre requis.').max(140),
@@ -18,7 +95,7 @@ const createTaskSchema = z.object({
   status: z.enum(TASK_STATUSES).default('TODO'),
   priority: z.enum(TASK_PRIORITIES).default('MEDIUM'),
   dueDate: isoDateOpt,
-  scheduledAt: z.string().trim().max(40).nullable().optional(),
+  scheduledAt: scheduledAtOpt,
   assigneeUserId: z.coerce.number().int().positive().nullable().optional(),
 });
 
@@ -28,7 +105,7 @@ const updateTaskSchema = z.object({
   status: z.enum(TASK_STATUSES).optional(),
   priority: z.enum(TASK_PRIORITIES).optional(),
   dueDate: isoDateOpt,
-  scheduledAt: z.string().trim().max(40).nullable().optional(),
+  scheduledAt: scheduledAtOpt,
   assigneeUserId: z.coerce.number().int().positive().nullable().optional(),
 });
 
@@ -81,16 +158,29 @@ tasksRouter.get('/', requireAuth, requirePermission('tasks:read'), async (req, r
       .where(conditions.length > 0 ? and(...conditions) : undefined)
       .orderBy(asc(tasks.dueDate), desc(tasks.createdAt));
 
-    res.json({
-      items: rows.map((r) => {
+    const viewFilter = typeof req.query.view === 'string' ? req.query.view.trim().toLowerCase() : '';
+    const now = new Date();
+    const enriched = rows
+      .map((r) => {
         const assignee = r.assigneeUserId ? userMap.get(r.assigneeUserId) ?? null : null;
         const creator = r.createdByUserId ? userMap.get(r.createdByUserId) ?? null : null;
+        const flags = computeTaskTemporalFlags(r, now);
         return {
           ...r,
+          ...flags,
           assigneeName: assignee ? `${assignee.firstName} ${assignee.lastName}`.trim() : null,
           creatorName: creator ? `${creator.firstName} ${creator.lastName}`.trim() : null,
         };
-      }),
+      })
+      .filter((item) => {
+        if (viewFilter === 'overdue') return item.isOverdue;
+        if (viewFilter === 'upcoming') return item.isUpcoming;
+        if (viewFilter === 'scheduled') return item.isScheduled;
+        return true;
+      });
+
+    res.json({
+      items: enriched,
       assignees: allUsers.map((u) => ({
         id: u.id,
         fullName: `${u.firstName} ${u.lastName}`.trim(),
@@ -174,13 +264,21 @@ tasksRouter.patch('/:id', requireAuth, requirePermission('tasks:read'), async (r
           ? null
           : existing.completedAt;
 
+    const setPayload: Partial<typeof tasks.$inferInsert> = {
+      completedAt,
+      updatedAt: new Date(),
+    };
+    if (parsed.data.title !== undefined) setPayload.title = parsed.data.title;
+    if (parsed.data.description !== undefined) setPayload.description = parsed.data.description;
+    if (parsed.data.status !== undefined) setPayload.status = parsed.data.status;
+    if (parsed.data.priority !== undefined) setPayload.priority = parsed.data.priority;
+    if (parsed.data.dueDate !== undefined) setPayload.dueDate = parsed.data.dueDate;
+    if (parsed.data.scheduledAt !== undefined) setPayload.scheduledAt = parsed.data.scheduledAt;
+    if (parsed.data.assigneeUserId !== undefined) setPayload.assigneeUserId = parsed.data.assigneeUserId;
+
     const [updated] = await db
       .update(tasks)
-      .set({
-        ...parsed.data,
-        completedAt,
-        updatedAt: new Date(),
-      })
+      .set(setPayload)
       .where(eq(tasks.id, id))
       .returning();
 

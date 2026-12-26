@@ -25,6 +25,7 @@ import {
   teachers,
   terms,
 } from '../../../db/schema.ts';
+import { sortSubjectsForSeries } from '../subjects/subject-order.ts';
 import type { SigningKeyEntry } from './report-card.authenticity.ts';
 import type {
   ReportCardDetail,
@@ -50,6 +51,8 @@ export async function getSchoolHeaderSettings() {
       .select({
         id: schoolSettings.id,
         schoolName: schoolSettings.schoolName,
+        schoolSlogan: schoolSettings.schoolSlogan,
+        headerSubtitle: schoolSettings.headerSubtitle,
         address: schoolSettings.address,
         phone: schoolSettings.phone,
         email: schoolSettings.email,
@@ -73,6 +76,8 @@ export async function getSchoolHeaderSettings() {
   const base = rows[0] ?? {
     id: 0,
     schoolName: school?.name || 'Lycée Académia',
+    schoolSlogan: '',
+    headerSubtitle: '',
     address: '',
     phone: '',
     email: '',
@@ -82,6 +87,8 @@ export async function getSchoolHeaderSettings() {
   };
   return {
     ...base,
+    schoolSlogan: base.schoolSlogan ?? '',
+    headerSubtitle: base.headerSubtitle ?? '',
     appName: school?.appName || base.schoolName,
     appIconUrl: school?.appIconUrl || '',
   };
@@ -237,6 +244,7 @@ export interface CohortClassRow {
   levelId: number;
   levelName: string;
   seriesId: number | null;
+  seriesCode?: string | null;
   seriesName: string | null;
 }
 
@@ -256,6 +264,7 @@ export async function findCohortClasses(
       levelId: classes.levelId,
       levelName: levels.name,
       seriesId: classes.seriesId,
+      seriesCode: series.code,
       seriesName: series.name,
     })
     .from(classes)
@@ -273,6 +282,7 @@ export async function findCohortClasses(
 
   return rows.map((r) => ({
     ...r,
+    seriesCode: r.seriesCode ?? null,
     seriesName: r.seriesName ?? null,
   }));
 }
@@ -448,6 +458,7 @@ function mapReportCardItemRow(
     st: typeof students.$inferSelect;
     cls: typeof classes.$inferSelect;
     lvl: typeof levels.$inferSelect;
+    serCode?: string | null;
     serName: string | null;
     trm: typeof terms.$inferSelect;
     ay: typeof academicYears.$inferSelect;
@@ -483,6 +494,7 @@ function mapReportCardItemRow(
     levelId: r.cls.levelId,
     levelName: r.lvl.name,
     seriesId: r.cls.seriesId ?? null,
+    seriesCode: r.serCode ?? null,
     seriesName: r.serName ?? null,
     cohortLabel,
     cohortClassCount: r.rc.cohortClassCount ?? 1,
@@ -635,6 +647,7 @@ export async function findReportCardDetailById(
       st: students,
       cls: classes,
       lvl: levels,
+      serCode: series.code,
       serName: series.name,
       trm: terms,
       ay: academicYears,
@@ -666,25 +679,34 @@ export async function findReportCardDetailById(
       .innerJoin(subjects, eq(classSubjects.subjectId, subjects.id))
       .leftJoin(teachers, eq(classSubjects.teacherId, teachers.id))
       .where(eq(reportCardSubjectRemarks.reportCardId, id))
-      .orderBy(asc(classSubjects.isOptional), asc(subjects.name)),
+      .orderBy(asc(classSubjects.isOptional), asc(classSubjects.displayOrder), asc(subjects.name)),
     getMaxOrderIndexByYear([r.ay.id]),
     getTeacherNamesByIds([r.cls.homeroomTeacherId]),
   ]);
 
-  const subjectLines: ReportCardSubjectLine[] = subjectRows.map((sr) => ({
-    id: sr.rem.id,
-    classSubjectId: sr.rem.classSubjectId,
-    subjectCode: sr.sub.code,
-    subjectName: sr.sub.name,
-    teacherFullName:
-      sr.tFirst && sr.tLast ? `${sr.tLast} ${sr.tFirst}` : null,
-    coefficient: Number(sr.rem.coefficient),
-    subjectAverage:
-      sr.rem.subjectAverage !== null ? Number(sr.rem.subjectAverage) : null,
-    classSubjectAverage:
-      sr.rem.classSubjectAverage !== null ? Number(sr.rem.classSubjectAverage) : null,
-    teacherRemark: sr.rem.teacherRemark,
-  }));
+  const seenCs = new Set<number>();
+  const rawLines: ReportCardSubjectLine[] = [];
+  for (const sr of subjectRows) {
+    if (seenCs.has(sr.rem.classSubjectId)) continue;
+    seenCs.add(sr.rem.classSubjectId);
+    rawLines.push({
+      id: sr.rem.id,
+      classSubjectId: sr.rem.classSubjectId,
+      subjectCode: sr.sub.code,
+      subjectName: sr.sub.name,
+      teacherFullName:
+        sr.tFirst && sr.tLast ? `${sr.tLast} ${sr.tFirst}` : null,
+      coefficient: Number(sr.rem.coefficient),
+      subjectAverage:
+        sr.rem.subjectAverage !== null ? Number(sr.rem.subjectAverage) : null,
+      classSubjectAverage:
+        sr.rem.classSubjectAverage !== null ? Number(sr.rem.classSubjectAverage) : null,
+      teacherRemark: sr.rem.teacherRemark,
+      seriesGroup: sr.sub.seriesGroup || 'GENERAL',
+      displayOrder: sr.cs.displayOrder ?? sr.sub.displayOrder ?? 100,
+    });
+  }
+  const subjectLines = sortSubjectsForSeries(rawLines, r.serCode ?? r.serName ?? r.cls.name);
 
   return {
     ...mapReportCardItemRow(r, maxMap, teacherNamesById),
@@ -702,6 +724,7 @@ export async function findReportCardDetailsByClassAndTerm(
       st: students,
       cls: classes,
       lvl: levels,
+      serCode: series.code,
       serName: series.name,
       trm: terms,
       ay: academicYears,
@@ -733,13 +756,19 @@ export async function findReportCardDetailsByClassAndTerm(
       .innerJoin(subjects, eq(classSubjects.subjectId, subjects.id))
       .leftJoin(teachers, eq(classSubjects.teacherId, teachers.id))
       .where(inArray(reportCardSubjectRemarks.reportCardId, cardIds))
-      .orderBy(asc(classSubjects.isOptional), asc(subjects.name)),
+      .orderBy(asc(classSubjects.isOptional), asc(classSubjects.displayOrder), asc(subjects.name)),
     getMaxOrderIndexByYear(rows.map((r) => r.ay.id)),
     getTeacherNamesByIds(rows.map((r) => r.cls.homeroomTeacherId)),
   ]);
 
   const linesByCard = new Map<number, ReportCardSubjectLine[]>();
+  const seenByCard = new Map<number, Set<number>>();
   for (const sr of subjectRows) {
+    const seen = seenByCard.get(sr.rem.reportCardId) ?? new Set<number>();
+    if (seen.has(sr.rem.classSubjectId)) continue;
+    seen.add(sr.rem.classSubjectId);
+    seenByCard.set(sr.rem.reportCardId, seen);
+
     const arr = linesByCard.get(sr.rem.reportCardId) ?? [];
     arr.push({
       id: sr.rem.id,
@@ -754,13 +783,18 @@ export async function findReportCardDetailsByClassAndTerm(
       classSubjectAverage:
         sr.rem.classSubjectAverage !== null ? Number(sr.rem.classSubjectAverage) : null,
       teacherRemark: sr.rem.teacherRemark,
+      seriesGroup: sr.sub.seriesGroup || 'GENERAL',
+      displayOrder: sr.cs.displayOrder ?? sr.sub.displayOrder ?? 100,
     });
     linesByCard.set(sr.rem.reportCardId, arr);
   }
 
   return rows.map((r) => ({
     ...mapReportCardItemRow(r, maxMap, teacherNamesById),
-    subjects: linesByCard.get(r.rc.id) ?? [],
+    subjects: sortSubjectsForSeries(
+      linesByCard.get(r.rc.id) ?? [],
+      r.serCode ?? r.serName ?? r.cls.name
+    ),
   }));
 }
 

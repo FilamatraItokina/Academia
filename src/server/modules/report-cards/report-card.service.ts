@@ -8,6 +8,7 @@ import { recordAuditEvent } from '../audit/audit.service.ts';
 import * as classRepo from '../classes/class.repository.ts';
 import * as gradeRepo from '../grades/grade.repository.ts';
 import * as gradeService from '../grades/grade.service.ts';
+import { sortSubjectsForSeries } from '../subjects/subject-order.ts';
 import * as subjectRepo from '../subjects/subject.repository.ts';
 import {
   buildQrVerificationText,
@@ -64,6 +65,8 @@ export interface CohortStudentSubjectEntry {
   subjectName: string;
   coefficient: number;
   averageOn20: number | null;
+  seriesGroup?: string;
+  displayOrder?: number;
 }
 
 export interface CohortStudentTermComputation {
@@ -137,11 +140,22 @@ export async function computeCohortTermResults(params: {
   const studentMap = new Map<number, Omit<CohortStudentTermComputation, 'rank'>>();
 
   for (const c of cohortClasses) {
-    const [classSubjectsList, enrolledStudents, termData] = await Promise.all([
+    const [rawClassSubjectsList, enrolledStudents, termData] = await Promise.all([
       subjectRepo.findClassSubjectsByClassId(c.id),
       gradeRepo.findActiveStudentsInClass(c.id),
       gradeRepo.findClassAssessmentsAndGradesForTerm(c.id, params.termId, false),
     ]);
+    const seenClassSubjectIds = new Set<number>();
+    const classSubjectsList = sortSubjectsForSeries(
+      rawClassSubjectsList
+        .filter((cs) => {
+          if (seenClassSubjectIds.has(cs.id)) return false;
+          seenClassSubjectIds.add(cs.id);
+          return true;
+        })
+        .map((cs) => ({ ...cs, seriesGroup: cs.subjectSeriesGroup ?? 'GENERAL' })),
+      c.seriesCode ?? c.seriesName ?? params.seriesName ?? c.name
+    );
 
     const assessmentsByClassSubject = new Map<number, typeof termData.assessments>();
     for (const a of termData.assessments) {
@@ -181,6 +195,8 @@ export async function computeCohortTermResults(params: {
           subjectName: cs.subjectName,
           coefficient: cs.coefficient,
           averageOn20: avg,
+          seriesGroup: cs.seriesGroup,
+          displayOrder: cs.displayOrder,
         };
       });
 
@@ -426,7 +442,13 @@ function enrichDetailWithContext(
     // Build subject-by-subject annual summary using subjectCode matching across terms
     const subjectMeta = new Map<
       string,
-      { subjectCode: string; subjectName: string; coefficient: number }
+      {
+        subjectCode: string;
+        subjectName: string;
+        coefficient: number;
+        seriesGroup?: string;
+        displayOrder?: number;
+      }
     >();
 
     for (const s of detail.subjects) {
@@ -434,6 +456,8 @@ function enrichDetailWithContext(
         subjectCode: s.subjectCode,
         subjectName: s.subjectName,
         coefficient: s.coefficient,
+        seriesGroup: s.seriesGroup,
+        displayOrder: s.displayOrder,
       });
     }
     for (const t of ctx.termsForYear) {
@@ -445,14 +469,19 @@ function enrichDetailWithContext(
             subjectCode: sa.subjectCode,
             subjectName: sa.subjectName,
             coefficient: sa.coefficient,
+            seriesGroup: sa.seriesGroup,
+            displayOrder: sa.displayOrder,
           });
         }
       }
     }
 
-    const subjectAnnualAverages: ReportCardAnnualSubjectSummary[] = Array.from(
-      subjectMeta.values()
-    ).map((meta) => {
+    const sortedAnnualMeta = sortSubjectsForSeries(
+      Array.from(subjectMeta.values()),
+      detail.seriesCode ?? detail.seriesName ?? detail.className
+    );
+
+    const subjectAnnualAverages: ReportCardAnnualSubjectSummary[] = sortedAnnualMeta.map((meta) => {
       const periodAverages = ctx.termsForYear.map((t) => {
         const liveStudent = ctx.termResults.get(t.id)?.byStudentId.get(detail.studentId);
         const found = liveStudent?.subjectAverages.find((sa) => sa.subjectCode === meta.subjectCode);
@@ -479,6 +508,8 @@ function enrichDetailWithContext(
         periodAverages,
         annualAverage: meanOrNull(periodAverages.map((pa) => pa.average)),
         cohortAnnualAverage: meanOrNull(cohortPeriodAvgs),
+        seriesGroup: meta.seriesGroup,
+        displayOrder: meta.displayOrder,
       };
     });
 
@@ -504,6 +535,8 @@ async function resolveSchoolHeader(actor: ActorContext): Promise<SchoolHeaderInf
   const settings = await repo.getSchoolHeaderSettings();
   return {
     schoolName: settings.schoolName,
+    schoolSlogan: settings.schoolSlogan ?? '',
+    headerSubtitle: settings.headerSubtitle ?? '',
     address: settings.address,
     phone: settings.phone,
     email: settings.email,

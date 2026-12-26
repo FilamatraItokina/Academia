@@ -152,11 +152,18 @@ export function createApiApp() {
     },
   };
 
+  // Keep Express trust proxy opt-in (default false for LAN security) while silencing proxy-header validation noise behind managed reverse proxies.
+  const rateLimitValidate = {
+    xForwardedForHeader: false,
+    forwardedHeader: false,
+  };
+
   const apiLimiter = rateLimit({
     windowMs: 60 * 1000,
     limit: 180,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
+    validate: rateLimitValidate,
     store: new SqliteRateLimitStore('api'),
     message: rateLimitMessage,
   });
@@ -166,6 +173,7 @@ export function createApiApp() {
     limit: 30,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
+    validate: rateLimitValidate,
     store: new SqliteRateLimitStore('sensitive'),
     message: rateLimitMessage,
   });
@@ -184,6 +192,7 @@ export function createApiApp() {
     skipSuccessfulRequests: true,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
+    validate: rateLimitValidate,
     store: new SqliteRateLimitStore('auth-acct'),
     keyGenerator: (req) => {
       const ip = getRateLimitIp(req);
@@ -207,6 +216,7 @@ export function createApiApp() {
     skipSuccessfulRequests: true,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
+    validate: rateLimitValidate,
     store: new SqliteRateLimitStore('auth-ip'),
     message: authRateLimitMessage,
   });
@@ -216,6 +226,7 @@ export function createApiApp() {
     limit: 10,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
+    validate: rateLimitValidate,
     store: new SqliteRateLimitStore('import'),
     message: rateLimitMessage,
   });
@@ -225,6 +236,7 @@ export function createApiApp() {
     limit: 20,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
+    validate: rateLimitValidate,
     store: new SqliteRateLimitStore('export'),
     message: rateLimitMessage,
   });

@@ -7,6 +7,8 @@ import type {
 
 export interface SchoolHeaderInfo {
   schoolName: string;
+  schoolSlogan?: string;
+  headerSubtitle?: string;
   address: string;
   phone: string;
   email: string;
@@ -14,6 +16,11 @@ export interface SchoolHeaderInfo {
   prefectTitle?: string;
   appName?: string;
   appIconUrl?: string;
+}
+
+function formatFrenchSlogan(raw: string | null | undefined): string {
+  const clean = (raw ?? '').trim().replace(/^[«"\s]+|[»"\s]+$/g, '');
+  return clean ? `« ${clean} »` : '';
 }
 
 const A4_LANDSCAPE_WIDTH = 841.89; // 297 mm
@@ -423,115 +430,90 @@ function drawReportCardHalf(
     .filter(Boolean)
     .join(' · ');
 
-  // 1. Header Banner
-  const headerH = 52;
-  doc.rect(leftX, 16, innerW, headerH).fillColor('#0F172A').fill();
+  const sloganText = formatFrenchSlogan(detail.academicYearSlogan || school.schoolSlogan);
 
-  let titleOffsetX = leftX + 10;
+  // 1. Clean Neutral Header Banner (no unwanted dark/blue fills)
+  const headerH = sloganText ? 58 : 50;
+  doc
+    .rect(leftX, 16, innerW, headerH)
+    .fillColor('#F8FAFC')
+    .fill()
+    .strokeColor('#CBD5E1')
+    .lineWidth(0.7)
+    .stroke();
+
+  let logoReserve = 0;
   if (logoBuf) {
     try {
-      doc.roundedRect(leftX + 8, 25, 34, 34, 4).fillColor('#FFFFFF').fill();
-      doc.image(logoBuf, leftX + 10, 27, { fit: [30, 30], align: 'center', valign: 'center' });
-      titleOffsetX = leftX + 49;
+      doc
+        .roundedRect(leftX + 8, 22, 32, 32, 3)
+        .fillColor('#FFFFFF')
+        .fill()
+        .strokeColor('#E2E8F0')
+        .lineWidth(0.5)
+        .stroke();
+      doc.image(logoBuf, leftX + 10, 24, { fit: [28, 28], align: 'center', valign: 'center' });
+      logoReserve = 42;
     } catch {
-      titleOffsetX = leftX + 10;
+      logoReserve = 0;
     }
   }
 
-  const rightBadgeW = 104;
-  const infoTextW = innerW - (titleOffsetX - leftX) - rightBadgeW - 8;
+  // Symmetric center box keeps school name & slogan visually centered on the card
+  const centerX = leftX + logoReserve + 8;
+  const centerW = innerW - logoReserve * 2 - 16;
 
   doc
-    .fillColor('#FFFFFF')
+    .fillColor('#0F172A')
     .font('Helvetica-Bold')
-    .fontSize(9.2)
-    .text(displaySchoolName, titleOffsetX, 23, {
-      width: infoTextW,
+    .fontSize(9.1)
+    .text(displaySchoolName, centerX, 21, {
+      width: centerW,
+      align: 'center',
       ellipsis: true,
       lineBreak: false,
     });
 
-  if (contactLine1 || contactLine2) {
-    let contactY = 37;
-    if (contactLine1) {
-      doc
-        .font('Helvetica')
-        .fontSize(6.1)
-        .fillColor('#CBD5E1')
-        .text(contactLine1, titleOffsetX, contactY, {
-          width: infoTextW,
-          ellipsis: true,
-          lineBreak: false,
-        });
-      contactY += 9.5;
-    }
-    if (contactLine2) {
-      doc
-        .font('Helvetica')
-        .fontSize(6)
-        .fillColor('#CBD5E1')
-        .text(contactLine2, titleOffsetX, contactY, {
-          width: infoTextW,
-          ellipsis: true,
-          lineBreak: false,
-        });
-    }
-  } else {
-    doc
-      .font('Helvetica')
-      .fontSize(6.2)
-      .fillColor('#CBD5E1')
-      .text('Établissement d’enseignement secondaire', titleOffsetX, 38, {
-        width: infoTextW,
-        ellipsis: true,
-        lineBreak: false,
-      });
-  }
-
-  doc
-    .font('Helvetica-Bold')
-    .fontSize(7.8)
-    .fillColor('#FFFFFF')
-    .text(detail.isFinalTerm ? 'BULLETIN FINAL' : 'BULLETIN SCOLAIRE', leftX + innerW - rightBadgeW - 8, 23, {
-      width: rightBadgeW,
-      align: 'right',
-    });
-
-  doc
-    .font('Helvetica')
-    .fontSize(6.6)
-    .fillColor('#E0E7FF')
-    .text(detail.termName, leftX + innerW - rightBadgeW - 8, 35, {
-      width: rightBadgeW,
-      align: 'right',
-      ellipsis: true,
-      lineBreak: false,
-    });
-
-  doc
-    .font('Helvetica')
-    .fontSize(6.2)
-    .fillColor('#CBD5E1')
-    .text(`Année ${detail.academicYearName}`, leftX + innerW - rightBadgeW - 8, 46, {
-      width: rightBadgeW,
-      align: 'right',
-      ellipsis: true,
-      lineBreak: false,
-    });
-  if (detail.academicYearSlogan) {
+  let hCursorY = 33;
+  if (sloganText) {
     doc
       .font('Helvetica-Oblique')
-      .fontSize(5.6)
-      .fillColor('#E0E7FF')
-      .text(detail.academicYearSlogan, titleOffsetX, 56, {
-        width: infoTextW,
+      .fontSize(6.2)
+      .fillColor('#334155')
+      .text(sloganText, centerX, hCursorY, {
+        width: centerW,
+        align: 'center',
         ellipsis: true,
         lineBreak: false,
       });
+    hCursorY += 9.5;
   }
 
+  doc
+    .font('Helvetica-Bold')
+    .fontSize(6.9)
+    .fillColor('#1E293B')
+    .text(
+      `${detail.isFinalTerm ? 'BULLETIN FINAL' : 'BULLETIN SCOLAIRE'} · ${detail.termName.toUpperCase()} (${detail.academicYearName})`,
+      centerX,
+      hCursorY,
+      { width: centerW, align: 'center', ellipsis: true, lineBreak: false }
+    );
+
+  const fullContact = [contactLine1, contactLine2].filter(Boolean).join(' · ');
+  doc
+    .font('Helvetica')
+    .fontSize(5.7)
+    .fillColor('#64748B')
+    .text(fullContact || 'Établissement d’enseignement secondaire', leftX + 10, hCursorY + 9.5, {
+      width: innerW - 20,
+      align: 'center',
+      ellipsis: true,
+      lineBreak: false,
+    });
+
   // 2. Student & Cohort Box (with student photo frame)
-  let y = 74;
+  let y = 16 + headerH + 6;
   const infoH = 46;
   doc
     .rect(leftX, y, innerW, infoH)
@@ -627,7 +609,7 @@ function drawReportCardHalf(
   const maxTableH = kpiTop - 6 - y;
   const headerRowH = 17;
   const subjectCount = Math.max(1, detail.subjects.length);
-  const targetRowH = Math.min(22, Math.max(12, (maxTableH - headerRowH) / subjectCount));
+  const targetRowH = Math.min(22, Math.max(9.5, (maxTableH - headerRowH) / subjectCount));
 
   const colW = {
     subject: 122,
@@ -664,10 +646,11 @@ function drawReportCardHalf(
   );
   y += headerRowH;
 
-  const fontSub = targetRowH < 15.5 ? 6 : 6.7;
+  const fontSub = targetRowH < 11 ? 5.2 : targetRowH < 15.5 ? 5.9 : 6.7;
   const showTeacher = targetRowH >= 19.5;
   const maxRowsBySpace = Math.max(1, Math.floor((maxTableH - headerRowH) / targetRowH));
   const rowsToDraw = detail.subjects.slice(0, maxRowsBySpace);
+  const overflowSubjects = detail.subjects.slice(maxRowsBySpace);
 
   rowsToDraw.forEach((sub, idx) => {
     if (idx % 2 === 1) {
@@ -748,13 +731,16 @@ function drawReportCardHalf(
     y += targetRowH;
   });
 
-  if (detail.subjects.length > rowsToDraw.length) {
+  if (overflowSubjects.length > 0) {
     doc
-      .fillColor('#64748B')
+      .fillColor('#475569')
       .font('Helvetica-Oblique')
-      .fontSize(5.8)
-      .text(`+ ${detail.subjects.length - rowsToDraw.length} matière(s) supplémentaire(s)`, leftX + 4, y + 2);
-    y += 10;
+      .fontSize(5.6)
+      .text(
+        `Suite (${overflowSubjects.length} matière(s)) sur la page suivante.`,
+        leftX + 4,
+        y + 1.5
+      );
   }
 
   // 4. Summary KPI Strip
@@ -827,7 +813,7 @@ function drawReportCardHalf(
     );
   if (detail.honorMention) {
     doc
-      .fillColor('#4338CA')
+      .fillColor('#334155')
       .font('Helvetica-Bold')
       .fontSize(5.4)
       .text(detail.honorMention, kX3 + 6, y + 28, {
@@ -933,6 +919,7 @@ function drawReportCardHalf(
         { width: innerW * 0.45, align: 'right' }
       );
   }
+  return overflowSubjects;
 }
 
 function drawAnnualSummaryHalf(
@@ -959,87 +946,87 @@ function drawAnnualSummaryHalf(
     .filter(Boolean)
     .join(' · ');
 
-  // 1. Header Banner
-  const headerH = 52;
-  doc.rect(leftX, 16, innerW, headerH).fillColor('#1E293B').fill();
+  const annualSloganText = formatFrenchSlogan(detail.academicYearSlogan || school.schoolSlogan);
 
-  let titleOffsetX = leftX + 10;
+  // 1. Clean Neutral Header Banner (matching front card, no unwanted blue/dark fill)
+  const headerH = annualSloganText ? 58 : 50;
+  doc
+    .rect(leftX, 16, innerW, headerH)
+    .fillColor('#F8FAFC')
+    .fill()
+    .strokeColor('#CBD5E1')
+    .lineWidth(0.7)
+    .stroke();
+
+  let logoReserve = 0;
   if (logoBuf) {
     try {
-      doc.roundedRect(leftX + 8, 25, 34, 34, 4).fillColor('#FFFFFF').fill();
-      doc.image(logoBuf, leftX + 10, 27, { fit: [30, 30], align: 'center', valign: 'center' });
-      titleOffsetX = leftX + 49;
+      doc
+        .roundedRect(leftX + 8, 22, 32, 32, 3)
+        .fillColor('#FFFFFF')
+        .fill()
+        .strokeColor('#E2E8F0')
+        .lineWidth(0.5)
+        .stroke();
+      doc.image(logoBuf, leftX + 10, 24, { fit: [28, 28], align: 'center', valign: 'center' });
+      logoReserve = 42;
     } catch {
-      titleOffsetX = leftX + 10;
+      logoReserve = 0;
     }
   }
 
-  const rightBadgeW = 96;
-  const infoTextW = innerW - (titleOffsetX - leftX) - rightBadgeW - 8;
+  const aCenterX = leftX + logoReserve + 8;
+  const aCenterW = innerW - logoReserve * 2 - 16;
 
   doc
-    .fillColor('#FFFFFF')
+    .fillColor('#0F172A')
     .font('Helvetica-Bold')
-    .fontSize(9.2)
-    .text('BILAN ANNUEL & PROGRESSION', titleOffsetX, 23, {
-      width: infoTextW,
+    .fontSize(9)
+    .text(displaySchoolName, aCenterX, 21, {
+      width: aCenterW,
+      align: 'center',
       ellipsis: true,
       lineBreak: false,
     });
-  doc
-    .font('Helvetica-Bold')
-    .fontSize(6.6)
-    .fillColor('#E2E8F0')
-    .text(displaySchoolName, titleOffsetX, 36, {
-      width: infoTextW,
-      ellipsis: true,
-      lineBreak: false,
-    });
-  doc
-    .font('Helvetica')
-    .fontSize(5.8)
-    .fillColor('#CBD5E1')
-    .text(
-      contactSummary || `Année scolaire ${detail.academicYearName}`,
-      titleOffsetX,
-      46,
-      { width: infoTextW, ellipsis: true, lineBreak: false }
-    );
-  doc
-    .font('Helvetica-Bold')
-    .fontSize(7.6)
-    .fillColor('#E0E7FF')
-    .text(`${cohortText}`, leftX + innerW - rightBadgeW - 8, 26, {
-      width: rightBadgeW,
-      align: 'right',
-      ellipsis: true,
-      lineBreak: false,
-    });
-  doc
-    .font('Helvetica')
-    .fontSize(6.2)
-    .fillColor('#CBD5E1')
-    .text(`Année ${detail.academicYearName}`, leftX + innerW - rightBadgeW - 8, 39, {
-      width: rightBadgeW,
-      align: 'right',
-      ellipsis: true,
-      lineBreak: false,
-    });
-  if (detail.academicYearSlogan) {
+  let aCursorY = 33;
+  if (annualSloganText) {
     doc
       .font('Helvetica-Oblique')
-      .fontSize(5.6)
-      .fillColor('#E0E7FF')
-      .text(detail.academicYearSlogan, leftX + innerW - rightBadgeW - 8, 50, {
-        width: rightBadgeW,
-        align: 'right',
+      .fontSize(6.2)
+      .fillColor('#334155')
+      .text(annualSloganText, aCenterX, aCursorY, {
+        width: aCenterW,
+        align: 'center',
         ellipsis: true,
         lineBreak: false,
       });
+    aCursorY += 9.5;
   }
+  doc
+    .font('Helvetica-Bold')
+    .fontSize(6.9)
+    .fillColor('#1E293B')
+    .text(`BILAN ANNUEL & PROGRESSION · ${cohortText}`, aCenterX, aCursorY, {
+      width: aCenterW,
+      align: 'center',
+      ellipsis: true,
+      lineBreak: false,
+    });
+  doc
+    .font('Helvetica')
+    .fontSize(5.7)
+    .fillColor('#64748B')
+    .text(
+      contactSummary
+        ? `${contactSummary} · Année ${detail.academicYearName}`
+        : `Année scolaire ${detail.academicYearName}`,
+      leftX + 10,
+      aCursorY + 9.5,
+      { width: innerW - 20, align: 'center', ellipsis: true, lineBreak: false }
+    );
 
   // 2. Period-by-Period Recap Table
-  let y = 76;
+  let y = 16 + headerH + 6;
   doc
     .fillColor('#334155')
     .font('Helvetica-Bold')
@@ -1210,18 +1197,18 @@ function drawAnnualSummaryHalf(
     );
   y += totH;
 
-  // 3. Annual KPI Banner
+  // 3. Annual KPI Banner (sober neutral editorial styling — no blue box)
   y += 8;
   const kpiH = 44;
   doc
     .rect(leftX, y, innerW, kpiH)
-    .fillColor('#EEF2FF')
+    .fillColor('#F8FAFC')
     .fill()
-    .strokeColor('#818CF8')
+    .strokeColor('#94A3B8')
     .lineWidth(0.7)
     .stroke();
   const third = innerW / 3;
-  doc.fillColor('#3730A3').font('Helvetica-Bold').fontSize(5.8);
+  doc.fillColor('#475569').font('Helvetica-Bold').fontSize(5.8);
   doc.text('MOYENNE ANNUELLE', leftX + 8, y + 7);
   doc.text('MOYENNE ANN. NIVEAU', leftX + third + 8, y + 7);
   doc.text('RANG ANNUEL NIVEAU', leftX + third * 2 + 8, y + 7);
@@ -1246,7 +1233,7 @@ function drawAnnualSummaryHalf(
   );
   if (summary.annualHonorMention) {
     doc
-      .fillColor('#4338CA')
+      .fillColor('#334155')
       .font('Helvetica-Bold')
       .fontSize(6.2)
       .text(summary.annualHonorMention, leftX + 8, y + 33, { width: innerW - 16 });
@@ -1328,10 +1315,11 @@ function drawAnnualSummaryHalf(
   const decH = 34;
   const decTop = annualSigTop - 5 - decH;
   const availableH = decTop - 6 - y;
-  const sRowH = Math.min(16, Math.max(10.5, availableH / Math.max(1, summary.subjectAnnualAverages.length)));
+  const sRowH = Math.min(16, Math.max(9.2, availableH / Math.max(1, summary.subjectAnnualAverages.length)));
   const maxSubRows = Math.max(1, Math.floor(availableH / sRowH));
   const subRows = summary.subjectAnnualAverages.slice(0, maxSubRows);
-  const sFont = sRowH < 13.5 ? 5.5 : 6.1;
+  const overflowAnnualSubjects = summary.subjectAnnualAverages.slice(maxSubRows);
+  const sFont = sRowH < 10.8 ? 5.0 : sRowH < 13.5 ? 5.5 : 6.1;
 
   subRows.forEach((sr, idx) => {
     if (idx % 2 === 1) {
@@ -1446,6 +1434,262 @@ function drawAnnualSummaryHalf(
         align: 'right',
       });
   }
+  return overflowAnnualSubjects;
+}
+
+function drawSubjectOverflowPages(
+  doc: PDFKit.PDFDocument,
+  detail: ReportCardDetail,
+  school: SchoolHeaderInfo,
+  remaining: ReportCardDetail['subjects'],
+  originX: number
+) {
+  if (remaining.length === 0) return;
+  const padX = 16;
+  const leftX = originX + padX;
+  const innerW = HALF_WIDTH - padX * 2;
+  const colW = {
+    subject: 122,
+    coeff: 28,
+    studentAvg: 40,
+    cohortAvg: 40,
+    remark: innerW - 122 - 28 - 40 - 40,
+  };
+  let cursor = 0;
+  let part = 2;
+  while (cursor < remaining.length) {
+    doc.addPage();
+    drawCutDivider(doc);
+    doc
+      .rect(leftX, 16, innerW, 38)
+      .fillColor('#F8FAFC')
+      .fill()
+      .strokeColor('#CBD5E1')
+      .lineWidth(0.7)
+      .stroke();
+    doc
+      .fillColor('#0F172A')
+      .font('Helvetica-Bold')
+      .fontSize(8.2)
+      .text(`${(school.schoolName || 'Académia').toUpperCase()} — SUITE (${part})`, leftX + 8, 22, {
+        width: innerW - 16,
+        align: 'center',
+        ellipsis: true,
+        lineBreak: false,
+      });
+    doc
+      .fillColor('#334155')
+      .font('Helvetica')
+      .fontSize(6.6)
+      .text(
+        `${detail.studentLastName} ${detail.studentFirstName} · ${detail.className} · ${detail.termName}`,
+        leftX + 8,
+        36,
+        { width: innerW - 16, align: 'center', ellipsis: true, lineBreak: false }
+      );
+
+    let y = 62;
+    const headerRowH = 16;
+    doc
+      .rect(leftX, y, innerW, headerRowH)
+      .fillColor('#F1F5F9')
+      .fill()
+      .strokeColor('#CBD5E1')
+      .lineWidth(0.5)
+      .stroke();
+    doc.fillColor('#334155').font('Helvetica-Bold').fontSize(6.4);
+    doc.text('Matière', leftX + 6, y + 4.5, { width: colW.subject - 8 });
+    doc.text('Coef.', leftX + colW.subject, y + 4.5, { width: colW.coeff, align: 'center' });
+    doc.text('Élève', leftX + colW.subject + colW.coeff, y + 4.5, {
+      width: colW.studentAvg - 4,
+      align: 'right',
+    });
+    doc.text('Niv.', leftX + colW.subject + colW.coeff + colW.studentAvg, y + 4.5, {
+      width: colW.cohortAvg - 4,
+      align: 'right',
+    });
+    doc.text(
+      'Appréciation',
+      leftX + colW.subject + colW.coeff + colW.studentAvg + colW.cohortAvg + 5,
+      y + 4.5,
+      { width: colW.remark - 8 }
+    );
+    y += headerRowH;
+
+    const rowH = 14.5;
+    const maxRows = Math.max(1, Math.floor((A4_LANDSCAPE_HEIGHT - 28 - y) / rowH));
+    const slice = remaining.slice(cursor, cursor + maxRows);
+    slice.forEach((sub, idx) => {
+      if (idx % 2 === 1) doc.rect(leftX, y, innerW, rowH).fillColor('#F8FAFC').fill();
+      doc.rect(leftX, y, innerW, rowH).strokeColor('#E2E8F0').lineWidth(0.4).stroke();
+      const numY = y + 4;
+      doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(6.3).text(sub.subjectName, leftX + 5, numY, {
+        width: colW.subject - 8,
+        ellipsis: true,
+        lineBreak: false,
+      });
+      doc.fillColor('#334155').font('Helvetica').fontSize(6.3).text(String(sub.coefficient), leftX + colW.subject, numY, {
+        width: colW.coeff,
+        align: 'center',
+      });
+      doc
+        .fillColor(sub.subjectAverage !== null && sub.subjectAverage < 10 ? '#B91C1C' : '#0F172A')
+        .font('Helvetica-Bold')
+        .fontSize(6.3)
+        .text(
+          sub.subjectAverage !== null ? sub.subjectAverage.toFixed(2) : '—',
+          leftX + colW.subject + colW.coeff,
+          numY,
+          { width: colW.studentAvg - 4, align: 'right' }
+        );
+      doc
+        .fillColor('#64748B')
+        .font('Helvetica')
+        .fontSize(6.3)
+        .text(
+          sub.classSubjectAverage !== null ? sub.classSubjectAverage.toFixed(2) : '—',
+          leftX + colW.subject + colW.coeff + colW.studentAvg,
+          numY,
+          { width: colW.cohortAvg - 4, align: 'right' }
+        );
+      doc
+        .fillColor('#334155')
+        .font('Helvetica')
+        .fontSize(5.9)
+        .text(
+          sub.teacherRemark || '—',
+          leftX + colW.subject + colW.coeff + colW.studentAvg + colW.cohortAvg + 5,
+          numY,
+          { width: colW.remark - 9, ellipsis: true, lineBreak: false }
+        );
+      y += rowH;
+    });
+    cursor += slice.length;
+    part += 1;
+  }
+}
+
+function drawAnnualOverflowPages(
+  doc: PDFKit.PDFDocument,
+  detail: ReportCardDetail,
+  school: SchoolHeaderInfo,
+  remaining: NonNullable<ReportCardDetail['annualSummary']>['subjectAnnualAverages'],
+  periods: NonNullable<ReportCardDetail['annualSummary']>['periods']
+) {
+  if (remaining.length === 0) return;
+  const padX = 16;
+  const leftX = HALF_WIDTH + padX;
+  const innerW = HALF_WIDTH - padX * 2;
+  const sPeriodCount = Math.max(1, periods.length);
+  const subNameW = 140;
+  const annStuW = 50;
+  const annCohW = 50;
+  const pColW = (innerW - subNameW - annStuW - annCohW) / sPeriodCount;
+  let cursor = 0;
+  let part = 2;
+  while (cursor < remaining.length) {
+    doc.addPage();
+    drawCutDivider(doc);
+    doc
+      .rect(leftX, 16, innerW, 38)
+      .fillColor('#F8FAFC')
+      .fill()
+      .strokeColor('#CBD5E1')
+      .lineWidth(0.7)
+      .stroke();
+    doc
+      .fillColor('#0F172A')
+      .font('Helvetica-Bold')
+      .fontSize(8.2)
+      .text(`BILAN ANNUEL — SUITE (${part})`, leftX + 8, 22, {
+        width: innerW - 16,
+        align: 'center',
+        lineBreak: false,
+      });
+    doc
+      .fillColor('#334155')
+      .font('Helvetica')
+      .fontSize(6.6)
+      .text(
+        `${detail.studentLastName} ${detail.studentFirstName} · ${detail.className} · ${detail.academicYearName}`,
+        leftX + 8,
+        36,
+        { width: innerW - 16, align: 'center', ellipsis: true, lineBreak: false }
+      );
+
+    let y = 62;
+    doc
+      .rect(leftX, y, innerW, 16)
+      .fillColor('#F1F5F9')
+      .fill()
+      .strokeColor('#CBD5E1')
+      .lineWidth(0.5)
+      .stroke();
+    doc.fillColor('#334155').font('Helvetica-Bold').fontSize(6);
+    doc.text('Matière', leftX + 6, y + 5, { width: subNameW - 8 });
+    periods.forEach((p, idx) => {
+      doc.text(shortenTermLabel(p.termName, idx), leftX + subNameW + idx * pColW, y + 5, {
+        width: pColW,
+        align: 'center',
+      });
+    });
+    doc.text('Moy. Ann.', leftX + innerW - annStuW - annCohW, y + 5, {
+      width: annStuW - 4,
+      align: 'right',
+    });
+    doc.text('Niv. Ann.', leftX + innerW - annCohW, y + 5, {
+      width: annCohW - 4,
+      align: 'right',
+    });
+    y += 16;
+
+    const rowH = 14;
+    const maxRows = Math.max(1, Math.floor((A4_LANDSCAPE_HEIGHT - 28 - y) / rowH));
+    const slice = remaining.slice(cursor, cursor + maxRows);
+    slice.forEach((sr, idx) => {
+      if (idx % 2 === 1) doc.rect(leftX, y, innerW, rowH).fillColor('#F8FAFC').fill();
+      doc.rect(leftX, y, innerW, rowH).strokeColor('#E2E8F0').lineWidth(0.35).stroke();
+      const textY = y + 3.8;
+      doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(6.1).text(sr.subjectName, leftX + 5, textY, {
+        width: subNameW - 8,
+        ellipsis: true,
+        lineBreak: false,
+      });
+      sr.periodAverages.forEach((pa, pIdx) => {
+        doc
+          .fillColor('#475569')
+          .font('Helvetica')
+          .fontSize(6.1)
+          .text(pa.average !== null ? pa.average.toFixed(1) : '—', leftX + subNameW + pIdx * pColW, textY, {
+            width: pColW,
+            align: 'center',
+          });
+      });
+      doc
+        .fillColor(sr.annualAverage !== null && sr.annualAverage < 10 ? '#B91C1C' : '#0F172A')
+        .font('Helvetica-Bold')
+        .fontSize(6.1)
+        .text(
+          sr.annualAverage !== null ? sr.annualAverage.toFixed(2) : '—',
+          leftX + innerW - annStuW - annCohW,
+          textY,
+          { width: annStuW - 4, align: 'right' }
+        );
+      doc
+        .fillColor('#64748B')
+        .font('Helvetica')
+        .fontSize(6.1)
+        .text(
+          sr.cohortAnnualAverage !== null ? sr.cohortAnnualAverage.toFixed(2) : '—',
+          leftX + innerW - annCohW,
+          textY,
+          { width: annCohW - 4, align: 'right' }
+        );
+      y += rowH;
+    });
+    cursor += slice.length;
+    part += 1;
+  }
 }
 
 function createLandscapeDoc(title: string, author: string): PDFKit.PDFDocument {
@@ -1488,14 +1732,16 @@ export async function buildReportCardPdfBuffer(
     drawCutDivider(doc);
 
     if (detail.isFinalTerm && detail.annualSummary) {
-      drawReportCardHalf(doc, detail, school, 0, {
+      const overflowSubjects = drawReportCardHalf(doc, detail, school, 0, {
         includeMiniChart: false,
         showAnnualHint: true,
         qrBuffer: mainQr,
       });
-      drawAnnualSummaryHalf(doc, detail, school, HALF_WIDTH, annualQr);
+      const overflowAnnual = drawAnnualSummaryHalf(doc, detail, school, HALF_WIDTH, annualQr) ?? [];
+      drawSubjectOverflowPages(doc, detail, school, overflowSubjects, 0);
+      drawAnnualOverflowPages(doc, detail, school, overflowAnnual, detail.annualSummary.periods);
     } else {
-      drawReportCardHalf(doc, detail, school, 0, {
+      const overflowSubjects = drawReportCardHalf(doc, detail, school, 0, {
         includeMiniChart: true,
         qrBuffer: mainQr,
       });
@@ -1510,6 +1756,7 @@ export async function buildReportCardPdfBuffer(
           A4_LANDSCAPE_HEIGHT / 2 - 4,
           { width: HALF_WIDTH - 48, align: 'center' }
         );
+      drawSubjectOverflowPages(doc, detail, school, overflowSubjects, 0);
     }
 
     doc.end();
@@ -1537,27 +1784,37 @@ export async function buildBatchReportCardsPdfBuffer(
       details.forEach((detail, idx) => {
         if (idx > 0) doc.addPage();
         drawCutDivider(doc);
-        drawReportCardHalf(doc, detail, school, 0, {
+        const overflowSubjects = drawReportCardHalf(doc, detail, school, 0, {
           includeMiniChart: false,
           showAnnualHint: true,
           qrBuffer: qrEntries[idx].mainQr,
         });
-        drawAnnualSummaryHalf(doc, detail, school, HALF_WIDTH, qrEntries[idx].annualQr);
+        const overflowAnnual =
+          drawAnnualSummaryHalf(doc, detail, school, HALF_WIDTH, qrEntries[idx].annualQr) ?? [];
+        drawSubjectOverflowPages(doc, detail, school, overflowSubjects, 0);
+        if (detail.annualSummary) {
+          drawAnnualOverflowPages(doc, detail, school, overflowAnnual, detail.annualSummary.periods);
+        }
       });
     } else {
       // Pair two students side-by-side on each A4 landscape sheet!
       for (let i = 0; i < details.length; i += 2) {
         if (i > 0) doc.addPage();
         drawCutDivider(doc);
-        drawReportCardHalf(doc, details[i], school, 0, {
+        const overflowLeft = drawReportCardHalf(doc, details[i], school, 0, {
           includeMiniChart: true,
           qrBuffer: qrEntries[i].mainQr,
         });
+        let overflowRight: ReportCardDetail['subjects'] = [];
         if (details[i + 1]) {
-          drawReportCardHalf(doc, details[i + 1], school, HALF_WIDTH, {
+          overflowRight = drawReportCardHalf(doc, details[i + 1], school, HALF_WIDTH, {
             includeMiniChart: true,
             qrBuffer: qrEntries[i + 1].mainQr,
           });
+        }
+        drawSubjectOverflowPages(doc, details[i], school, overflowLeft, 0);
+        if (details[i + 1]) {
+          drawSubjectOverflowPages(doc, details[i + 1], school, overflowRight, HALF_WIDTH);
         }
       }
     }

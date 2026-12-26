@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { ReactNode } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { useEffect, useState, type ReactNode } from 'react';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './client/context/AuthContext.tsx';
 import { ThemeProvider } from './client/context/ThemeContext.tsx';
 import { ToastProvider } from './client/context/ToastContext.tsx';
@@ -101,8 +101,54 @@ function ProtectedRoute({
 }
 
 function AppRoutes() {
+  const location = useLocation();
+  const [displayLocation, setDisplayLocation] = useState(location);
+  const [phase, setPhase] = useState<'idle' | 'out' | 'in'>('idle');
+
+  useEffect(() => {
+    if (location.pathname === displayLocation.pathname) {
+      if (location.search !== displayLocation.search || location.hash !== displayLocation.hash) {
+        setDisplayLocation(location);
+      }
+      return;
+    }
+
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (prefersReduced) {
+      setDisplayLocation(location);
+      setPhase('idle');
+      return;
+    }
+
+    setPhase('out');
+    const exitTimer = window.setTimeout(() => {
+      setDisplayLocation(location);
+      setPhase('in');
+    }, 105);
+    return () => window.clearTimeout(exitTimer);
+  }, [location, displayLocation.pathname, displayLocation.search, displayLocation.hash]);
+
+  useEffect(() => {
+    if (phase !== 'in') return;
+    const enterTimer = window.setTimeout(() => {
+      setPhase('idle');
+    }, 200);
+    return () => window.clearTimeout(enterTimer);
+  }, [phase, displayLocation.pathname]);
+
+  const wrapperClass =
+    phase === 'out'
+      ? 'animate-page-out'
+      : phase === 'in'
+        ? 'animate-page-in'
+        : undefined;
+
   return (
-    <Routes>
+    <div className={wrapperClass}>
+    <Routes location={displayLocation}>
       <Route
         path="/"
         element={
@@ -265,6 +311,7 @@ function AppRoutes() {
       />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </div>
   );
 }
 

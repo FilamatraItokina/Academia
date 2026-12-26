@@ -214,7 +214,10 @@ export async function findStudentDossierById(id: number): Promise<StudentDossier
           firstName: guardians.firstName,
           lastName: guardians.lastName,
           phone: guardians.phone,
+          secondaryPhone: guardians.secondaryPhone,
           email: guardians.email,
+          address: guardians.address,
+          profession: guardians.profession,
           relationship: studentGuardians.relationship,
           isPrimaryContact: studentGuardians.isPrimaryContact,
           hasLegalCustody: studentGuardians.hasLegalCustody,
@@ -227,17 +230,25 @@ export async function findStudentDossierById(id: number): Promise<StudentDossier
 
     const studentEnrollments = enrollMap.get(row.id) ?? [];
     const base = mapStudentRow(row, studentEnrollments);
-    const linkedGuardians: StudentGuardianSummary[] = guardianRows.map((g) => ({
-      guardianId: g.guardianId,
-      firstName: g.firstName,
-      lastName: g.lastName,
-      phone: g.phone,
-      email: g.email,
-      relationship: g.relationship,
-      isPrimaryContact: g.isPrimaryContact,
-      hasLegalCustody: g.hasLegalCustody,
-      canPickup: g.canPickup,
-    }));
+    const linkedGuardians: StudentGuardianSummary[] = guardianRows
+      .map((g) => ({
+        guardianId: g.guardianId,
+        firstName: g.firstName,
+        lastName: g.lastName,
+        phone: g.phone,
+        secondaryPhone: g.secondaryPhone,
+        email: g.email,
+        address: g.address,
+        profession: g.profession,
+        relationship: g.relationship,
+        isPrimaryContact: g.isPrimaryContact,
+        hasLegalCustody: g.hasLegalCustody,
+        canPickup: g.canPickup,
+      }))
+      .sort((a, b) => {
+        if (a.isPrimaryContact !== b.isPrimaryContact) return a.isPrimaryContact ? -1 : 1;
+        return `${a.lastName} ${a.firstName}`.localeCompare(`${b.lastName} ${b.firstName}`, 'fr');
+      });
 
     return {
       ...base,
@@ -303,6 +314,63 @@ export async function createStudentTransaction(params: {
           status: 'ACTIVE',
           notes: params.input.initialEnrollment.notes ?? '',
         });
+      }
+
+      if (params.input.guardians && params.input.guardians.length > 0) {
+        const primaryIndex = params.input.guardians.findIndex((g) => g.isPrimaryContact);
+        const effectivePrimaryIndex = primaryIndex >= 0 ? primaryIndex : -1;
+        const linkedGuardianIds = new Set<number>();
+
+        for (let i = 0; i < params.input.guardians.length; i += 1) {
+          const gInput = params.input.guardians[i];
+          let guardianId: number | null = null;
+
+          if (gInput.existingGuardianId) {
+            const existing = await tx
+              .select({ id: guardians.id })
+              .from(guardians)
+              .where(eq(guardians.id, gInput.existingGuardianId))
+              .limit(1);
+            if (existing.length > 0) {
+              guardianId = existing[0].id;
+            }
+          } else if (
+            gInput.firstName?.trim() &&
+            gInput.lastName?.trim() &&
+            gInput.phone?.trim()
+          ) {
+            const [insertedGuardian] = await tx
+              .insert(guardians)
+              .values({
+                firstName: gInput.firstName.trim(),
+                lastName: gInput.lastName.trim(),
+                phone: gInput.phone.trim(),
+                secondaryPhone: '',
+                email: gInput.email?.trim() ?? '',
+                address: gInput.address?.trim() ?? '',
+                profession: gInput.profession?.trim() ?? '',
+              })
+              .returning({ id: guardians.id });
+            guardianId = insertedGuardian.id;
+          }
+
+          if (!guardianId || linkedGuardianIds.has(guardianId)) continue;
+          linkedGuardianIds.add(guardianId);
+
+          await tx
+            .insert(studentGuardians)
+            .values({
+              studentId: student.id,
+              guardianId,
+              relationship: gInput.relationship ?? 'LEGAL_GUARDIAN',
+              isPrimaryContact: i === effectivePrimaryIndex,
+              hasLegalCustody: gInput.hasLegalCustody ?? true,
+              canPickup: gInput.canPickup ?? true,
+            })
+            .onConflictDoNothing({
+              target: [studentGuardians.studentId, studentGuardians.guardianId],
+            });
+        }
       }
 
       return student.id;

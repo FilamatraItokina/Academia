@@ -10,6 +10,8 @@ export interface ReportCardSubjectLine {
   subjectAverage: number | null;
   classSubjectAverage: number | null;
   teacherRemark: string;
+  seriesGroup?: string;
+  displayOrder?: number;
 }
 
 export interface ReportCardProgressionPoint {
@@ -34,6 +36,8 @@ export interface ReportCardAnnualSubjectSummary {
   }>;
   annualAverage: number | null;
   cohortAnnualAverage: number | null;
+  seriesGroup?: string;
+  displayOrder?: number;
 }
 
 export interface ReportCardAnnualPeriodRow {
@@ -73,6 +77,7 @@ export interface ReportCardItem {
   levelId: number;
   levelName: string;
   seriesId: number | null;
+  seriesCode?: string | null;
   seriesName: string | null;
   cohortLabel: string;
   cohortClassCount: number;

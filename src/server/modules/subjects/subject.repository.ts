@@ -1,6 +1,6 @@
 import { and, asc, count, eq, inArray, or } from 'drizzle-orm';
 import { db } from '../../../db/index.ts';
-import { assessments, classes, classSubjects, subjects, teachers } from '../../../db/schema.ts';
+import { assessments, classes, classSubjects, series, subjects, teachers } from '../../../db/schema.ts';
 import { ciLike, escapeLikePattern } from '../../shared/sanitize.ts';
 import { defaultColorForDepartment, sortSubjectsForSeries } from './subject-order.ts';
 import type { ListSubjectsQuery } from './subject.schema.ts';
@@ -231,6 +231,8 @@ export async function findClassSubjectsByClassId(classId: number): Promise<Class
       .select({
         cs: classSubjects,
         className: classes.name,
+        seriesCode: series.code,
+        seriesName: series.name,
         subjectCode: subjects.code,
         subjectName: subjects.name,
         subjectDepartment: subjects.department,
@@ -246,12 +248,20 @@ export async function findClassSubjectsByClassId(classId: number): Promise<Class
       })
       .from(classSubjects)
       .innerJoin(classes, eq(classSubjects.classId, classes.id))
+      .leftJoin(series, eq(classes.seriesId, series.id))
       .innerJoin(subjects, eq(classSubjects.subjectId, subjects.id))
       .leftJoin(teachers, eq(classSubjects.teacherId, teachers.id))
       .where(eq(classSubjects.classId, classId))
       .orderBy(asc(classSubjects.isOptional), asc(classSubjects.displayOrder), asc(subjects.name));
 
-    const mapped = rows.map((r) => ({
+    const seenIds = new Set<number>();
+    const dedupedRows = rows.filter((r) => {
+      if (seenIds.has(r.cs.id)) return false;
+      seenIds.add(r.cs.id);
+      return true;
+    });
+
+    const mapped = dedupedRows.map((r) => ({
       id: r.cs.id,
       classId: r.cs.classId,
       className: r.className,
@@ -277,9 +287,11 @@ export async function findClassSubjectsByClassId(classId: number): Promise<Class
       createdAt: r.cs.createdAt.toISOString(),
       updatedAt: r.cs.updatedAt.toISOString(),
     }));
+    const seriesHint =
+      dedupedRows[0]?.seriesCode ?? dedupedRows[0]?.seriesName ?? dedupedRows[0]?.className ?? '';
     return sortSubjectsForSeries(
       mapped.map((m) => ({ ...m, seriesGroup: m.subjectSeriesGroup })),
-      rows[0]?.className ?? ''
+      seriesHint
     ).map(({ seriesGroup: _unused, ...rest }) => rest);
   } catch (error) {
     console.error('Database query failed in findClassSubjectsByClassId:', error);

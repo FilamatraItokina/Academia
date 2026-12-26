@@ -10,6 +10,7 @@ import {
 } from '../academic-years/academic-year.repository.ts';
 import { recordAuditEvent } from '../audit/audit.service.ts';
 import * as classRepo from '../classes/class.repository.ts';
+import { sortSubjectsForSeries } from '../subjects/subject-order.ts';
 import * as subjectRepo from '../subjects/subject.repository.ts';
 import * as repo from './grade.repository.ts';
 import type {
@@ -473,7 +474,21 @@ export async function getClassTermSummary(
     throw new ValidationError('Cette période n’appartient pas à l’année scolaire de la classe.');
   }
 
-  const classSubjectsList = await subjectRepo.findClassSubjectsByClassId(cls.id);
+  const rawClassSubjectsList = await subjectRepo.findClassSubjectsByClassId(cls.id);
+  const seenSubjectIds = new Set<number>();
+  const classSubjectsList = sortSubjectsForSeries(
+    rawClassSubjectsList
+      .filter((cs) => {
+        if (seenSubjectIds.has(cs.id)) return false;
+        seenSubjectIds.add(cs.id);
+        return true;
+      })
+      .map((cs) => ({
+        ...cs,
+        seriesGroup: cs.subjectSeriesGroup ?? 'GENERAL',
+      })),
+    cls.seriesCode ?? cls.seriesName ?? cls.name
+  );
   assertCanViewClassTermSummary({
     isStaffPrivileged,
     teacherId,
