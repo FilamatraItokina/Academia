@@ -1,3 +1,4 @@
+import { PROMOTION_DECISION_LABELS } from './report-card.types.ts';
 import PDFDocument from 'pdfkit';
 import { renderQrCodePngBuffer } from './report-card.authenticity.ts';
 import type {
@@ -867,7 +868,9 @@ function drawReportCardHalf(
     .fillColor('#64748B')
     .font('Helvetica-Bold')
     .fontSize(5.7)
-    .text('APPRÉCIATION DU CONSEIL DE CLASSE', leftX + 8, remarkTop + 5);
+    .text(PROMOTION_DECISION_LABELS[detail.promotionDecision ?? '']
+      ? `APPRÉCIATION DU CONSEIL DE CLASSE — DÉCISION : ${PROMOTION_DECISION_LABELS[detail.promotionDecision ?? '']}`
+      : 'APPRÉCIATION DU CONSEIL DE CLASSE', leftX + 8, remarkTop + 5);
   doc
     .fillColor('#1E293B')
     .font('Helvetica')
@@ -1394,9 +1397,10 @@ function drawAnnualSummaryHalf(
     .font('Helvetica')
     .fontSize(6.6)
     .text(
-      summary.annualHonorMention
-        ? `Distinction annuelle : ${summary.annualHonorMention}`
-        : 'Décision : _____________________________________________',
+      [
+        `Décision : ${PROMOTION_DECISION_LABELS[detail.promotionDecision ?? ''] ?? '_______________'}`,
+        summary.annualHonorMention ? `Distinction annuelle : ${summary.annualHonorMention}` : '',
+        ].filter(Boolean).join('   |   '),
       leftX + 8,
       decTop + 16,
       { width: innerW - 16 }

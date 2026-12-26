@@ -2,7 +2,7 @@ import { and, asc, eq, gte, lte } from 'drizzle-orm';
 import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../../../db/index.ts';
-import { academicYears, examSessions, schoolEvents, terms } from '../../../db/schema.ts';
+import { academicYears, schoolEvents, terms } from '../../../db/schema.ts';
 import { requireAuth, requirePermission } from '../../middleware/auth.ts';
 import { NotFoundError, ValidationError } from '../../shared/errors.ts';
 
@@ -56,7 +56,7 @@ calendarRouter.get('/', requireAuth, requirePermission('calendar:read'), async (
     if (end) eventConds.push(lte(schoolEvents.startDate, end));
     if (yearId && Number.isInteger(yearId)) eventConds.push(eq(schoolEvents.academicYearId, yearId));
 
-    const [eventRows, termRows, examRows] = await Promise.all([
+    const [eventRows, termRows] = await Promise.all([
       db
         .select()
         .from(schoolEvents)
@@ -76,21 +76,6 @@ calendarRouter.get('/', requireAuth, requirePermission('calendar:read'), async (
         .innerJoin(academicYears, eq(terms.academicYearId, academicYears.id))
         .where(yearId && Number.isInteger(yearId) ? eq(terms.academicYearId, yearId) : undefined)
         .orderBy(asc(terms.startDate)),
-      db
-        .select({
-          id: examSessions.id,
-          name: examSessions.name,
-          examType: examSessions.examType,
-          startDate: examSessions.startDate,
-          endDate: examSessions.endDate,
-          status: examSessions.status,
-          academicYearId: examSessions.academicYearId,
-          academicYearName: academicYears.name,
-        })
-        .from(examSessions)
-        .innerJoin(academicYears, eq(examSessions.academicYearId, academicYears.id))
-        .where(yearId && Number.isInteger(yearId) ? eq(examSessions.academicYearId, yearId) : undefined)
-        .orderBy(asc(examSessions.startDate)),
     ]);
 
     const items = [
@@ -127,24 +112,6 @@ calendarRouter.get('/', requireAuth, requirePermission('calendar:read'), async (
           isAdministrative: false,
           editable: false,
           academicYearId: t.academicYearId,
-        })),
-      ...examRows
-        .filter((ex) => (!start || ex.endDate >= start) && (!end || ex.startDate <= end))
-        .map((ex) => ({
-          uid: `exam:${ex.id}`,
-          sourceId: ex.id,
-          sourceType: 'EXAM_SESSION',
-          title: ex.name,
-          category: 'EXAM',
-          description: `Session d’examen (${ex.examType}) — ${ex.academicYearName}`,
-          startDate: ex.startDate,
-          endDate: ex.endDate,
-          startTime: '',
-          location: '',
-          color: '#be123c',
-          isAdministrative: false,
-          editable: false,
-          academicYearId: ex.academicYearId,
         })),
     ].sort((a, b) => a.startDate.localeCompare(b.startDate));
 

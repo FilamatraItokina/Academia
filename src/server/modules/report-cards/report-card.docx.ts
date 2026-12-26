@@ -1,3 +1,4 @@
+import { PROMOTION_DECISION_LABELS } from './report-card.types.ts';
 import {
   AlignmentType,
   BorderStyle,
@@ -623,7 +624,9 @@ function buildHalfReportCardContent(
               margins: { top: 60, bottom: 70, left: 90, right: 90 },
               children: [
                 new Paragraph({
-                  children: [compactText('APPRÉCIATION DU CONSEIL DE CLASSE', 12, { bold: true, color: '64748B' })],
+                  children: [compactText(PROMOTION_DECISION_LABELS[detail.promotionDecision ?? '']
+      ? `APPRÉCIATION DU CONSEIL DE CLASSE — DÉCISION : ${PROMOTION_DECISION_LABELS[detail.promotionDecision ?? '']}`
+      : 'APPRÉCIATION DU CONSEIL DE CLASSE', 12, { bold: true, color: '64748B' })],
                 }),
                 new Paragraph({
                   children: [compactText(detail.councilRemark || 'Aucune appréciation enregistrée.', 14, { color: '1E293B' })],
@@ -1029,9 +1032,10 @@ function buildAnnualSummaryHalfContent(
                 new Paragraph({
                   children: [
                     compactText(
-                      summary.annualHonorMention
-                        ? `Distinction annuelle : ${summary.annualHonorMention}`
-                        : 'Décision : _____________________________________________',
+                      [
+                        `Décision : ${PROMOTION_DECISION_LABELS[detail.promotionDecision ?? ''] ?? '_______________'}`,
+                        summary.annualHonorMention ? `Distinction annuelle : ${summary.annualHonorMention}` : '',
+                        ].filter(Boolean).join('   |   '),
                       14,
                       { color: '1E293B' }
                     ),

@@ -56,6 +56,24 @@ export const openApiSpec = {
     '/audit-logs': {
       get: { summary: 'Consulter le journal des opérations sensibles', tags: ['Sécurité & Audit'] },
     },
+    '/deliberations': {
+      get: { summary: 'Consulter la délibération d’une classe et d’une période (classId, termId) — deliberation:read', tags: ['Délibération'] },
+    },
+    '/deliberations/generate': {
+      post: { summary: 'Générer les propositions (passThreshold optionnel) — deliberation:generate', tags: ['Délibération'] },
+    },
+    '/deliberations/decisions': {
+      patch: { summary: 'Modifier des décisions (version, studentIds, decision, justification) — deliberation:decide', tags: ['Délibération'] },
+    },
+    '/deliberations/validate': {
+      post: { summary: 'Valider et verrouiller (version) — deliberation:validate', tags: ['Délibération'] },
+    },
+    '/deliberations/reopen': {
+      post: { summary: 'Rouvrir avec motif (reason) — deliberation:reopen', tags: ['Délibération'] },
+    },
+    '/deliberations/export.csv': {
+      get: { summary: 'Exporter les résultats en CSV — deliberation:read', tags: ['Délibération'] },
+    },
     '/academic-years': {
       get: { summary: 'Lister les années scolaires et leurs périodes', tags: ['Années scolaires'] },
       post: { summary: 'Créer une année scolaire (avec génération optionnelle des trimestres/semestres)', tags: ['Années scolaires'] },

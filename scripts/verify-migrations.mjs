@@ -36,6 +36,8 @@ const REQUIRED_TABLES = [
   'tasks',
   'internal_notifications',
   'user_access_scopes',
+  'deliberations',
+  'deliberation_decisions',
 ];
 
 async function main() {
