@@ -30,17 +30,11 @@ const userFormSchema = z
     phone: z.string().trim().max(30).optional(),
     isActive: z.boolean(),
     roleCodes: z.array(z.string()).min(1, 'Sélectionnez au moins un rôle.'),
-    localPassword: z
-      .string()
-      .trim()
-      .refine((v) => v === '' || v.length >= 10, {
-        message: 'Minimum 10 caractères si renseigné.',
-      })
-      .optional(),
+    localPassword: z.string().min(10, 'Minimum 10 caractères.').optional(),
     confirmLocalPassword: z.string().optional(),
   })
   .refine(
-    (d) => !d.localPassword || !d.confirmLocalPassword || d.confirmLocalPassword === d.localPassword,
+    (d) => !d.localPassword || d.confirmLocalPassword === d.localPassword,
     {
       message: 'La confirmation du mot de passe ne correspond pas.',
       path: ['confirmLocalPassword'],
@@ -197,12 +191,8 @@ export function UsersPage() {
           phone: values.phone || null,
           isActive: values.isActive,
           roleCodes: values.roleCodes,
-          ...(authMode.localSinglePcMode && values.localPassword?.trim()
-            ? {
-                localPassword: values.localPassword.trim(),
-                confirmLocalPassword: (values.confirmLocalPassword ?? values.localPassword).trim(),
-              }
-            : {}),
+          localPassword: values.localPassword ?? '',
+          confirmLocalPassword: values.confirmLocalPassword ?? '',
         }),
       });
     },
@@ -867,14 +857,17 @@ export function UsersPage() {
                 )}
               </div>
 
-              {!editingUser && authMode.localSinglePcMode && (
+              {!editingUser && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                      Mot de passe local (optionnel, 10+ car.)
+                      Mot de passe (10 caractères minimum) *
                     </label>
                     <input
                       type="password"
+                      required
+                      minLength={10}
+                      autoComplete="new-password"
                       {...form.register('localPassword')}
                       placeholder="Connexion directe sur ce poste"
                       className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
@@ -891,6 +884,9 @@ export function UsersPage() {
                     </label>
                     <input
                       type="password"
+                      required
+                      minLength={10}
+                      autoComplete="new-password"
                       {...form.register('confirmLocalPassword')}
                       placeholder="Répéter le mot de passe"
                       className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
