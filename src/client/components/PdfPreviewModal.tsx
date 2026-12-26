@@ -1,6 +1,6 @@
 import { Download, Printer, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { initBackendBaseUrl, isDesktop, saveBinaryFile } from '../lib/desktop.ts';
+import { initBackendBaseUrl, isDesktop, openDesktopPdfPreview, saveBinaryFile } from '../lib/desktop.ts';
 import { apiUrl, getAccessToken } from '../services/apiClient.ts';
 
 interface PdfPreviewModalProps {
@@ -19,6 +19,8 @@ export function PdfPreviewModal({
   onClose,
 }: PdfPreviewModalProps) {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   const [blob, setBlob] = useState<Blob | null>(null);
   const [blobUrl, setBlobUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -52,7 +54,8 @@ export function PdfPreviewModal({
       });
 
       try {
-        if (isDesktop()) {
+        const desktop = isDesktop();
+        if (desktop) {
           await initBackendBaseUrl();
         }
         const token = await getAccessToken();
@@ -73,6 +76,12 @@ export function PdfPreviewModal({
           throw new Error('Le serveur n’a pas renvoyé un document PDF valide. Vérifiez la génération du document.');
         }
         if (cancelled) return;
+        if (desktop) {
+          const opened = await openDesktopPdfPreview(pdfBlob, filename);
+          if (!opened) throw new Error('Impossible d’ouvrir la fenêtre de prévisualisation PDF.');
+          if (!cancelled) onCloseRef.current();
+          return;
+        }
         createdUrl = URL.createObjectURL(pdfBlob);
         setBlob(pdfBlob);
         setBlobUrl(createdUrl);
