@@ -22,13 +22,12 @@ export const createUserSchema = z
       .min(1, 'Au moins un rôle doit être attribué.'),
     localPassword: z
       .string()
-      .min(10, 'Le mot de passe local doit contenir au moins 10 caractères.')
-      .max(128)
-      .optional(),
-    confirmLocalPassword: z.string().optional(),
+      .min(10, 'Le mot de passe doit contenir au moins 10 caractères.')
+      .max(128),
+    confirmLocalPassword: z.string().min(1, 'La confirmation du mot de passe est requise.'),
   })
   .refine(
-    (d) => !d.confirmLocalPassword || d.confirmLocalPassword === d.localPassword,
+    (d) => d.confirmLocalPassword === d.localPassword,
     {
       message: 'La confirmation du mot de passe ne correspond pas.',
       path: ['confirmLocalPassword'],
