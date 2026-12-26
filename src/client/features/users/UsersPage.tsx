@@ -30,8 +30,8 @@ const userFormSchema = z
     phone: z.string().trim().max(30).optional(),
     isActive: z.boolean(),
     roleCodes: z.array(z.string()).min(1, 'Sélectionnez au moins un rôle.'),
-    localPassword: z.string().min(10, 'Minimum 10 caractères.').optional(),
-    confirmLocalPassword: z.string().optional(),
+    localPassword: z.string().min(10, 'Minimum 10 caractères.').max(128),
+    confirmLocalPassword: z.string().min(1, 'La confirmation du mot de passe est requise.'),
   })
   .refine(
     (d) => !d.localPassword || d.confirmLocalPassword === d.localPassword,
