@@ -992,6 +992,6 @@ describe('Bulletins scolaires — Cohortes niveau/série, Demi-A4 paysage & Bila
 
     expect(pdf.subarray(0, 5).toString('ascii')).toBe('%PDF-');
     expect(pdf.length).toBeGreaterThan(2000);
-    expect((pdf.toString('latin1').match(/\\/Type \\/Page\\b/g) ?? []).length).toBe(1);
+    expect((pdf.toString('latin1').match(/\/Type \/Page\b/g) ?? []).length).toBe(1);
   });
 });
