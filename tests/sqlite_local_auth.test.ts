@@ -151,6 +151,7 @@ describe('SQLite Mono-School Authentication & Route Security Flow', () => {
         lastName: 'Martin',
         roleCodes: ['PRINCIPAL'],
         localPassword: 'PrincipalPassword2026',
+        confirmLocalPassword: 'PrincipalPassword2026',
       }),
     });
     expect(createPrincipalRes.status).toBe(201);
@@ -194,6 +195,7 @@ describe('SQLite Mono-School Authentication & Route Security Flow', () => {
         lastName: 'Rakoto',
         roleCodes: ['SECRETARY'],
         localPassword: 'SecretaryPassword2026',
+        confirmLocalPassword: 'SecretaryPassword2026',
       }),
     });
     expect(createSecretaryRes.status).toBe(201);
