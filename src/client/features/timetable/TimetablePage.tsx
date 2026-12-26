@@ -441,9 +441,15 @@ function WeeklyScheduleGrid({
                           <span className="truncate font-mono text-[10px] font-semibold tabular-nums text-slate-500 dark:text-slate-400">
                             {slot.startTime}–{slot.endTime}
                           </span>
-                          <span className={`shrink-0 rounded px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide ${getSlotTypeBadge(slot.slotType)}`}>
-                            {slot.slotType === 'COURSE' ? 'Cours' : slot.slotType === 'EXAM_PREP' ? 'Révision' : SLOT_TYPE_LABELS[slot.slotType]}
-                          </span>
+                          {isCompact ? (
+                            <span className={`shrink-0 font-mono text-[9px] font-bold ${palette.codeText}`}>
+                              {slot.subjectCode}
+                            </span>
+                          ) : (
+                            <span className={`shrink-0 rounded px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide ${getSlotTypeBadge(slot.slotType)}`}>
+                              {slot.slotType === 'COURSE' ? 'Cours' : slot.slotType === 'EXAM_PREP' ? 'Révision' : SLOT_TYPE_LABELS[slot.slotType]}
+                            </span>
+                          )}
                         </div>
                         <p className="mt-1 truncate text-[12px] font-bold leading-tight tracking-tight text-slate-950 dark:text-white" title={slot.subjectName}>
                           {slot.subjectName}
@@ -460,6 +466,9 @@ function WeeklyScheduleGrid({
                           </span>
                           <span className={`shrink-0 font-mono text-[9px] font-bold ${palette.codeText}`}>
                             {slot.subjectCode}
+                            {perspective !== 'classroom' && slot.effectiveClassroomCode
+                              ? ` · ${slot.effectiveClassroomCode}`
+                              : ''}
                           </span>
                         </div>
                       )}
