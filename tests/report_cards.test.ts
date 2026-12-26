@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { inflateRawSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { renderProgressionChartPng } from '../src/server/modules/report-cards/progression-chart.png.ts';
 import { buildReportCardDocxBuffer } from '../src/server/modules/report-cards/report-card.docx.ts';
@@ -230,6 +231,25 @@ const MOCK_SCHOOL = {
   email: 'contact@academia.edu',
 };
 
+function readDocxEntry(docx: Buffer, wantedName: string): string {
+  let offset = 0;
+  while (offset + 30 <= docx.length && docx.readUInt32LE(offset) === 0x04034b50) {
+    const method = docx.readUInt16LE(offset + 8);
+    const compressedSize = docx.readUInt32LE(offset + 18);
+    const nameLength = docx.readUInt16LE(offset + 26);
+    const extraLength = docx.readUInt16LE(offset + 28);
+    const nameStart = offset + 30;
+    const entryName = docx.toString('utf8', nameStart, nameStart + nameLength);
+    const dataStart = nameStart + nameLength + extraLength;
+    const data = docx.subarray(dataStart, dataStart + compressedSize);
+    if (entryName === wantedName) {
+      return (method === 8 ? inflateRawSync(data) : data).toString('utf8');
+    }
+    offset = dataStart + compressedSize;
+  }
+  throw new Error(`Entrée DOCX introuvable : ${wantedName}`);
+}
+
 describe('Bulletins scolaires — Cohortes niveau/série, Demi-A4 paysage & Bilan annuel', () => {
   it('computes French secondary honor mentions accurately', () => {
     expect(computeHonorMention(16.5)).toBe('Félicitations du conseil');
@@ -273,6 +293,27 @@ describe('Bulletins scolaires — Cohortes niveau/série, Demi-A4 paysage & Bila
     expect(finalPdf.subarray(0, 5).toString('ascii')).toBe('%PDF-');
     expect((finalPdf.toString('latin1').match(/\/Type \/Page\b/g) ?? []).length).toBe(1);
     expect(finalPdf.toString('latin1')).toContain('841.89 595.28');
+
+    const expandedFinal: ReportCardDetail = {
+      ...MOCK_FINAL_DETAIL,
+      subjects: Array.from({ length: 15 }, (_, index) => ({
+        ...MOCK_FINAL_DETAIL.subjects[0],
+        id: index + 1,
+        classSubjectId: index + 11,
+        subjectCode: `SUB${index + 1}`,
+        subjectName: `Matière ${index + 1}`,
+      })),
+      annualSummary: {
+        ...MOCK_FINAL_DETAIL.annualSummary!,
+        subjectAnnualAverages: Array.from({ length: 15 }, (_, index) => ({
+          ...MOCK_FINAL_DETAIL.annualSummary!.subjectAnnualAverages[0],
+          subjectCode: `SUB${index + 1}`,
+          subjectName: `Matière ${index + 1}`,
+        })),
+      },
+    };
+    const expandedFinalPdf = await buildReportCardPdfBuffer(expandedFinal, MOCK_SCHOOL);
+    expect((expandedFinalPdf.toString('latin1').match(/\/Type \/Page\b/g) ?? []).length).toBe(1);
   });
 
   it('generates valid A4 landscape Word (.docx) archives with embedded school logo and progression chart', async () => {
@@ -285,7 +326,11 @@ describe('Bulletins scolaires — Cohortes niveau/série, Demi-A4 paysage & Bila
     expect(finalDocx.subarray(0, 2).toString('ascii')).toBe('PK');
     expect(finalDocx.includes('word/document.xml')).toBe(true);
     expect(finalDocx.includes('word/media/')).toBe(true);
-    // Final DOCX embeds the school logo on BOTH halves plus the progression chart
+    const finalDocumentXml = readDocxEntry(finalDocx, 'word/document.xml');
+    expect(finalDocumentXml.match(/BULLETIN FINAL/g) ?? []).toHaveLength(1);
+    expect(finalDocumentXml.match(/LYCÉE ACADÉMIA/g) ?? []).toHaveLength(1);
+    expect(finalDocumentXml).not.toContain('BILAN ANNUEL &amp; PROGRESSION');
+    // The final DOCX retains the bulletin logo and annual progression chart.
     const mediaMatches = finalDocx.toString('latin1').match(/word\/media\/[^"\x00/]+\.png/g) ?? [];
     expect(mediaMatches.length).toBeGreaterThanOrEqual(2);
   });
