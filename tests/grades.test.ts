@@ -9,10 +9,17 @@ import {
   computeClassesGradeAnalyticsSummary,
   computeWeightedGeneralAverage,
   computeWeightedSubjectAverage,
+  isPrivilegedGradeStaffRole,
   normalizeScoreToScale,
 } from '../src/server/modules/grades/grade.service.ts';
 
 describe('Phase 2 Module 8 — Évaluations, Notes & Moyennes', () => {
+  it('allows secretaries to read grades without granting grade-write privileges', () => {
+    expect(isPrivilegedGradeStaffRole(['SECRETARY'])).toBe(true);
+    expect(isPrivilegedGradeStaffRole(['PRINCIPAL'])).toBe(true);
+    expect(isPrivilegedGradeStaffRole(['SUPERVISOR'])).toBe(false);
+  });
+
   it('validates assessment creation and bulk scores schema', () => {
     const validAssessment = createAssessmentSchema.safeParse({
       classSubjectId: 1,
