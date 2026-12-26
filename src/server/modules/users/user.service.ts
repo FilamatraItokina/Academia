@@ -57,11 +57,9 @@ export async function createUser(
     throw new ForbiddenError('Seul un administrateur peut attribuer le rôle ADMIN.');
   }
 
-  if (input.localPassword) {
-    const strengthError = validatePasswordStrength(input.localPassword);
-    if (strengthError) {
-      throw new ValidationError(strengthError);
-    }
+  const strengthError = validatePasswordStrength(input.localPassword);
+  if (strengthError) {
+    throw new ValidationError(strengthError);
   }
 
   const existing = await userRepo.findUserByEmail(input.email);
@@ -81,11 +79,8 @@ export async function createUser(
     phone: input.phone ?? null,
     isActive: input.isActive,
     roleIds: matchedRoles.map((r) => r.id),
+    passwordHash: hashLocalPassword(input.localPassword),
   });
-
-  if (input.localPassword) {
-    await userRepo.upsertLocalCredential(created.id, hashLocalPassword(input.localPassword));
-  }
 
   await recordAuditEvent({
     actorUserId: actor.id,
@@ -97,7 +92,7 @@ export async function createUser(
       email: created.email,
       roles: created.roles.map((r) => r.code),
       isActive: created.isActive,
-      hasPassword: Boolean(input.localPassword),
+      hasPassword: true,
     },
     ipAddress: actor.ipAddress,
   });
