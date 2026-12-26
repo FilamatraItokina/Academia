@@ -84,6 +84,24 @@ function formatHours(hours: number): string {
   return Number.isInteger(rounded) ? `${rounded}h` : `${rounded.toFixed(1).replace('.0', '')}h`;
 }
 
+function getContrastingTextColor(color: string): string {
+  const match = color.trim().match(/^#([\da-f]{3}|[\da-f]{6})$/i);
+  if (!match) return '#0f172a';
+
+  const hex = match[1].length === 3
+    ? match[1].split('').map((part) => part + part).join('')
+    : match[1];
+  const channels = [0, 2, 4].map((offset) => Number.parseInt(hex.slice(offset, offset + 2), 16) / 255);
+  const [red, green, blue] = channels.map((channel) =>
+    channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4,
+  );
+  const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+  const contrastWithWhite = 1.05 / (luminance + 0.05);
+  const contrastWithDark = (luminance + 0.05) / 0.058;
+
+  return contrastWithWhite >= contrastWithDark ? '#ffffff' : '#0f172a';
+}
+
 function getDepartmentPalette(department: string): {
   card: string;
   accent: string;
@@ -261,34 +279,37 @@ function WeeklyScheduleGrid({
           ) : (
             mobileDaySlots.map((slot) => {
               const palette = getDepartmentPalette(slot.subjectDepartment);
+              const subjectStyle = slot.subjectColor
+                ? { backgroundColor: slot.subjectColor, color: getContrastingTextColor(slot.subjectColor) }
+                : undefined;
               return (
                 <button
                   key={slot.id}
                   type="button"
                   onClick={() => onSelectSlot?.(slot)}
-                  style={slot.subjectColor ? { borderLeftWidth: 4, borderLeftColor: slot.subjectColor } : undefined}
+                  style={subjectStyle}
                   className={`group w-full overflow-hidden rounded-2xl border p-4 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-950 cursor-pointer ${palette.card}`}
                 >
                   <div className="flex items-center justify-between gap-3">
                     <span className={`inline-flex items-center rounded-md px-2 py-1 text-[10px] font-bold uppercase tracking-wide ${getSlotTypeBadge(slot.slotType)}`}>
                       {SLOT_TYPE_LABELS[slot.slotType]}
                     </span>
-                    <span className="font-mono text-xs font-semibold tabular-nums text-slate-500 dark:text-slate-400">
+                    <span className={`font-mono text-xs font-semibold tabular-nums ${slot.subjectColor ? 'text-inherit' : 'text-slate-500 dark:text-slate-400'}`}>
                       {slot.startTime} – {slot.endTime}
                     </span>
                   </div>
                   <div className="mt-3 flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="text-base font-bold leading-snug tracking-tight text-slate-950 dark:text-white">
+                      <p className={`text-base font-bold leading-snug tracking-tight ${slot.subjectColor ? 'text-inherit' : 'text-slate-950 dark:text-white'}`}>
                         {slot.subjectName}
                       </p>
-                      <p className={`mt-1 text-[11px] font-mono font-bold tracking-wide ${palette.codeText}`}>
+                      <p className={`mt-1 text-[11px] font-mono font-bold tracking-wide ${slot.subjectColor ? 'text-inherit' : palette.codeText}`}>
                         {slot.subjectCode}
                       </p>
                     </div>
                     <span className={`mt-1 h-2.5 w-2.5 shrink-0 rounded-full ${palette.accent}`} />
                   </div>
-                  <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600 dark:text-slate-300">
+                  <div className={`mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs ${slot.subjectColor ? 'text-inherit' : 'text-slate-600 dark:text-slate-300'}`}>
                     {perspective !== 'class' && (
                       <span className="inline-flex items-center gap-1">
                         <Layers className="w-3.5 h-3.5 text-slate-400" />
@@ -417,6 +438,9 @@ function WeeklyScheduleGrid({
                   const heightPx = Math.max(36, rawHeight);
                   const isCompact = heightPx < 58;
                   const palette = getDepartmentPalette(slot.subjectDepartment);
+                  const subjectStyle = slot.subjectColor
+                    ? { backgroundColor: slot.subjectColor, color: getContrastingTextColor(slot.subjectColor) }
+                    : undefined;
 
                   return (
                     <button
@@ -430,20 +454,18 @@ function WeeklyScheduleGrid({
                       style={{
                         top: `${topPx}px`,
                         height: `${heightPx}px`,
-                        ...(slot.subjectColor
-                          ? { borderLeftWidth: 4, borderLeftColor: slot.subjectColor }
-                          : {}),
+                        ...subjectStyle,
                       }}
-                      className={`group absolute left-1.5 right-1.5 z-10 flex cursor-pointer flex-col justify-between overflow-hidden rounded-xl border border-white/70 bg-gradient-to-br from-white via-slate-50 to-indigo-50/80 px-2.5 py-2 text-left shadow-[0_3px_10px_rgba(15,23,42,0.10)] ring-1 ring-slate-900/[0.03] transition-all duration-200 hover:z-20 hover:-translate-y-0.5 hover:shadow-[0_8px_20px_rgba(15,23,42,0.18)] focus-visible:z-20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-white/10 dark:from-[#1B2A45] dark:via-[#172640] dark:to-[#111D33] dark:shadow-[0_4px_14px_rgba(0,0,0,0.25)] ${palette.card}`}
+                      className={`group absolute left-1.5 right-1.5 z-10 flex cursor-pointer flex-col justify-between overflow-hidden rounded-xl border border-white/70 ${slot.subjectColor ? '' : 'bg-gradient-to-br from-white via-slate-50 to-indigo-50/80 dark:from-[#1B2A45] dark:via-[#172640] dark:to-[#111D33]'} px-2.5 py-2 text-left shadow-[0_3px_10px_rgba(15,23,42,0.10)] ring-1 ring-slate-900/[0.03] transition-all duration-200 hover:z-20 hover:-translate-y-0.5 hover:shadow-[0_8px_20px_rgba(15,23,42,0.18)] focus-visible:z-20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-white/10 dark:shadow-[0_4px_14px_rgba(0,0,0,0.25)] ${palette.card}`}
                     >
                       <div className="min-w-0">
                         <div className="flex min-w-0 items-center justify-between gap-1.5">
-                          <span className="inline-flex min-w-0 items-center gap-1 truncate rounded-md bg-slate-900/[0.045] px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums text-slate-600 dark:bg-white/[0.07] dark:text-slate-300">
+                          <span className={`inline-flex min-w-0 items-center gap-1 truncate rounded-md px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${slot.subjectColor ? 'text-inherit' : 'bg-slate-900/[0.045] text-slate-600 dark:bg-white/[0.07] dark:text-slate-300'}`}>
                             <Clock className="h-3 w-3 shrink-0 opacity-70" />
                             <span className="truncate">{slot.startTime}–{slot.endTime}</span>
                           </span>
                           {isCompact ? (
-                            <span className={`shrink-0 rounded-md bg-white/70 px-1.5 py-0.5 font-mono text-[9px] font-extrabold tracking-wide ${palette.codeText} dark:bg-white/[0.07]`}>
+                            <span className={`shrink-0 rounded-md px-1.5 py-0.5 font-mono text-[9px] font-extrabold tracking-wide ${slot.subjectColor ? 'text-inherit' : `bg-white/70 ${palette.codeText} dark:bg-white/[0.07]`}`}>
                               {slot.subjectCode}
                             </span>
                           ) : (
@@ -452,20 +474,20 @@ function WeeklyScheduleGrid({
                             </span>
                           )}
                         </div>
-                        <p className="mt-1.5 line-clamp-2 break-words text-[12px] font-extrabold leading-[1.15] tracking-tight text-slate-900 dark:text-slate-50" title={slot.subjectName}>
+                        <p className={`mt-1.5 line-clamp-2 break-words text-[12px] font-extrabold leading-[1.15] tracking-tight ${slot.subjectColor ? 'text-inherit' : 'text-slate-900 dark:text-slate-50'}`} title={slot.subjectName}>
                           {slot.subjectName}
                         </p>
                       </div>
                       {!isCompact && (
-                        <div className="flex min-w-0 items-center justify-between gap-1 border-t border-slate-200/70 pt-1.5 dark:border-white/10">
-                          <span className="min-w-0 truncate text-[10px] font-medium text-slate-600 dark:text-slate-300">
+                        <div className={`flex min-w-0 items-center justify-between gap-1 border-t pt-1.5 ${slot.subjectColor ? 'border-current/20' : 'border-slate-200/70 dark:border-white/10'}`}>
+                          <span className={`min-w-0 truncate text-[10px] font-medium ${slot.subjectColor ? 'text-inherit opacity-80' : 'text-slate-600 dark:text-slate-300'}`}>
                             {perspective === 'teacher'
                               ? slot.className
                               : perspective === 'classroom'
                               ? `${slot.className}${slot.teacherFullName ? ` · ${slot.teacherFullName}` : ''}`
                               : slot.teacherFullName ?? 'Prof. à affecter'}
                           </span>
-                          <span className={`shrink-0 font-mono text-[9px] font-bold ${palette.codeText}`}>
+                          <span className={`shrink-0 font-mono text-[9px] font-bold ${slot.subjectColor ? 'text-inherit' : palette.codeText}`}>
                             {slot.subjectCode}
                             {perspective !== 'classroom' && slot.effectiveClassroomCode
                               ? ` · ${slot.effectiveClassroomCode}`

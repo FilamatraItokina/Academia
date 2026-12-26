@@ -686,79 +686,7 @@ function buildAnnualSummaryHalfContent(
   annualQrPng?: Buffer | null
 ): Array<Paragraph | Table> {
   const summary = detail.annualSummary!;
-  const cohortText = detail.cohortLabel || detail.levelName;
-  const displaySchoolName = (school.schoolName?.trim() || 'Académia').toUpperCase();
-  const logo = decodeRasterIconForDocx(school.appIconUrl);
-  const contactSummary = [
-    school.address?.trim() || '',
-    school.phone?.trim() ? `Tél. : ${school.phone.trim()}` : '',
-    school.email?.trim() || '',
-  ]
-    .filter(Boolean)
-    .join(' · ');
   const spacer = () => new Paragraph({ spacing: { before: 70, after: 20 }, children: [] });
-
-  const logoColW = logo ? 760 : 0;
-  const rightColW = Math.round(halfWidthDxa * 0.28);
-  const infoColW = halfWidthDxa - logoColW - rightColW;
-
-  const annualHeaderCells: TableCell[] = [];
-  if (logo) {
-    annualHeaderCells.push(buildSchoolLogoCell(logo, '1E293B', logoColW));
-  }
-  annualHeaderCells.push(
-    new TableCell({
-      shading: { type: ShadingType.CLEAR, color: 'auto', fill: '1E293B' },
-      borders: { top: NO_BORDER, bottom: NO_BORDER, left: NO_BORDER, right: NO_BORDER },
-      margins: { top: 85, bottom: 85, left: logo ? 50 : 110, right: 60 },
-      verticalAlign: VerticalAlign.CENTER,
-      children: [
-        new Paragraph({
-          children: [compactText('BILAN ANNUEL & PROGRESSION', 16, { bold: true, color: 'FFFFFF' })],
-        }),
-        new Paragraph({
-          children: [compactText(displaySchoolName, 13, { bold: true, color: 'E2E8F0' })],
-        }),
-        new Paragraph({
-          children: [
-            compactText(contactSummary || `Année scolaire ${detail.academicYearName}`, 11, {
-              color: 'CBD5E1',
-            }),
-          ],
-        }),
-      ],
-    }),
-    new TableCell({
-      shading: { type: ShadingType.CLEAR, color: 'auto', fill: '1E293B' },
-      borders: { top: NO_BORDER, bottom: NO_BORDER, left: NO_BORDER, right: NO_BORDER },
-      margins: { top: 85, bottom: 85, left: 60, right: 110 },
-      verticalAlign: VerticalAlign.CENTER,
-      children: [
-        new Paragraph({
-          alignment: AlignmentType.RIGHT,
-          children: [compactText(cohortText, 15, { bold: true, color: 'E0E7FF' })],
-        }),
-        new Paragraph({
-          alignment: AlignmentType.RIGHT,
-          children: [compactText(`Année ${detail.academicYearName}`, 12, { color: 'CBD5E1' })],
-        }),
-        ...(detail.academicYearSlogan
-          ? [
-              new Paragraph({
-                alignment: AlignmentType.RIGHT,
-                children: [compactText(detail.academicYearSlogan, 10, { color: 'E0E7FF', italics: true })],
-              }),
-            ]
-          : []),
-      ],
-    })
-  );
-
-  const headerTable = new Table({
-    width: { size: halfWidthDxa, type: WidthType.DXA },
-    columnWidths: logo ? [logoColW, infoColW, rightColW] : [infoColW, rightColW],
-    rows: [new TableRow({ children: annualHeaderCells })],
-  });
 
   const pW = [
     Math.round(halfWidthDxa * 0.24),
@@ -998,9 +926,10 @@ function buildAnnualSummaryHalfContent(
         }));
   const chartPng = renderProgressionChartPng(pts, 560, 200);
 
+  // The school and bulletin header is already present in the left half.
+  // Starting this annual content immediately avoids a duplicate header and
+  // preserves the available page height for the period and subject tables.
   return [
-    headerTable,
-    spacer(),
     periodTable,
     spacer(),
     annualKpiTable,
@@ -1072,13 +1001,14 @@ export async function buildReportCardDocxBuffer(
   detail: ReportCardDetail,
   school: SchoolHeaderInfo
 ): Promise<Buffer> {
-  // A4 Landscape (297 x 210 mm) minus 8mm left/right margins = 281mm usable
-  const usableWidthDxa = convertMillimetersToTwip(281);
-  const gapDxa = convertMillimetersToTwip(7);
+  const isFinal = Boolean(detail.isFinalTerm && detail.annualSummary);
+  const sideMarginMm = isFinal ? 5 : 8;
+  const verticalMarginMm = isFinal ? 5 : 7;
+  const usableWidthDxa = convertMillimetersToTwip(297 - sideMarginMm * 2);
+  const gapDxa = convertMillimetersToTwip(isFinal ? 5 : 7);
   const halfCellDxa = Math.floor((usableWidthDxa - gapDxa) / 2);
   const innerHalfDxa = halfCellDxa - 120;
 
-  const isFinal = Boolean(detail.isFinalTerm && detail.annualSummary);
   let mainQrPng: Buffer | null = null;
   let annualQrPng: Buffer | null = null;
   if (detail.status === 'VALIDATED' && detail.verificationCode && detail.verificationQrText) {
@@ -1152,10 +1082,10 @@ export async function buildReportCardDocxBuffer(
               orientation: PageOrientation.LANDSCAPE,
             },
             margin: {
-              top: convertMillimetersToTwip(7),
-              right: convertMillimetersToTwip(8),
-              bottom: convertMillimetersToTwip(7),
-              left: convertMillimetersToTwip(8),
+              top: convertMillimetersToTwip(verticalMarginMm),
+              right: convertMillimetersToTwip(sideMarginMm),
+              bottom: convertMillimetersToTwip(verticalMarginMm),
+              left: convertMillimetersToTwip(sideMarginMm),
             },
           },
         },

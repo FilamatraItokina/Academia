@@ -939,97 +939,10 @@ function drawAnnualSummaryHalf(
   const leftX = originX + padX;
   const innerW = HALF_WIDTH - padX * 2;
   const cohortText = detail.cohortLabel || detail.levelName;
-  const displaySchoolName = (school.schoolName?.trim() || 'Académia').toUpperCase();
-  const logoBuf = decodeRasterIconBuffer(school.appIconUrl);
-  const contactSummary = [
-    school.address?.trim() || '',
-    school.phone?.trim() ? `Tél. : ${school.phone.trim()}` : '',
-    school.email?.trim() || '',
-  ]
-    .filter(Boolean)
-    .join(' · ');
-
-  const annualSloganText = formatFrenchSlogan(detail.academicYearSlogan || school.schoolSlogan);
-
-  // 1. Clean Neutral Header Banner (matching front card, no unwanted blue/dark fill)
-  const headerH = annualSloganText ? 58 : 50;
-  doc
-    .rect(leftX, 16, innerW, headerH)
-    .fillColor('#F8FAFC')
-    .fill()
-    .strokeColor('#CBD5E1')
-    .lineWidth(0.7)
-    .stroke();
-
-  let logoReserve = 0;
-  if (logoBuf) {
-    try {
-      doc
-        .roundedRect(leftX + 8, 22, 32, 32, 3)
-        .fillColor('#FFFFFF')
-        .fill()
-        .strokeColor('#E2E8F0')
-        .lineWidth(0.5)
-        .stroke();
-      doc.image(logoBuf, leftX + 10, 24, { fit: [28, 28], align: 'center', valign: 'center' });
-      logoReserve = 42;
-    } catch {
-      logoReserve = 0;
-    }
-  }
-
-  const aCenterX = leftX + logoReserve + 8;
-  const aCenterW = innerW - logoReserve * 2 - 16;
-
-  doc
-    .fillColor('#0F172A')
-    .font('Helvetica-Bold')
-    .fontSize(9)
-    .text(displaySchoolName, aCenterX, 21, {
-      width: aCenterW,
-      align: 'center',
-      ellipsis: true,
-      lineBreak: false,
-    });
-  let aCursorY = 33;
-  if (annualSloganText) {
-    doc
-      .font('Helvetica-Oblique')
-      .fontSize(6.2)
-      .fillColor('#334155')
-      .text(annualSloganText, aCenterX, aCursorY, {
-        width: aCenterW,
-        align: 'center',
-        ellipsis: true,
-        lineBreak: false,
-      });
-    aCursorY += 9.5;
-  }
-  doc
-    .font('Helvetica-Bold')
-    .fontSize(6.9)
-    .fillColor('#1E293B')
-    .text(`BILAN ANNUEL & PROGRESSION · ${cohortText}`, aCenterX, aCursorY, {
-      width: aCenterW,
-      align: 'center',
-      ellipsis: true,
-      lineBreak: false,
-    });
-  doc
-    .font('Helvetica')
-    .fontSize(5.7)
-    .fillColor('#64748B')
-    .text(
-      contactSummary
-        ? `${contactSummary} · Année ${detail.academicYearName}`
-        : `Année scolaire ${detail.academicYearName}`,
-      leftX + 10,
-      aCursorY + 9.5,
-      { width: innerW - 20, align: 'center', ellipsis: true, lineBreak: false }
-    );
-
-  // 2. Period-by-Period Recap Table
-  let y = 16 + headerH + 6;
+  // The school/report-card header appears once on the left half. Start the annual
+  // recap at the top of its half instead of repeating that header and wasting
+  // nearly 60pt of the page's usable height.
+  let y = 16;
   doc
     .fillColor('#334155')
     .font('Helvetica-Bold')
