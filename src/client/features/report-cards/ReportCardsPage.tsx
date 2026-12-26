@@ -417,8 +417,8 @@ function StaffReportCardsView() {
         </div>
 
         {/* Sélecteurs Année / Période / Classe */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg p-4 flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-          <div className="grid grid-cols-1 sm:grid-cols-3 lg:flex lg:flex-wrap items-end gap-3 sm:gap-4 w-full lg:w-auto">
+        <div className="min-w-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg p-4 flex flex-col gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 lg:flex lg:flex-wrap items-end gap-3 sm:gap-4 w-full min-w-0">
             <div>
               <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
                 Année scolaire
@@ -481,11 +481,11 @@ function StaffReportCardsView() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex w-full min-w-0 flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => setVerifyModalOpen(true)}
-              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-md cursor-pointer shrink-0 whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-md cursor-pointer min-w-0 max-w-full flex-1 basis-[180px] whitespace-normal text-center leading-tight"
             >
               <QrCode className="w-3.5 h-3.5" />
               Vérifier un code
@@ -505,7 +505,7 @@ function StaffReportCardsView() {
                       ),
                     });
                   }}
-                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md cursor-pointer shrink-0 whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-md cursor-pointer min-w-0 max-w-full flex-1 basis-[180px] whitespace-normal text-center leading-tight"
                 >
                   <Printer className="w-3.5 h-3.5" />
                   Imprimer la classe
@@ -514,7 +514,7 @@ function StaffReportCardsView() {
                   type="button"
                   disabled={downloadingKey === 'class-batch-pdf'}
                   onClick={handleDownloadClassPdf}
-                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-xs font-medium text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/70 hover:bg-indigo-100 dark:hover:bg-indigo-950/80 rounded-md cursor-pointer shrink-0 whitespace-nowrap disabled:opacity-60"
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-xs font-medium text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/70 hover:bg-indigo-100 dark:hover:bg-indigo-950/80 rounded-md cursor-pointer min-w-0 max-w-full flex-1 basis-[180px] whitespace-normal text-center leading-tight disabled:opacity-60"
                 >
                   <Download className="w-3.5 h-3.5" />
                   {data.termInfo.isFinalTerm
@@ -533,7 +533,7 @@ function StaffReportCardsView() {
                       ),
                     });
                   }}
-                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:border-indigo-400 rounded-md cursor-pointer shrink-0 whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 hover:border-indigo-400 rounded-md cursor-pointer min-w-0 max-w-full flex-1 basis-[180px] whitespace-normal text-center leading-tight"
                 >
                   <Printer className="w-3.5 h-3.5" />
                   PDF 2 / A4 (en-tête centré)
@@ -545,7 +545,7 @@ function StaffReportCardsView() {
                 type="button"
                 disabled={validateAllMutation.isPending}
                 onClick={() => validateAllMutation.mutate()}
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-xs font-medium text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/70 hover:bg-emerald-100 dark:hover:bg-emerald-950/70 rounded-md cursor-pointer shrink-0 whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-xs font-medium text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/70 hover:bg-emerald-100 dark:hover:bg-emerald-950/70 rounded-md cursor-pointer min-w-0 max-w-full flex-1 basis-[180px] whitespace-normal text-center leading-tight"
               >
                 <ShieldCheck className="w-3.5 h-3.5" />
                 Valider les {data.stats.draftCount} brouillon(s)
