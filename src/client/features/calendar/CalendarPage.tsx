@@ -17,7 +17,7 @@ import { apiFetch } from '../../services/apiClient.ts';
 interface CalendarItem {
   uid: string;
   sourceId: number;
-  sourceType: 'EVENT' | 'ADMIN_DATE' | 'TERM' | 'EXAM_SESSION';
+  sourceType: 'EVENT' | 'ADMIN_DATE' | 'TERM';
   title: string;
   category: string;
   description: string;
@@ -32,7 +32,6 @@ interface CalendarItem {
 
 const SOURCE_LABELS: Record<CalendarItem['sourceType'], string> = {
   TERM: 'Période académique',
-  EXAM_SESSION: 'Session d’examen',
   EVENT: 'Événement scolaire',
   ADMIN_DATE: 'Échéance administrative',
 };
@@ -156,7 +155,7 @@ export function CalendarPage() {
               Calendrier scolaire unifié
             </h1>
             <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-              Vue synchronisée sans duplication : périodes académiques, sessions d’examens, événements et échéances administratives.
+              Vue synchronisée sans duplication : périodes académiques, événements et échéances administratives.
             </p>
           </div>
           <div className="flex items-center gap-2 bg-white dark:bg-[#121721] border border-[#E5E2D9] dark:border-[#232B3B] rounded-lg p-1">
@@ -185,7 +184,6 @@ export function CalendarPage() {
         {/* Legend */}
         <div className="flex flex-wrap gap-4 text-xs text-slate-600 dark:text-slate-400">
           <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-[#0f766e]" />Période académique</span>
-          <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-[#be123c]" />Session d’examen</span>
           <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-[#1e4ed8]" />Événement scolaire</span>
           <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-[#b45309]" />Date administrative</span>
         </div>

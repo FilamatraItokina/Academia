@@ -24,6 +24,7 @@ const EXCLUDED_QUERY_ROOTS = new Set([
   'attendance',
   'grades',
   'report-cards',
+  'deliberation',
   'teachers',
 ]);
 

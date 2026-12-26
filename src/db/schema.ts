@@ -6,6 +6,7 @@ import {
   sqliteTable,
   text,
   uniqueIndex,
+  real,
 } from 'drizzle-orm/sqlite-core';
 
 const nowMsSql = sql`(unixepoch() * 1000)`;
@@ -1678,3 +1679,40 @@ export const userAccessScopes = sqliteTable(
   ]
 );
 
+
+export const deliberations = sqliteTable(
+  'deliberations',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    classId: integer('class_id').references(() => classes.id, { onDelete: 'cascade' }).notNull(),
+    termId: integer('term_id').references(() => terms.id, { onDelete: 'cascade' }).notNull(),
+    passThreshold: real('pass_threshold').notNull().default(10),
+    status: text('status').notNull().default('DRAFT'), // DRAFT | VALIDATED
+    version: integer('version').notNull().default(1),
+    validatedByUserId: integer('validated_by_user_id').references(() => users.id, { onDelete: 'set null' }),
+    validatedAt: integer('validated_at', { mode: 'timestamp_ms' }),
+    reopenedByUserId: integer('reopened_by_user_id').references(() => users.id, { onDelete: 'set null' }),
+    reopenedAt: integer('reopened_at', { mode: 'timestamp_ms' }),
+    reopenReason: text('reopen_reason'),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().$defaultFn(() => new Date()),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull().$defaultFn(() => new Date()),
+  },
+  (table) => [uniqueIndex('deliberations_class_term_uidx').on(table.classId, table.termId)]
+);
+
+export const deliberationDecisions = sqliteTable(
+  'deliberation_decisions',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    deliberationId: integer('deliberation_id').references(() => deliberations.id, { onDelete: 'cascade' }).notNull(),
+    studentId: integer('student_id').references(() => students.id, { onDelete: 'cascade' }).notNull(),
+    generalAverage: text('general_average'),
+    rank: integer('rank'),
+    proposedDecision: text('proposed_decision').notNull().default('A_DELIBERER'),
+    manualDecision: text('manual_decision'),
+    justification: text('justification'),
+    modifiedByUserId: integer('modified_by_user_id').references(() => users.id, { onDelete: 'set null' }),
+    modifiedAt: integer('modified_at', { mode: 'timestamp_ms' }),
+  },
+  (table) => [uniqueIndex('deliberation_decisions_uidx').on(table.deliberationId, table.studentId)]
+);

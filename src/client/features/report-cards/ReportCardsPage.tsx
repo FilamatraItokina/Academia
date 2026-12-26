@@ -1415,30 +1415,10 @@ function StaffReportCardsView() {
                   </span>
                   )
                 </label>
-                <select
-                  disabled={!canManage || isClosedYear}
-                  value={detail.promotionDecision ?? 'A_DELIBERER'}
-                  onChange={async (e) => {
-                    const nextDecision = e.target.value;
-                    try {
-                      await apiFetch(`/report-cards/${detail.id}/decision`, {
-                        method: 'PATCH',
-                        body: JSON.stringify({ promotionDecision: nextDecision }),
-                      });
-                      void queryClient.invalidateQueries({ queryKey: ['report-cards'] });
-                      void queryClient.invalidateQueries({ queryKey: ['report-card-detail', detail.id] });
-                    } catch {
-                      // Handled silently if forbidden
-                    }
-                  }}
-                  className="w-full px-3 py-2 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700/80 rounded-md disabled:bg-slate-100 dark:disabled:bg-slate-800/70"
-                >
-                  <option value="A_DELIBERER">À délibérer</option>
-                  <option value="ADMIS">Admis(e)</option>
-                  <option value="REDOUBLE">Redouble</option>
-                  <option value="ORIENTE">Orienté(e)</option>
-                  <option value="EXCLU">Exclu(e)</option>
-                </select>
+                <p className="px-3 py-2 text-sm text-slate-900 dark:text-slate-100 bg-slate-100 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700/80 rounded-md">
+                  {{ ADMIS: 'Admis(e)', REDOUBLE: 'Redouble', ORIENTE: 'Orienté(e)', EXCLU: 'Exclu(e)', A_DELIBERER: 'À délibérer' }[detail.promotionDecision ?? 'A_DELIBERER']}
+                </p>
+                <p className="mt-1 text-xs text-slate-500">Se décide dans Évaluations &amp; Notes › Délibération.</p>
               </div>
 
               <div>

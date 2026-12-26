@@ -98,6 +98,7 @@ export interface ReportCardItem {
   latesCount: number;
   honorMention: string;
   councilRemark: string;
+  promotionDecision?: string;
   status: ReportCardStatus;
   validatedAt: string | null;
   verificationCode: string | null;
@@ -196,3 +197,10 @@ export interface MyReportCardsResponse {
   }>;
   items: ReportCardItem[];
 }
+
+export const PROMOTION_DECISION_LABELS: Record<string, string> = {
+  ADMIS: 'Admis(e)',
+  REDOUBLE: 'Redouble',
+  ORIENTE: 'Orienté(e)',
+  EXCLU: 'Exclu(e)',
+};

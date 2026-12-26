@@ -13,7 +13,6 @@ import {
   CheckSquare,
   ChevronDown,
   ChevronRight,
-  ClipboardCheck,
   ClipboardList,
   Command,
   FileText,
@@ -91,7 +90,6 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { to: '/attendance', label: 'Absences & Retards', shortLabel: 'Absences', icon: UserCheck, permission: 'attendance:read' },
       { to: '/grades', label: 'Évaluations & Notes', shortLabel: 'Notes', icon: ClipboardList, permission: 'grades:read' },
-      { to: '/exams', label: 'Examens & PV', shortLabel: 'Examens', icon: ClipboardCheck, permission: 'exams:read' },
       { to: '/report-cards', label: 'Bulletins scolaires', shortLabel: 'Bulletins', icon: FileText, permission: 'report_cards:read' },
       { to: '/timetable', label: 'Emplois du temps', shortLabel: 'Horaires', icon: CalendarClock, permission: 'timetables:read' },
       { to: '/calendar', label: 'Calendrier scolaire', shortLabel: 'Calendrier', icon: CalendarDays, permission: 'calendar:read' },
@@ -130,7 +128,6 @@ const BREADCRUMB_MAP: Record<string, { section: string; page: string }> = {
   '/': { section: 'Pilotage', page: 'Tableau de bord' },
   '/attendance': { section: 'Quotidien', page: 'Absences & Retards' },
   '/grades': { section: 'Quotidien', page: 'Évaluations, Notes & Moyennes' },
-  '/exams': { section: 'Quotidien', page: 'Examens, Délibérations & PV' },
   '/report-cards': { section: 'Quotidien', page: 'Bulletins scolaires' },
   '/timetable': { section: 'Quotidien', page: 'Emplois du temps' },
   '/calendar': { section: 'Quotidien', page: 'Calendrier scolaire' },

@@ -1,6 +1,5 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import { Router } from 'express';
-import { z } from 'zod';
 import { db } from '../../../db/index.ts';
 import { classes, reportCards, schoolSettings } from '../../../db/schema.ts';
 import { assertClassInScope } from '../../middleware/accessScope.ts';
@@ -16,11 +15,6 @@ import {
 import * as service from './report-card.service.ts';
 
 export const reportCardsRouter = Router();
-
-const promotionDecisionSchema = z.object({
-  promotionDecision: z.enum(['ADMIS', 'REDOUBLE', 'ORIENTE', 'EXCLU', 'A_DELIBERER']),
-  councilRemark: z.string().trim().max(1000).optional(),
-});
 
 async function recomputeLevelRanksForClassTerm(classId: number, termId: number) {
   const [cls] = await db.select().from(classes).where(eq(classes.id, classId)).limit(1);
@@ -178,39 +172,6 @@ reportCardsRouter.get(
       res.setHeader('Content-Length', String(buffer.length));
       res.setHeader('Cache-Control', 'private, no-store, max-age=0');
       res.send(buffer);
-    } catch (error) {
-      next(error);
-    }
-  }
-);
-
-reportCardsRouter.patch(
-  '/:id/decision',
-  requireAuth,
-  requirePermission('report_cards:manage'),
-  async (req, res, next) => {
-    try {
-      const id = Number(req.params.id);
-      if (!Number.isInteger(id) || id <= 0) throw new ValidationError('Identifiant invalide.');
-      const parsed = promotionDecisionSchema.safeParse(req.body);
-      if (!parsed.success) throw new ValidationError('Décision invalide.', parsed.error.flatten());
-      const [existing] = await db.select({ id: reportCards.id, classId: reportCards.classId }).from(reportCards).where(eq(reportCards.id, id)).limit(1);
-      if (!existing) throw new NotFoundError('Bulletin introuvable.');
-      await assertClassInScope(req.currentUser!, existing.classId);
-
-      const updateValues: { promotionDecision: string; councilRemark?: string; updatedAt: Date } = {
-        promotionDecision: parsed.data.promotionDecision,
-        updatedAt: new Date(),
-      };
-      if (parsed.data.councilRemark !== undefined) {
-        updateValues.councilRemark = parsed.data.councilRemark;
-      }
-      const [updated] = await db
-        .update(reportCards)
-        .set(updateValues)
-        .where(eq(reportCards.id, id))
-        .returning();
-      res.json(updated);
     } catch (error) {
       next(error);
     }

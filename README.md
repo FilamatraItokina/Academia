@@ -48,3 +48,7 @@ bun run preflight:prod  # Validation des variables d'environnement de production
 - [Installation desktop Electron (AMD64)](docs/desktop-install.md)
 - [Guide de contribution](CONTRIBUTING.md)
 - [Synthèse d'audit](walkthrough.md)
+
+## Délibération
+
+La délibération se trouve dans « Évaluations & Notes » et remplace le module Examens & PV. Procédures, permissions, API et migration : [docs/DELIBERATION.md](docs/DELIBERATION.md).

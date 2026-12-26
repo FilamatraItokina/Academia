@@ -29,10 +29,6 @@ describe('Mission Finale — Fonctionnalités A–N & Sécurité Scoped RBAC', (
   let studentAliceId = 0;
   let studentBobId = 0;
   let studentCollegeId = 0;
-  let reportCardAliceId = 0;
-  let examSessionId = 0;
-  let paperMathId = 0;
-  let paperFrId = 0;
   let snapshotId = 0;
 
   const previousEnv = {
@@ -449,7 +445,7 @@ describe('Mission Finale — Fonctionnalités A–N & Sécurité Scoped RBAC', (
     expect(denyClass.status).toBe(403);
   });
 
-  it('computes dual class/level ranks, saves promotion decision, generates A4 2-up PDF, and snapshots immutable archives', async () => {
+  it('computes dual class/level ranks, generates A4 2-up PDF, and snapshots immutable archives', async () => {
     // Generate report cards for Tle S1
     const genRes = await api('/report-cards/generate', {
       method: 'POST',
@@ -464,15 +460,6 @@ describe('Mission Finale — Fonctionnalités A–N & Sécurité Scoped RBAC', (
     expect(listRes.status).toBe(200);
     const cards = (await listRes.json()).items;
     expect(cards.length).toBe(2);
-    reportCardAliceId = cards.find((c: { studentId: number }) => c.studentId === studentAliceId).id;
-
-    // Update promotion decision
-    const decRes = await api(`/report-cards/${reportCardAliceId}/decision`, {
-      method: 'PATCH',
-      body: JSON.stringify({ promotionDecision: 'ADMIS' }),
-    });
-    expect(decRes.status).toBe(200);
-    expect((await decRes.json()).promotionDecision).toBe('ADMIS');
 
     // Compute level ranks across Tle S1 & Tle S2
     const lrRes = await api('/report-cards/class/compute-level-ranks', {
@@ -500,139 +487,11 @@ describe('Mission Finale — Fonctionnalités A–N & Sécurité Scoped RBAC', (
     expect(snapRes.status).toBe(201);
     snapshotId = (await snapRes.json()).id;
 
-    // Mutate live decision -> snapshot must stay unchanged
-    await api(`/report-cards/${reportCardAliceId}/decision`, {
-      method: 'PATCH',
-      body: JSON.stringify({ promotionDecision: 'REDOUBLE' }),
-    });
     const snapDetail = await (await api(`/archives/snapshots/${snapshotId}`)).json();
     const aliceEntry = snapDetail.entries.find(
       (e: { studentId: number }) => e.studentId === studentAliceId
     );
-    expect(aliceEntry.promotionDecision).toBe('ADMIS');
-  });
-
-  it('runs complete exams lifecycle with invigilator conflict detection (409), weighted /20 avg, deliberation sync, and PV PDF', async () => {
-    const sessRes = await api('/exams/sessions', {
-      method: 'POST',
-      body: JSON.stringify({
-        academicYearId: yearId,
-        termId,
-        levelId: lyceeLevelId,
-        name: 'Bac Blanc 1',
-        examType: 'BLANC',
-        startDate: '2026-11-10',
-        endDate: '2026-11-14',
-      }),
-    });
-    expect(sessRes.status).toBe(201);
-    examSessionId = (await sessRes.json()).id;
-
-    const p1Res = await api(`/exams/sessions/${examSessionId}/papers`, {
-      method: 'POST',
-      body: JSON.stringify({
-        subjectId: subjectMathId,
-        classId: lyceeClassId,
-        examDate: '2026-11-10',
-        startTime: '08:00',
-        endTime: '10:00',
-        maxScore: 20,
-        coefficient: 4,
-      }),
-    });
-    expect(p1Res.status).toBe(201);
-    paperMathId = (await p1Res.json()).id;
-
-    const p2Res = await api(`/exams/sessions/${examSessionId}/papers`, {
-      method: 'POST',
-      body: JSON.stringify({
-        subjectId: subjectFrId,
-        classId: lyceeClassId,
-        examDate: '2026-11-10',
-        startTime: '09:00',
-        endTime: '11:00',
-        maxScore: 20,
-        coefficient: 2,
-      }),
-    });
-    expect(p2Res.status).toBe(201);
-    paperFrId = (await p2Res.json()).id;
-
-    // Assign teacher to paper 1 -> OK
-    const inv1 = await api(`/exams/papers/${paperMathId}/invigilators`, {
-      method: 'POST',
-      body: JSON.stringify({ teacherId, role: 'CHIEF' }),
-    });
-    expect(inv1.status).toBe(201);
-
-    // Assign same teacher to overlapping paper 2 -> 409 conflict
-    const inv2 = await api(`/exams/papers/${paperFrId}/invigilators`, {
-      method: 'POST',
-      body: JSON.stringify({ teacherId, role: 'INVIGILATOR' }),
-    });
-    expect(inv2.status).toBe(409);
-
-    // Auto-enroll class candidates
-    const candRes = await api(`/exams/sessions/${examSessionId}/candidates`, {
-      method: 'POST',
-      body: JSON.stringify({ classId: lyceeClassId }),
-    });
-    expect(candRes.status).toBe(201);
-
-    const detail = await (await api(`/exams/sessions/${examSessionId}`)).json();
-    const cAlice = detail.candidates.find((c: { studentId: number }) => c.studentId === studentAliceId);
-    const cBob = detail.candidates.find((c: { studentId: number }) => c.studentId === studentBobId);
-
-    // Record scores: Alice (16 MATH c4 + 13 FR c2 = 15.00), Bob (8 MATH c4 + 10 FR c2 = 8.67)
-    expect(
-      (
-        await api(`/exams/papers/${paperMathId}/results`, {
-          method: 'PUT',
-          body: JSON.stringify({
-            entries: [
-              { candidateId: cAlice.id, score: 16 },
-              { candidateId: cBob.id, score: 8 },
-            ],
-          }),
-        })
-      ).status
-    ).toBe(200);
-    expect(
-      (
-        await api(`/exams/papers/${paperFrId}/results`, {
-          method: 'PUT',
-          body: JSON.stringify({
-            entries: [
-              { candidateId: cAlice.id, score: 13 },
-              { candidateId: cBob.id, score: 10 },
-            ],
-          }),
-        })
-      ).status
-    ).toBe(200);
-
-    // Deliberation & sync to report cards
-    const delibRes = await api(`/exams/sessions/${examSessionId}/deliberations`, {
-      method: 'POST',
-      body: JSON.stringify({
-        deliberationDate: '2026-11-18',
-        presidentName: 'M. Le Proviseur',
-        passThreshold: 10,
-        validateAndApply: true,
-      }),
-    });
-    expect(delibRes.status).toBe(201);
-
-    const refreshedCards = (
-      await (await api(`/report-cards/class?classId=${lyceeClassId}&termId=${termId}`)).json()
-    ).items;
-    const aliceCard = refreshedCards.find((c: { studentId: number }) => c.studentId === studentAliceId);
-    expect(aliceCard.promotionDecision).toBe('ADMIS');
-
-    // PDF PV export
-    const pvRes = await api(`/exams/sessions/${examSessionId}/pv/pdf`);
-    expect(pvRes.status).toBe(200);
-    expect(Buffer.from(await pvRes.arrayBuffer()).subarray(0, 5).toString('utf8')).toBe('%PDF-');
+    expect(aliceEntry.promotionDecision).toBe('A_DELIBERER');
   });
 
   it('supports timetable breaks, unified deduplicated calendar, tasks + notifications inbox, technical categories, and live statistics', async () => {
@@ -653,7 +512,7 @@ describe('Mission Finale — Fonctionnalités A–N & Sécurité Scoped RBAC', (
     expect(brkList.items.some((b: { id: number }) => b.id === brkId)).toBe(true);
     expect((await api(`/timetable/breaks/${brkId}`, { method: 'DELETE' })).status).toBe(204);
 
-    // Unified calendar (aggregates terms, exam_sessions, school_events)
+    // Unified calendar (aggregates terms, school_events)
     const evRes = await api('/calendar/events', {
       method: 'POST',
       body: JSON.stringify({
@@ -668,7 +527,7 @@ describe('Mission Finale — Fonctionnalités A–N & Sécurité Scoped RBAC', (
     const calRes = await (await api('/calendar?start=2026-09-01&end=2027-06-30')).json();
     const sources = new Set(calRes.items.map((item: { sourceType: string }) => item.sourceType));
     expect(sources.has('TERM')).toBe(true);
-    expect(sources.has('EXAM_SESSION')).toBe(true);
+    expect(sources.has('EXAM_SESSION')).toBe(false);
     expect(sources.has('ADMIN_DATE')).toBe(true);
 
     // Tasks + internal notifications inbox

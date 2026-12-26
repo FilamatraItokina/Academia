@@ -42,5 +42,5 @@ Les raisons :
 - À vérifier avant déploiement en établissement :
   1. Installation/désinstallation silencieuse et normale sur **Windows 11 x64** et **Windows 10 x64 22H2**.
   2. Ouverture du pare-feu Windows Defender sur le port LAN configuré (mode serveur local).
-  3. Impression PDF native (bulletins 2 / A4, PV d’examens) et rendu des polices hors ligne.
+  3. Impression PDF native (bulletins 2 / A4, export CSV de délibération) et rendu des polices hors ligne.
   4. Emplacement et permissions NTFS du répertoire `userData` contenant `academia.db` et les fichiers de secrets.

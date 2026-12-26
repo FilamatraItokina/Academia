@@ -14,6 +14,8 @@ import {
   classSubjects,
   levels,
   reportCards,
+  deliberationDecisions,
+  deliberations,
   reportCardSubjectRemarks,
   revokedReportCardCodes,
   schools,
@@ -515,6 +517,7 @@ function mapReportCardItemRow(
     latesCount: r.rc.latesCount,
     honorMention: r.rc.honorMention,
     councilRemark: r.rc.councilRemark,
+    promotionDecision: r.rc.promotionDecision,
     status: r.rc.status as ReportCardStatus,
     validatedAt: r.rc.validatedAt ? r.rc.validatedAt.toISOString() : null,
     verificationCode: r.rc.verificationCode ?? null,
@@ -835,6 +838,24 @@ export async function upsertGeneratedReportCards(params: {
 
     const existingByStudent = new Map(existingCards.map((c) => [c.studentId, c]));
 
+    // Un bulletin créé après la validation d'une délibération reprend la décision officielle.
+    const official = await tx
+      .select({
+        studentId: deliberationDecisions.studentId,
+        proposed: deliberationDecisions.proposedDecision,
+        manual: deliberationDecisions.manualDecision,
+      })
+      .from(deliberationDecisions)
+      .innerJoin(deliberations, eq(deliberations.id, deliberationDecisions.deliberationId))
+      .where(
+        and(
+          eq(deliberations.classId, params.classId),
+          eq(deliberations.termId, params.termId),
+          eq(deliberations.status, 'VALIDATED')
+        )
+      );
+    const officialByStudent = new Map(official.map((d) => [d.studentId, d.manual ?? d.proposed]));
+
     for (const card of params.cards) {
       const existing = existingByStudent.get(card.studentId);
       if (existing && existing.status === 'VALIDATED') {
@@ -887,6 +908,7 @@ export async function upsertGeneratedReportCards(params: {
             latesCount: card.latesCount,
             honorMention: card.suggestedMention,
             councilRemark: '',
+            promotionDecision: officialByStudent.get(card.studentId) ?? 'A_DELIBERER',
             status: 'DRAFT',
           })
           .returning({ id: reportCards.id });

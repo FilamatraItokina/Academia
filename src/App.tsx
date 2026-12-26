@@ -21,7 +21,6 @@ import { LoginPage } from './client/features/auth/LoginPage.tsx';
 import { CalendarPage } from './client/features/calendar/CalendarPage.tsx';
 import { ClassesPage } from './client/features/classes/ClassesPage.tsx';
 import { DashboardPage } from './client/features/dashboard/DashboardPage.tsx';
-import { ExamsPage } from './client/features/exams/ExamsPage.tsx';
 import { GradesPage } from './client/features/grades/GradesPage.tsx';
 import { GuardiansPage } from './client/features/guardians/GuardiansPage.tsx';
 import { ProfilePage } from './client/features/profile/ProfilePage.tsx';
@@ -226,14 +225,6 @@ function AppRoutes() {
         element={
           <ProtectedRoute permission="grades:read">
             <GradesPage />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/exams"
-        element={
-          <ProtectedRoute permission="exams:read">
-            <ExamsPage />
           </ProtectedRoute>
         }
       />

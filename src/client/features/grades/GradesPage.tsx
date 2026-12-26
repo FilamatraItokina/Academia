@@ -29,6 +29,7 @@ import { useAuth } from '../../context/AuthContext.tsx';
 import { useToast } from '../../context/ToastContext.tsx';
 import { useWorkspace } from '../../context/WorkspaceContext.tsx';
 import { saveBinaryFile } from '../../lib/desktop.ts';
+import { DeliberationPanel } from './DeliberationPanel.tsx';
 import { apiFetch, ApiClientError } from '../../services/apiClient.ts';
 import type {
   AcademicYearItem,
@@ -99,7 +100,8 @@ export function GradesPage() {
   const roleCodes = profile?.roles.map((r) => r.code) ?? [];
   const isStaffOrTeacher =
     roleCodes.some((c) => ['ADMIN', 'PRINCIPAL'].includes(c)) ||
-    (roleCodes.includes('SECRETARY') && Boolean(profile?.permissions.includes('grades:read')));
+    (roleCodes.includes('SECRETARY') && Boolean(profile?.permissions.includes('grades:read'))) ||
+    Boolean(profile?.permissions.includes('deliberation:read'));
 
   if (!isStaffOrTeacher) {
     return (
@@ -139,7 +141,10 @@ function StaffGradesView() {
   const canReadClasses = hasPermission('classes:read');
   const canReadSubjects = hasPermission('subjects:read');
 
-  const [activeTab, setActiveTab] = useState<'assessments' | 'summary'>('assessments');
+  const [activeTab, setActiveTab] = useState<'assessments' | 'summary' | 'deliberation'>(
+    searchParams.get('tab') === 'deliberation' && hasPermission('deliberation:read') ? 'deliberation' : 'assessments'
+  );
+  const [levelFilter, setLevelFilter] = useState('');
   const [selectedClassSubjectId, setSelectedClassSubjectId] = useState<number>(0);
 
   // Expanded assessment groups
@@ -195,6 +200,12 @@ function StaffGradesView() {
     selectedYearId > 0
       ? allClasses.filter((c) => c.academicYearId === selectedYearId)
       : allClasses;
+
+  const levelNames = [...new Set(filteredClasses.map((c) => c.levelName))];
+  const selectableClasses =
+    activeTab === 'deliberation' && levelFilter
+      ? filteredClasses.filter((c) => c.levelName === levelFilter)
+      : filteredClasses;
 
   const curriculumQuery = useQuery({
     queryKey: ['class-curriculum', selectedClassId],
@@ -829,6 +840,20 @@ function StaffGradesView() {
             >
               Synthèse & Classement
             </button>
+            {hasPermission('deliberation:read') && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('deliberation')}
+                aria-pressed={activeTab === 'deliberation'}
+                className={`px-3 py-1.5 min-h-[36px] sm:min-h-0 text-xs font-medium rounded whitespace-nowrap shrink-0 cursor-pointer ${
+                  activeTab === 'deliberation'
+                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                Délibération
+              </button>
+            )}
           </div>
         </div>
 
@@ -873,6 +898,29 @@ function StaffGradesView() {
             </select>
           </div>
 
+          {activeTab === 'deliberation' && (
+            <div className="w-full sm:w-auto col-span-2 sm:col-span-1">
+              <label htmlFor="delib-level" className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                Niveau
+              </label>
+              <select
+                id="delib-level"
+                value={levelFilter}
+                onChange={(e) => {
+                  setLevelFilter(e.target.value);
+                  const first = filteredClasses.find((c) => !e.target.value || c.levelName === e.target.value);
+                  if (first) setSelectedClassId(first.id);
+                }}
+                className="w-full sm:w-auto px-3 py-2 sm:py-1.5 min-h-[42px] sm:min-h-0 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-md"
+              >
+                <option value="">Tous les niveaux</option>
+                {levelNames.map((name) => (
+                  <option key={name} value={name}>{name}</option>
+                ))}
+              </select>
+            </div>
+          )}
+
           <div className="w-full sm:w-auto col-span-2 sm:col-span-1">
             <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
               Classe
@@ -886,7 +934,7 @@ function StaffGradesView() {
               {filteredClasses.length === 0 ? (
                 <option value={0}>Aucune classe</option>
               ) : (
-                filteredClasses.map((c) => (
+                selectableClasses.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name} — {c.levelName}
                   </option>
@@ -1273,6 +1321,14 @@ function StaffGradesView() {
         )}
 
         {/* ONGLET 2 : SYNTHÈSE DES MOYENNES & CLASSEMENT */}
+        {activeTab === 'deliberation' && hasPermission('deliberation:read') && (
+          <DeliberationPanel
+            key={`${selectedClassId}:${selectedTermId}`}
+            classId={selectedClassId}
+            termId={selectedTermId}
+          />
+        )}
+
         {activeTab === 'summary' && (
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-lg overflow-hidden">
             {classSummaryQuery.isLoading ? (
