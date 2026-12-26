@@ -5,6 +5,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { renderProgressionChartPng } from '../src/server/modules/report-cards/progression-chart.png.ts';
 import { buildReportCardDocxBuffer } from '../src/server/modules/report-cards/report-card.docx.ts';
+import { renderClassReportCardsTwoUpPdf } from '../src/server/modules/report-cards/report-card-2up.pdf.ts';
 import {
   buildBatchReportCardsPdfBuffer,
   buildReportCardPdfBuffer,
@@ -968,5 +969,29 @@ describe('Bulletins scolaires — Cohortes niveau/série, Demi-A4 paysage & Bila
 
     const annualDocx = await buildReportCardDocxBuffer(MOCK_FINAL_DETAIL, header);
     expect(extractZipEntry(annualDocx, 'word/document.xml')).toContain('Réussir ensemble');
+  });
+  it('renders two-up A4 report cards with a single shared school masthead', async () => {
+    const cards = [
+      { ...MOCK_DETAIL, id: 101, verificationQrDataUrl: null },
+      {
+        ...MOCK_DETAIL,
+        id: 102,
+        studentFirstName: 'Lucas',
+        studentLastName: 'Durand',
+        verificationQrDataUrl: null,
+      },
+    ];
+    const pdf = await renderClassReportCardsTwoUpPdf(cards, {
+      schoolName: 'Lycée Test Académia',
+      schoolSlogan: 'Réussir ensemble',
+      headerSubtitle: 'Établissement secondaire',
+      address: '10 avenue des Écoles',
+      phone: '0102030405',
+      email: 'contact@lycee-test.local',
+    });
+
+    expect(pdf.subarray(0, 5).toString('ascii')).toBe('%PDF-');
+    expect(pdf.length).toBeGreaterThan(2000);
+    expect((pdf.toString('latin1').match(/\/Type \/Page\b/g) ?? []).length).toBe(1);
   });
 });

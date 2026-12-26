@@ -37,12 +37,70 @@ function formatSlogan(raw: string | null | undefined): string {
   return clean ? `« ${clean} »` : '';
 }
 
+function drawSharedSheetHeader(
+  doc: PDFKit.PDFDocument,
+  header: TwoUpHeaderInfo,
+  sloganRaw?: string | null
+): void {
+  const y = 10;
+  const height = 40;
+  const sloganText = formatSlogan(sloganRaw || header.schoolSlogan);
+  const contactLine = [header.headerSubtitle, header.address, header.phone, header.email]
+    .map((value) => (value ?? '').trim())
+    .filter(Boolean)
+    .join(' · ');
+
+  doc
+    .rect(CARD_MARGIN_X, y, CARD_WIDTH, height)
+    .fillColor('#F8FAFC')
+    .fill()
+    .strokeColor('#CBD5E1')
+    .lineWidth(0.6)
+    .stroke();
+
+  doc
+    .fillColor('#0F172A')
+    .font('Helvetica-Bold')
+    .fontSize(9.2)
+    .text((header.schoolName || 'Académia').toUpperCase(), CARD_MARGIN_X + 12, y + 4, {
+      width: CARD_WIDTH - 24,
+      align: 'center',
+      ellipsis: true,
+      lineBreak: false,
+    });
+
+  if (sloganText) {
+    doc
+      .font('Helvetica-Oblique')
+      .fontSize(6.2)
+      .fillColor('#334155')
+      .text(sloganText, CARD_MARGIN_X + 12, y + 16, {
+        width: CARD_WIDTH - 24,
+        align: 'center',
+        ellipsis: true,
+        lineBreak: false,
+      });
+  }
+
+  if (contactLine) {
+    doc
+      .font('Helvetica')
+      .fontSize(5.2)
+      .fillColor('#64748B')
+      .text(contactLine, CARD_MARGIN_X + 12, y + 29, {
+        width: CARD_WIDTH - 24,
+        align: 'center',
+        ellipsis: true,
+        lineBreak: false,
+      });
+  }
+}
 function drawCardHeader(
   doc: PDFKit.PDFDocument,
   card: TwoUpCardPayload,
   header: TwoUpHeaderInfo,
   topY: number,
-  options: { continuation?: boolean; pageLabel?: string } = {}
+  options: { continuation?: boolean; pageLabel?: string; compact?: boolean } = {}
 ): number {
   const hasQr = Boolean(
     !options.continuation &&
@@ -54,6 +112,44 @@ function drawCardHeader(
     .map((s) => (s ?? '').trim())
     .filter(Boolean)
     .join(' · ');
+  if (options.compact) {
+    const compactHeight = 29;
+    doc
+      .rect(CARD_MARGIN_X, topY, CARD_WIDTH, compactHeight)
+      .fillColor('#F8FAFC')
+      .fill()
+      .strokeColor('#CBD5E1')
+      .lineWidth(0.5)
+      .stroke();
+
+    const titlePrefix = card.isFinalTerm ? 'BULLETIN FINAL' : 'BULLETIN SCOLAIRE';
+    const titleWidth = CARD_WIDTH - (hasQr ? 60 : 20);
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(7.2)
+      .fillColor('#1E293B')
+      .text(`${titlePrefix} — ${card.termName.toUpperCase()} (${card.academicYearName})`, CARD_MARGIN_X + 10, topY + 10, {
+        width: titleWidth,
+        align: 'center',
+        ellipsis: true,
+        lineBreak: false,
+      });
+
+    if (hasQr && card.verificationQrDataUrl) {
+      try {
+        const b64 = card.verificationQrDataUrl.replace(/^data:image\/png;base64,/, '');
+        const qrBuf = Buffer.from(b64, 'base64');
+        doc.image(qrBuf, CARD_MARGIN_X + CARD_WIDTH - 27, topY + 2.5, {
+          width: 24,
+          height: 24,
+        });
+      } catch {
+        // Skip invalid image gracefully.
+      }
+    }
+    return compactHeight;
+  }
+
   const headerH = sloganText ? 56 : 46;
 
   // Clean neutral editorial header (no blue background fill)
@@ -288,7 +384,7 @@ function drawSingleCardInSlot(
     .rect(CARD_MARGIN_X, topY, CARD_WIDTH, slotHeight)
     .stroke();
 
-  const headerH = drawCardHeader(doc, card, header, topY);
+  const headerH = drawCardHeader(doc, card, header, topY, { compact: true });
 
   // Student identity bar
   let y = topY + headerH + 4;
@@ -324,7 +420,8 @@ function drawSingleCardInSlot(
   const footerTopY = topY + slotHeight - 54;
   const availableTableH = Math.max(24, footerTopY - y - 4);
   const minRowH = 9.8;
-  const maxFitRows = Math.max(1, Math.floor(availableTableH / minRowH));
+  // Keep the primary half-sheet readable; any subject beyond 20 continues on a full A4 page.
+  const maxFitRows = Math.min(20, Math.max(1, Math.floor(availableTableH / minRowH)));
   const subjectsToDraw = card.subjects.slice(0, maxFitRows);
   const overflowSubjects = card.subjects.slice(maxFitRows);
 
@@ -405,22 +502,26 @@ export async function renderClassReportCardsTwoUpPdf(
     doc.on('error', reject);
   });
 
-  const slotHeight = 392;
-  const topSlotY = 20;
-  const bottomSlotY = 429;
+  // A single school masthead is shared by both report cards on each A4 sheet.
+  // Individual card headers retain the period label and each student's own QR code.
+  const slotHeight = 372;
+  const topSlotY = 56;
+  const bottomSlotY = 442;
+  const cutLineY = 436;
 
   for (let i = 0; i < cards.length; i += 2) {
     doc.addPage({ size: 'A4', margin: 0 });
+    drawSharedSheetHeader(doc, header, cards[i]?.academicYearSlogan || cards[i + 1]?.academicYearSlogan);
     const overflowTop = drawSingleCardInSlot(doc, cards[i], header, topSlotY, slotHeight);
 
-    // Clean dashed cut line separating top and bottom report cards
+    // Clean dashed cut line separating top and bottom report cards.
     doc
       .save()
       .dash(4, { space: 4 })
       .lineWidth(0.5)
       .strokeColor('#94A3B8')
-      .moveTo(18, A4_PORTRAIT_HEIGHT / 2)
-      .lineTo(A4_PORTRAIT_WIDTH - 18, A4_PORTRAIT_HEIGHT / 2)
+      .moveTo(18, cutLineY)
+      .lineTo(A4_PORTRAIT_WIDTH - 18, cutLineY)
       .stroke()
       .restore();
 
