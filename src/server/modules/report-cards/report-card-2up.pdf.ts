@@ -137,7 +137,7 @@ function drawCardHeader(
 
     if (hasQr && card.verificationQrDataUrl) {
       try {
-        const b64 = card.verificationQrDataUrl.replace(/^data:image\\/png;base64,/, '');
+        const b64 = card.verificationQrDataUrl.replace(/^data:image\/png;base64,/, '');
         const qrBuf = Buffer.from(b64, 'base64');
         doc.image(qrBuf, CARD_MARGIN_X + CARD_WIDTH - 22, topY + 2.5, {
           width: 20,
