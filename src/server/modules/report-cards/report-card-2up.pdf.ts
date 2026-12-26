@@ -113,7 +113,7 @@ function drawCardHeader(
     .filter(Boolean)
     .join(' · ');
   if (options.compact) {
-    const compactHeight = 25;
+    const compactHeight = 29;
     doc
       .rect(CARD_MARGIN_X, topY, CARD_WIDTH, compactHeight)
       .fillColor('#F8FAFC')
@@ -123,12 +123,12 @@ function drawCardHeader(
       .stroke();
 
     const titlePrefix = card.isFinalTerm ? 'BULLETIN FINAL' : 'BULLETIN SCOLAIRE';
-    const titleWidth = CARD_WIDTH - (hasQr ? 54 : 20);
+    const titleWidth = CARD_WIDTH - (hasQr ? 60 : 20);
     doc
       .font('Helvetica-Bold')
       .fontSize(7.2)
       .fillColor('#1E293B')
-      .text(`${titlePrefix} — ${card.termName.toUpperCase()} (${card.academicYearName})`, CARD_MARGIN_X + 10, topY + 8, {
+      .text(`${titlePrefix} — ${card.termName.toUpperCase()} (${card.academicYearName})`, CARD_MARGIN_X + 10, topY + 10, {
         width: titleWidth,
         align: 'center',
         ellipsis: true,
@@ -139,9 +139,9 @@ function drawCardHeader(
       try {
         const b64 = card.verificationQrDataUrl.replace(/^data:image\/png;base64,/, '');
         const qrBuf = Buffer.from(b64, 'base64');
-        doc.image(qrBuf, CARD_MARGIN_X + CARD_WIDTH - 22, topY + 2.5, {
-          width: 20,
-          height: 20,
+        doc.image(qrBuf, CARD_MARGIN_X + CARD_WIDTH - 27, topY + 2.5, {
+          width: 24,
+          height: 24,
         });
       } catch {
         // Skip invalid image gracefully.
