@@ -846,7 +846,7 @@ function registerIpcHandlers() {
     await fs.writeFile(previewPath, buffer, { flag: 'wx', mode: 0o600 });
 
     const previewWindow = new BrowserWindow({
-      title: `Aperçu — ${defaultFileName}` ,
+      title: `Aperçu — ${defaultFileName}`,
       width: 1120,
       height: 820,
       minWidth: 720,
@@ -872,6 +872,7 @@ function registerIpcHandlers() {
 
     try {
       await previewWindow.loadURL(pathToFileURL(previewPath).href);
+      if (!previewWindow.isDestroyed() && !previewWindow.isVisible()) previewWindow.show();
       return true;
     } catch (error) {
       if (!previewWindow.isDestroyed()) previewWindow.destroy();
