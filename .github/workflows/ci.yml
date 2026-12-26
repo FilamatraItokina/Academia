@@ -35,6 +35,8 @@ jobs:
             echo "bun.lock is already up to date"
           else
             git commit -m "chore: synchronize Bun lockfile with package overrides"
+            git fetch origin "${GITHUB_HEAD_REF}"
+            git rebase "origin/${GITHUB_HEAD_REF}"
             git push origin "HEAD:${GITHUB_HEAD_REF}"
           fi
 
