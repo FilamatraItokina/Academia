@@ -420,7 +420,8 @@ function drawSingleCardInSlot(
   const footerTopY = topY + slotHeight - 54;
   const availableTableH = Math.max(24, footerTopY - y - 4);
   const minRowH = 9.8;
-  const maxFitRows = Math.max(1, Math.floor(availableTableH / minRowH));
+  // Keep the primary half-sheet readable; any subject beyond 20 continues on a full A4 page.
+  const maxFitRows = Math.min(20, Math.max(1, Math.floor(availableTableH / minRowH)));
   const subjectsToDraw = card.subjects.slice(0, maxFitRows);
   const overflowSubjects = card.subjects.slice(maxFitRows);
 
