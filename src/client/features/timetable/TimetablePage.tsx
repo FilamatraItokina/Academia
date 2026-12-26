@@ -92,37 +92,37 @@ function getDepartmentPalette(department: string): {
 } {
   const norm = department.toLowerCase();
   if (norm.includes('science') && !norm.includes('humaine')) return {
-    card: 'bg-white dark:bg-slate-900/90 border-indigo-200/80 dark:border-indigo-900/80 hover:border-indigo-400 dark:hover:border-indigo-600',
+    card: 'bg-transparent border-indigo-200/80 dark:border-indigo-900/80 hover:border-indigo-400 dark:hover:border-indigo-600',
     accent: 'bg-indigo-600 dark:bg-indigo-400',
     codeText: 'text-indigo-700 dark:text-indigo-300',
     typeBadge: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300',
   };
   if (norm.includes('lettre') || norm.includes('langue')) return {
-    card: 'bg-white dark:bg-slate-900/90 border-emerald-200/80 dark:border-emerald-900/80 hover:border-emerald-400 dark:hover:border-emerald-600',
+    card: 'bg-transparent border-emerald-200/80 dark:border-emerald-900/80 hover:border-emerald-400 dark:hover:border-emerald-600',
     accent: 'bg-emerald-600 dark:bg-emerald-400',
     codeText: 'text-emerald-700 dark:text-emerald-300',
     typeBadge: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300',
   };
   if (norm.includes('humaine') || norm.includes('histoire') || norm.includes('philo')) return {
-    card: 'bg-white dark:bg-slate-900/90 border-amber-200/80 dark:border-amber-900/80 hover:border-amber-400 dark:hover:border-amber-600',
+    card: 'bg-transparent border-amber-200/80 dark:border-amber-900/80 hover:border-amber-400 dark:hover:border-amber-600',
     accent: 'bg-amber-600 dark:bg-amber-400',
     codeText: 'text-amber-700 dark:text-amber-300',
     typeBadge: 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300',
   };
   if (norm.includes('art') || norm.includes('sport') || norm.includes('eps')) return {
-    card: 'bg-white dark:bg-slate-900/90 border-rose-200/80 dark:border-rose-900/80 hover:border-rose-400 dark:hover:border-rose-600',
+    card: 'bg-transparent border-rose-200/80 dark:border-rose-900/80 hover:border-rose-400 dark:hover:border-rose-600',
     accent: 'bg-rose-600 dark:bg-rose-400',
     codeText: 'text-rose-700 dark:text-rose-300',
     typeBadge: 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300',
   };
   if (norm.includes('tech') || norm.includes('info')) return {
-    card: 'bg-white dark:bg-slate-900/90 border-sky-200/80 dark:border-sky-900/80 hover:border-sky-400 dark:hover:border-sky-600',
+    card: 'bg-transparent border-sky-200/80 dark:border-sky-900/80 hover:border-sky-400 dark:hover:border-sky-600',
     accent: 'bg-sky-600 dark:bg-sky-400',
     codeText: 'text-sky-700 dark:text-sky-300',
     typeBadge: 'bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300',
   };
   return {
-    card: 'bg-white dark:bg-slate-900/90 border-slate-200 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-500',
+    card: 'bg-transparent border-slate-200 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-500',
     accent: 'bg-slate-600 dark:bg-slate-400',
     codeText: 'text-slate-700 dark:text-slate-300',
     typeBadge: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
@@ -434,29 +434,30 @@ function WeeklyScheduleGrid({
                           ? { borderLeftWidth: 4, borderLeftColor: slot.subjectColor }
                           : {}),
                       }}
-                      className={`group absolute left-1 right-1 z-10 flex cursor-pointer flex-col justify-between overflow-hidden rounded-xl border bg-white px-2.5 py-2 text-left shadow-sm transition-all hover:z-20 hover:-translate-y-px hover:shadow-md focus-visible:z-20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:bg-slate-900 ${palette.card}`}
+                      className={`group absolute left-1.5 right-1.5 z-10 flex cursor-pointer flex-col justify-between overflow-hidden rounded-xl border border-white/70 bg-gradient-to-br from-white via-slate-50 to-indigo-50/80 px-2.5 py-2 text-left shadow-[0_3px_10px_rgba(15,23,42,0.10)] ring-1 ring-slate-900/[0.03] transition-all duration-200 hover:z-20 hover:-translate-y-0.5 hover:shadow-[0_8px_20px_rgba(15,23,42,0.18)] focus-visible:z-20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-white/10 dark:from-[#1B2A45] dark:via-[#172640] dark:to-[#111D33] dark:shadow-[0_4px_14px_rgba(0,0,0,0.25)] ${palette.card}`}
                     >
                       <div className="min-w-0">
-                        <div className="flex items-center justify-between gap-1.5">
-                          <span className="truncate font-mono text-[10px] font-semibold tabular-nums text-slate-500 dark:text-slate-400">
-                            {slot.startTime}–{slot.endTime}
+                        <div className="flex min-w-0 items-center justify-between gap-1.5">
+                          <span className="inline-flex min-w-0 items-center gap-1 truncate rounded-md bg-slate-900/[0.045] px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums text-slate-600 dark:bg-white/[0.07] dark:text-slate-300">
+                            <Clock className="h-3 w-3 shrink-0 opacity-70" />
+                            <span className="truncate">{slot.startTime}–{slot.endTime}</span>
                           </span>
                           {isCompact ? (
-                            <span className={`shrink-0 font-mono text-[9px] font-bold ${palette.codeText}`}>
+                            <span className={`shrink-0 rounded-md bg-white/70 px-1.5 py-0.5 font-mono text-[9px] font-extrabold tracking-wide ${palette.codeText} dark:bg-white/[0.07]`}>
                               {slot.subjectCode}
                             </span>
                           ) : (
-                            <span className={`shrink-0 rounded px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide ${getSlotTypeBadge(slot.slotType)}`}>
+                            <span className={`shrink-0 rounded-md px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wider ${getSlotTypeBadge(slot.slotType)}`}>
                               {slot.slotType === 'COURSE' ? 'Cours' : slot.slotType === 'EXAM_PREP' ? 'Révision' : SLOT_TYPE_LABELS[slot.slotType]}
                             </span>
                           )}
                         </div>
-                        <p className="mt-1 truncate text-[12px] font-bold leading-tight tracking-tight text-slate-950 dark:text-white" title={slot.subjectName}>
+                        <p className="mt-1.5 line-clamp-2 break-words text-[12px] font-extrabold leading-[1.15] tracking-tight text-slate-900 dark:text-slate-50" title={slot.subjectName}>
                           {slot.subjectName}
                         </p>
                       </div>
                       {!isCompact && (
-                        <div className="flex min-w-0 items-center justify-between gap-1 border-t border-slate-100 pt-1 dark:border-slate-800">
+                        <div className="flex min-w-0 items-center justify-between gap-1 border-t border-slate-200/70 pt-1.5 dark:border-white/10">
                           <span className="min-w-0 truncate text-[10px] font-medium text-slate-600 dark:text-slate-300">
                             {perspective === 'teacher'
                               ? slot.className
