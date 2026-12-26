@@ -1,4 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, nativeImage, safeStorage, shell } from 'electron';
+import crypto from 'node:crypto';
 import dns from 'node:dns/promises';
 import fs from 'node:fs/promises';
 import http from 'node:http';
@@ -815,6 +816,69 @@ function registerIpcHandlers() {
     return true;
   });
 
+  ipcMain.handle('desktop:open-pdf-preview', async (event, payload) => {
+    assertTrustedIpcSender(event, 'desktop');
+    if (!isPlainObject(payload)) {
+      throw new Error('Paramètres de prévisualisation invalides.');
+    }
+
+    const defaultFileName = sanitizeSaveFileName(payload.defaultFileName);
+    const rawBytes = payload.bytes;
+    let buffer;
+    if (rawBytes instanceof Uint8Array) {
+      buffer = Buffer.from(rawBytes);
+    } else if (rawBytes instanceof ArrayBuffer) {
+      buffer = Buffer.from(new Uint8Array(rawBytes));
+    } else {
+      throw new Error('Contenu PDF invalide.');
+    }
+
+    if (buffer.byteLength === 0 || buffer.byteLength > MAX_SAVE_FILE_BYTES) {
+      throw new Error('Le PDF est vide ou dépasse la taille maximale autorisée (50 Mo).');
+    }
+    if (buffer.subarray(0, 5).toString('ascii') !== '%PDF-') {
+      throw new Error('Le fichier transmis n’est pas un PDF valide.');
+    }
+
+    const previewDir = path.join(app.getPath('temp'), 'academia-pdf-preview');
+    await fs.mkdir(previewDir, { recursive: true, mode: 0o700 });
+    const previewPath = path.join(previewDir, `${crypto.randomUUID()}.pdf`);
+    await fs.writeFile(previewPath, buffer, { flag: 'wx', mode: 0o600 });
+
+    const previewWindow = new BrowserWindow({
+      title: `Aperçu — ${defaultFileName}` ,
+      width: 1120,
+      height: 820,
+      minWidth: 720,
+      minHeight: 540,
+      show: false,
+      autoHideMenuBar: false,
+      backgroundColor: '#f8fafc',
+      webPreferences: {
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+      },
+    });
+
+    previewWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    previewWindow.webContents.on('will-navigate', (navigationEvent, url) => {
+      if (url !== pathToFileURL(previewPath).href) navigationEvent.preventDefault();
+    });
+    previewWindow.once('ready-to-show', () => previewWindow.show());
+    previewWindow.once('closed', () => {
+      void fs.rm(previewPath, { force: true }).catch(() => undefined);
+    });
+
+    try {
+      await previewWindow.loadURL(pathToFileURL(previewPath).href);
+      return true;
+    } catch (error) {
+      if (!previewWindow.isDestroyed()) previewWindow.destroy();
+      await fs.rm(previewPath, { force: true }).catch(() => undefined);
+      throw error;
+    }
+  });
   ipcMain.handle('desktop:save-binary-file', async (event, payload) => {
     assertTrustedIpcSender(event, 'desktop');
     if (!isPlainObject(payload)) {
