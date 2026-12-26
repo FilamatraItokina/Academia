@@ -92,37 +92,37 @@ function getDepartmentPalette(department: string): {
 } {
   const norm = department.toLowerCase();
   if (norm.includes('science') && !norm.includes('humaine')) return {
-    card: 'bg-white dark:bg-slate-900/90 border-indigo-200/80 dark:border-indigo-900/80 hover:border-indigo-400 dark:hover:border-indigo-600',
+    card: 'bg-transparent border-indigo-200/80 dark:border-indigo-900/80 hover:border-indigo-400 dark:hover:border-indigo-600',
     accent: 'bg-indigo-600 dark:bg-indigo-400',
     codeText: 'text-indigo-700 dark:text-indigo-300',
     typeBadge: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300',
   };
   if (norm.includes('lettre') || norm.includes('langue')) return {
-    card: 'bg-white dark:bg-slate-900/90 border-emerald-200/80 dark:border-emerald-900/80 hover:border-emerald-400 dark:hover:border-emerald-600',
+    card: 'bg-transparent border-emerald-200/80 dark:border-emerald-900/80 hover:border-emerald-400 dark:hover:border-emerald-600',
     accent: 'bg-emerald-600 dark:bg-emerald-400',
     codeText: 'text-emerald-700 dark:text-emerald-300',
     typeBadge: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300',
   };
   if (norm.includes('humaine') || norm.includes('histoire') || norm.includes('philo')) return {
-    card: 'bg-white dark:bg-slate-900/90 border-amber-200/80 dark:border-amber-900/80 hover:border-amber-400 dark:hover:border-amber-600',
+    card: 'bg-transparent border-amber-200/80 dark:border-amber-900/80 hover:border-amber-400 dark:hover:border-amber-600',
     accent: 'bg-amber-600 dark:bg-amber-400',
     codeText: 'text-amber-700 dark:text-amber-300',
     typeBadge: 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300',
   };
   if (norm.includes('art') || norm.includes('sport') || norm.includes('eps')) return {
-    card: 'bg-white dark:bg-slate-900/90 border-rose-200/80 dark:border-rose-900/80 hover:border-rose-400 dark:hover:border-rose-600',
+    card: 'bg-transparent border-rose-200/80 dark:border-rose-900/80 hover:border-rose-400 dark:hover:border-rose-600',
     accent: 'bg-rose-600 dark:bg-rose-400',
     codeText: 'text-rose-700 dark:text-rose-300',
     typeBadge: 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300',
   };
   if (norm.includes('tech') || norm.includes('info')) return {
-    card: 'bg-white dark:bg-slate-900/90 border-sky-200/80 dark:border-sky-900/80 hover:border-sky-400 dark:hover:border-sky-600',
+    card: 'bg-transparent border-sky-200/80 dark:border-sky-900/80 hover:border-sky-400 dark:hover:border-sky-600',
     accent: 'bg-sky-600 dark:bg-sky-400',
     codeText: 'text-sky-700 dark:text-sky-300',
     typeBadge: 'bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300',
   };
   return {
-    card: 'bg-white dark:bg-slate-900/90 border-slate-200 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-500',
+    card: 'bg-transparent border-slate-200 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-500',
     accent: 'bg-slate-600 dark:bg-slate-400',
     codeText: 'text-slate-700 dark:text-slate-300',
     typeBadge: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
