@@ -41,7 +41,7 @@ interface ActorContext {
   ipAddress?: string;
 }
 
-const ADMIN_OR_DIRECTION = new Set(['ADMIN', 'PRINCIPAL', 'SECRETARY']);
+const ADMIN_OR_DIRECTION = new Set(['ADMIN', 'PRINCIPAL']);
 const STAFF_ANALYTICS_ROLES = new Set([
   'ADMIN',
   'PRINCIPAL',
