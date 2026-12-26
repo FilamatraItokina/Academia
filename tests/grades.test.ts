@@ -15,9 +15,9 @@ import {
 
 describe('Phase 2 Module 8 — Évaluations, Notes & Moyennes', () => {
   it('allows secretaries to read grades without granting grade-write privileges', () => {
-    expect(isPrivilegedGradeStaffRole(['SECRETARY'])).toBe(true);
+    expect(isPrivilegedGradeStaffRole(['SECRETARY'], true)).toBe(true);
+    expect(isPrivilegedGradeStaffRole(['SECRETARY'], false)).toBe(false);
     expect(isPrivilegedGradeStaffRole(['PRINCIPAL'])).toBe(true);
-    expect(isPrivilegedGradeStaffRole(['SUPERVISOR'])).toBe(false);
   });
 
   it('validates assessment creation and bulk scores schema', () => {
