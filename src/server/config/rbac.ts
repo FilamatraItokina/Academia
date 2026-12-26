@@ -162,6 +162,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleCode, string[]> = {
     'attendance:read',
     'subjects:read',
     'subjects:write',
+    'grades:read',
     'report_cards:read',
     'timetables:read',
     'announcements:read',
@@ -336,6 +337,14 @@ export async function ensureFoundationSeeded(): Promise<void> {
         if (pairs.length > 0) {
           await db.insert(rolePermissions).values(pairs).onConflictDoNothing();
         }
+      }
+
+      // Keep existing installations aligned with the secretary's read-only grades default
+      // without overwriting any role permissions customized by the school.
+      const secretaryRole = await db.select({ id: roles.id }).from(roles).where(eq(roles.code, ROLE_CODES.SECRETARY)).limit(1);
+      const gradesReadPermission = await db.select({ id: permissions.id }).from(permissions).where(eq(permissions.code, 'grades:read')).limit(1);
+      if (secretaryRole[0] && gradesReadPermission[0]) {
+        await db.insert(rolePermissions).values({ roleId: secretaryRole[0].id, permissionId: gradesReadPermission[0].id }).onConflictDoNothing();
       }
 
       const existingSettings = await db.select().from(schoolSettings).limit(1);
