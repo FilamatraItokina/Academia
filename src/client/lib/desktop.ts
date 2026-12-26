@@ -83,6 +83,7 @@ interface AcademiaDesktopBridge {
   writeOutbox: (items: OutboxRecord[]) => Promise<boolean>;
   setWindowBranding: (branding: { appName: string; appIconUrl: string }) => Promise<boolean>;
   saveBinaryFile: (defaultFileName: string, bytes: Uint8Array) => Promise<boolean>;
+  openPdfPreview: (defaultFileName: string, bytes: Uint8Array) => Promise<boolean>;
 }
 
 declare global {
@@ -296,6 +297,16 @@ export async function setWindowBranding(branding: {
   }
 }
 
+export async function openDesktopPdfPreview(blob: Blob, defaultFileName: string): Promise<boolean> {
+  const bridge = getBridge();
+  if (!bridge) return false;
+  try {
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    return await bridge.openPdfPreview(defaultFileName, bytes);
+  } catch {
+    return false;
+  }
+}
 export async function saveBinaryFile(blob: Blob, defaultFileName: string): Promise<boolean> {
   const bridge = getBridge();
   if (bridge) {
